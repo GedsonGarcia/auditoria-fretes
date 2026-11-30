@@ -263,6 +263,120 @@ export type Database = {
           },
         ]
       }
+      imported_ctes: {
+        Row: {
+          access_key: string
+          cargo_value: number | null
+          carrier_cnpj: string | null
+          carrier_name: string | null
+          cfop: string | null
+          components: Json
+          cte_type: string | null
+          end_city: string | null
+          end_state: string | null
+          icms: Json | null
+          id: string
+          imported_at: string
+          imported_by: string | null
+          invoice_keys: string[]
+          issued_at: string
+          number: string
+          payer_cnpj: string | null
+          payer_name: string | null
+          protocol_status: string | null
+          quantities: Json
+          receivable: number | null
+          recipient_city: string | null
+          recipient_cnpj: string | null
+          recipient_name: string | null
+          recipient_state: string | null
+          sender_city: string | null
+          sender_cnpj: string | null
+          sender_email: string | null
+          sender_name: string | null
+          sender_state: string | null
+          series: string | null
+          start_city: string | null
+          start_state: string | null
+          total_freight: number | null
+          updated_at: string
+        }
+        Insert: {
+          access_key: string
+          cargo_value?: number | null
+          carrier_cnpj?: string | null
+          carrier_name?: string | null
+          cfop?: string | null
+          components?: Json
+          cte_type?: string | null
+          end_city?: string | null
+          end_state?: string | null
+          icms?: Json | null
+          id?: string
+          imported_at?: string
+          imported_by?: string | null
+          invoice_keys?: string[]
+          issued_at: string
+          number: string
+          payer_cnpj?: string | null
+          payer_name?: string | null
+          protocol_status?: string | null
+          quantities?: Json
+          receivable?: number | null
+          recipient_city?: string | null
+          recipient_cnpj?: string | null
+          recipient_name?: string | null
+          recipient_state?: string | null
+          sender_city?: string | null
+          sender_cnpj?: string | null
+          sender_email?: string | null
+          sender_name?: string | null
+          sender_state?: string | null
+          series?: string | null
+          start_city?: string | null
+          start_state?: string | null
+          total_freight?: number | null
+          updated_at?: string
+        }
+        Update: {
+          access_key?: string
+          cargo_value?: number | null
+          carrier_cnpj?: string | null
+          carrier_name?: string | null
+          cfop?: string | null
+          components?: Json
+          cte_type?: string | null
+          end_city?: string | null
+          end_state?: string | null
+          icms?: Json | null
+          id?: string
+          imported_at?: string
+          imported_by?: string | null
+          invoice_keys?: string[]
+          issued_at?: string
+          number?: string
+          payer_cnpj?: string | null
+          payer_name?: string | null
+          protocol_status?: string | null
+          quantities?: Json
+          receivable?: number | null
+          recipient_city?: string | null
+          recipient_cnpj?: string | null
+          recipient_name?: string | null
+          recipient_state?: string | null
+          sender_city?: string | null
+          sender_cnpj?: string | null
+          sender_email?: string | null
+          sender_name?: string | null
+          sender_state?: string | null
+          series?: string | null
+          start_city?: string | null
+          start_state?: string | null
+          total_freight?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       invoice_imports: {
         Row: {
           content_hash: string
@@ -439,6 +553,7 @@ export type Database = {
       audit_activate_account: { Args: never; Returns: undefined }
       audit_can_read: { Args: never; Returns: boolean }
       audit_can_write: { Args: never; Returns: boolean }
+      audit_import_ctes: { Args: { payload: Json }; Returns: Json }
       audit_import_invoices: { Args: { payload: Json }; Returns: number }
       audit_save_square: {
         Args: {
