@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** Maior intervalo de emissão consultado de uma vez na base original. */
-export const CTE_LIST_MAX_DAYS = 92;
+/** Maior intervalo de emissão consultado de uma vez (os CT-es ficam guardados 6 meses). */
+export const CTE_LIST_MAX_DAYS = 186;
 
 const isoDate = z
   .string()

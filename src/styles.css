@@ -4232,3 +4232,53 @@ tr.square-editing td {
   font-size: 11px;
   color: var(--approved-67, #4b4f54);
 }
+
+/* Importação de XMLs de CT-e. */
+.cte-import {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cte-import-summary {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(460px, 90vw);
+  padding: 12px 32px 12px 14px;
+  border: 1px solid var(--approved-31, #9aa2a5);
+  border-left: 4px solid var(--green, #3dae2b);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  color: var(--approved-67, #4b4f54);
+}
+.cte-import-summary.is-error {
+  border-left-color: var(--red, #ce0e2d);
+}
+.cte-import-summary ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.cte-import-summary small {
+  color: var(--approved-31, #9aa2a5);
+}
+.cte-import-error {
+  color: var(--red, #ce0e2d);
+}
+.cte-import-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+}
+.cte-import-close svg {
+  width: 14px;
+  height: 14px;
+}

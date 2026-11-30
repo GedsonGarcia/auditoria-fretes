@@ -154,7 +154,7 @@ describe("Filtros da lista de CT-es", () => {
 
   it("recusa período invertido, longo demais ou data inválida", () => {
     expect(() => cteListSchema.parse({ from: "2026-11-25", to: "2026-11-01" })).toThrow();
-    expect(() => cteListSchema.parse({ from: "2026-01-01", to: "2026-11-01" })).toThrow(/92 dias/);
+    expect(() => cteListSchema.parse({ from: "2026-01-01", to: "2026-11-01" })).toThrow(/186 dias/);
     expect(() => cteListSchema.parse({ from: "2026-13-01", to: "2026-13-02" })).toThrow();
   });
 });

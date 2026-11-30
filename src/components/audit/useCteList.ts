@@ -27,8 +27,8 @@ export function sameCteFilters(a: CteListInput, b: CteListInput): boolean {
 }
 
 /**
- * Consulta a base original de CT-es somente quando um pedido é feito (abertura da tela
- * ou clique em Buscar). Mudar filtros sem buscar não consulta o Databricks.
+ * Consulta os CT-es importados somente quando um pedido é feito (abertura da tela,
+ * clique em Buscar ou fim de uma importação). Mudar filtros sem buscar não consulta.
  * `enabled` evita a chamada sem login, sem perfil ou fora da tela de CT-es.
  */
 export function useCteList(request: CteSearchRequest, enabled: boolean): CteListState {

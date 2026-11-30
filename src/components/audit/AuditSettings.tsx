@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
-import { CteSourcePanel } from "./CteSourcePanel";
+import { CteImportStatusPanel } from "./CteImportStatusPanel";
 import { errorMessage } from "@/lib/audit-schemas";
 
 const sections = [
@@ -242,7 +242,7 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
       ) : (
         <div className="settings-section">
           <h2>Base de documentos e cadastros</h2>
-          <CteSourcePanel admin={admin} />
+          <CteImportStatusPanel />
           <div className="parameter-lines">
             <div>
               <b>Documentos DACTE / PDF</b>
@@ -251,8 +251,9 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
             </div>
           </div>
           <p className="connection-instructions">
-            Lovable Cloud conectado para cadastros e importações. A base original de CT-es é
-            consultada no Databricks, somente leitura, sem cópia para o Lovable Cloud.
+            Lovable Cloud conectado para cadastros e importações. Os CT-es entram pelo botão
+            Importar XMLs de CT-e, na tela de CT-es: só os dados usados na auditoria são guardados,
+            por 6 meses; o XML não é armazenado.
           </p>
         </div>
       )}

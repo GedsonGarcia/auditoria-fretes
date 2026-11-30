@@ -33,5 +33,6 @@ use the editor.
 - Keep disconnected audit screens empty and saving unavailable; presentation work must not simulate persistent records or official financial calculations.
 - Keep CT-e detail records typed with explicit component availability states and verified HTTPS document links; this preserves zero versus missing values and prevents fabricated PDFs or calculations.
 - Persist operational registrations and append-only tariff versions through authenticated server functions and database role checks; this keeps commercial writes restricted and historical versions immutable.
-- Store imported invoice references separately from the original CT-e document source and import each CSV atomically; this avoids a parallel CT-e base and partial or duplicated invoice batches.
+- Store imported invoice references separately from imported CT-es and import each CSV atomically; this avoids partial or duplicated invoice batches.
+- Import CT-es only from authorized XMLs (cteProc, cStat 100) uploaded in the portal, keeping just the fields used by the audit for 6 months (never the full XML) through the audit_import_ctes function; the data team blocked direct Databricks access from the app, so no Databricks credentials belong in it.
 - Activate access only for verified identities using database-managed email authorizations; this prevents user metadata from granting privileges.
