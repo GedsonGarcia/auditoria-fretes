@@ -136,7 +136,8 @@ export function findTableVersion(
 
 /**
  * Audita um CT-e com a tabela comercial cadastrada (motor `simulate`).
- * Só calcula com dados reais: peso real (CT-e ou soma do peso bruto de todas as NF-es),
+ * Só calcula com dados reais: peso do CT-e (base de cálculo quando maior que o real, ou o
+ * único informado) ou soma do peso bruto de todas as NF-es,
  * valor da mercadoria e uma única tabela vigente. Sem isso, fica pendente com o motivo.
  * Taxas condicionais (TDE, TDA, TRT, EMEX, TRF) não são aplicadas: a origem não informa
  * se o destino as exige.
@@ -225,12 +226,18 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     });
   }
 
+  const cteReal = src.cteWeights?.realKg ?? null;
+  const cteBase = src.cteWeights?.baseKg ?? null;
   const weightNote =
     src.realWeightSource === "nfe"
-      ? `${kg(src.realWeightKg)} (soma do peso bruto das ${src.nfWeight?.total ?? ""} NF-e(s); o CT-e não traz o peso)`
-      : `${kg(src.realWeightKg)} (peso real do CT-e)`;
+      ? `Peso real: ${kg(src.realWeightKg)} (soma do peso bruto das ${src.nfWeight?.total ?? ""} NF-e(s); o CT-e não traz o peso).`
+      : cteReal !== null && cteBase !== null
+        ? `Peso real do CT-e ${kg(cteReal)} e peso base de cálculo ${kg(cteBase)}: usado ${src.realWeightSource === "cte-base" ? "o peso base de cálculo, por ser maior" : "o peso real"} (${kg(src.realWeightKg)}).`
+        : src.realWeightSource === "cte-base"
+          ? `Peso base de cálculo do CT-e: ${kg(src.realWeightKg)} (o CT-e não traz o peso real).`
+          : `Peso real do CT-e: ${kg(src.realWeightKg)} (o CT-e não traz o peso base de cálculo).`;
   const memory = [
-    `Peso real: ${weightNote}.`,
+    weightNote,
     needsCubage
       ? missingCubage
         ? `Cubagem não informada na origem: peso cubado não considerado (fator ${cubageFactor}).`

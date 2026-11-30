@@ -111,18 +111,29 @@ function readNfWeight(row: SilverCteRow): NfWeight | null {
   };
 }
 
+/** Peso base de cálculo (peso taxado) informado pela transportadora no CT-e. */
+const BASE_WEIGHT = /^(PESO[ _](BASE( DE)? CALCULO|TAXADO|CALCULADO)|PESO_TOT_FRETE)$/i;
+
+export type WeightSource = "cte" | "cte-base" | "nfe";
+
 /**
- * Peso real usado na auditoria: o do CT-e quando a origem o traz; senão, a soma do
- * peso bruto das NF-es, só quando todas as NF-es do CT-e têm peso (nunca parcial).
+ * Peso usado na auditoria. Do CT-e: o peso base de cálculo quando for maior que o peso
+ * real; senão o peso real; e, se o CT-e trouxer só um dos dois, esse. Sem peso no CT-e,
+ * a soma do peso bruto das NF-es, só quando todas as NF-es têm peso (nunca parcial).
  */
 export function resolveRealWeight(
   quantities: Quantity[],
   nf: NfWeight | null,
-): { kg: number; source: "cte" | "nfe" } | null {
-  const fromCte = quantities.find((q) => REAL_WEIGHT.test(q.name.trim()) && (q.value ?? 0) > 0);
-  if (fromCte) return { kg: fromCte.value!, source: "cte" };
+): { kg: number; source: WeightSource; realKg: number | null; baseKg: number | null } | null {
+  const pick = (re: RegExp) =>
+    quantities.find((q) => re.test(q.name.trim()) && (q.value ?? 0) > 0)?.value ?? null;
+  const realKg = pick(REAL_WEIGHT);
+  const baseKg = pick(BASE_WEIGHT);
+  if (baseKg !== null && (realKg === null || baseKg > realKg))
+    return { kg: baseKg, source: "cte-base", realKg, baseKg };
+  if (realKg !== null) return { kg: realKg, source: "cte", realKg, baseKg };
   if (nf && nf.withWeight === nf.total && (nf.grossKg ?? 0) > 0)
-    return { kg: nf.grossKg!, source: "nfe" };
+    return { kg: nf.grossKg!, source: "nfe", realKg, baseKg };
   return null;
 }
 
@@ -150,6 +161,14 @@ export function describeWeightGap(nf: NfWeight | null | undefined): string {
   if (other > 0) parts.push(`${other} fora da base de NF-e do Broker`);
   if (zero > 0) parts.push(`${zero} sem peso bruto na própria NF-e`);
   return `peso indisponível: o CT-e não traz o peso real e ${parts.join("; ")}`;
+}
+
+/** CNPJ com máscara (00.000.000/0000-00); outro documento fica como veio. */
+export function formatCnpj(value: string): string {
+  const d = value.replace(/\D/g, "");
+  return d.length === 14
+    ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")
+    : value;
 }
 
 /** "2 - SAO - SAO PAULO" → "SAO PAULO" (prefixos de rota que algumas transportadoras usam). */
@@ -243,6 +262,7 @@ export function mapSilverCte(row: SilverCteRow): CteRecord {
       issuedOn: issuedOnDate(row["dt_emissao"]),
       realWeightKg: realWeight?.kg ?? null,
       realWeightSource: realWeight?.source ?? null,
+      cteWeights: { realKg: realWeight?.realKg ?? null, baseKg: realWeight?.baseKg ?? null },
       cubicMeters: cubic?.value ?? null,
       nfWeight,
       cfop: text(row, "cd_cfop"),

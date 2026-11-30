@@ -9,6 +9,7 @@ const record = mapSilverCte({
   nr_chave_acesso_cte: "3".repeat(44),
   dt_emissao: "2026-11-24T15:00:00.000Z",
   nm_emitente: "TRANSPORTADORA EXEMPLO",
+  nr_cnpj_cpf_emitente: "12345678000195",
   nm_envolvido: "REDE ANCORA - PR",
   nm_remetente: "INDUSTRIA EXEMPLO",
   nm_tomador: "INDUSTRIA EXEMPLO",
@@ -64,6 +65,7 @@ describe("Auditoria de CT-es com dados da base original", () => {
     expect(cells[3]).toHaveTextContent("R$ 696,25");
     expect(cells[5]).toHaveTextContent("Sem fatura");
     expect(cells[7]).toHaveTextContent("TRANSPORTADORA EXEMPLO");
+    expect(cells[7]!.querySelector(".cell-sub")).toHaveTextContent("12.345.678/0001-95");
     expect(cells[12]).toHaveTextContent("143930");
   });
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileText, Scale, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { formatCnpj } from "@/lib/cte-mapping";
 import { formatFreight, getDacteUrl, type CteRecord } from "./cte-detail-data";
 
 export function CteDetails({ record, onClose }: { record: CteRecord | null; onClose: () => void }) {
@@ -188,7 +189,12 @@ export function CteRows({
             <td>{formatFreight(record.audited)}</td>
             <td>{record.invoice || "Sem fatura"}</td>
             <td>{record.status}</td>
-            <td>{record.carrier}</td>
+            <td>
+              {record.carrier}
+              {record.source?.carrierCnpj ? (
+                <small className="cell-sub">{formatCnpj(record.source.carrierCnpj)}</small>
+              ) : null}
+            </td>
             <td>{record.branch}</td>
             <td>{record.recipient}</td>
             <td>{record.weight}</td>
