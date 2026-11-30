@@ -190,6 +190,7 @@ export type Database = {
           id: string
           notes: string
           previous_version_id: string | null
+          regions: Json
           square_id: string | null
           status: string
           valid_from: string
@@ -208,6 +209,7 @@ export type Database = {
           id?: string
           notes?: string
           previous_version_id?: string | null
+          regions?: Json
           square_id?: string | null
           status?: string
           valid_from: string
@@ -226,6 +228,7 @@ export type Database = {
           id?: string
           notes?: string
           previous_version_id?: string | null
+          regions?: Json
           square_id?: string | null
           status?: string
           valid_from?: string
@@ -553,12 +556,23 @@ export type Database = {
       audit_activate_account: { Args: never; Returns: undefined }
       audit_can_read: { Args: never; Returns: boolean }
       audit_can_write: { Args: never; Returns: boolean }
+      audit_delete_square: { Args: { _id: string }; Returns: undefined }
       audit_import_ctes: { Args: { payload: Json }; Returns: Json }
       audit_import_invoices: { Args: { payload: Json }; Returns: number }
       audit_save_square: {
         Args: {
           _carrier_id: string
           _localities: string[]
+          _name: string
+          _state: string
+        }
+        Returns: string
+      }
+      audit_update_square: {
+        Args: {
+          _carrier_id: string
+          _id: string
+          _localities?: string[]
           _name: string
           _state: string
         }
