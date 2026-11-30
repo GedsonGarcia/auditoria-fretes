@@ -48,9 +48,14 @@ export interface CteSourceDetails {
   destinationState?: string;
   /** Data de emissão (YYYY-MM-DD, Brasília), para achar a tabela vigente. */
   issuedOn?: string;
-  /** Peso real usado na auditoria: do CT-e ou, sem ele, soma do peso bruto das NF-es. */
+  /**
+   * Peso usado na auditoria: do CT-e (base de cálculo quando maior que o peso real, ou o
+   * único informado) ou, sem peso no CT-e, soma do peso bruto das NF-es.
+   */
   realWeightKg?: number | null;
-  realWeightSource?: "cte" | "nfe" | null;
+  realWeightSource?: "cte" | "cte-base" | "nfe" | null;
+  /** Pesos informados no CT-e (real e base de cálculo), para a memória de cálculo. */
+  cteWeights?: { realKg: number | null; baseKg: number | null };
   cubicMeters?: number | null;
   nfWeight?: {
     total: number;

@@ -111,6 +111,24 @@ describe("Mapeamento com dados das tabelas bronze", () => {
     });
   });
 
+  it("usa a base de cálculo quando maior que o peso real e o único peso informado", () => {
+    const weight = (q: string) => mapSilverCte({ ...row, ds_quantidades_carga: q }).source;
+    expect(weight("PESO REAL - 100 | PESO BASE DE CALCULO - 130")).toMatchObject({
+      realWeightKg: 130,
+      realWeightSource: "cte-base",
+      cteWeights: { realKg: 100, baseKg: 130 },
+    });
+    expect(weight("PESO REAL - 150 | PESO BASE DE CALCULO - 130")).toMatchObject({
+      realWeightKg: 150,
+      realWeightSource: "cte",
+    });
+    expect(weight("PESO BASE DE CALCULO - 42")).toMatchObject({
+      realWeightKg: 42,
+      realWeightSource: "cte-base",
+    });
+    expect(weight("PESO TAXADO - 61 | M3 - 0.2")).toMatchObject({ realWeightKg: 61 });
+  });
+
   it("aceita decimais em notação científica da origem", () => {
     expect(mapSilverCte({ ...row, vl_total_carga: "0E-10" }).merchandise).toEqual({
       status: "informed",

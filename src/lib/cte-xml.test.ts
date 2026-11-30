@@ -98,7 +98,9 @@ describe("CT-e importado na auditoria", () => {
     expect(record.volumes).toBe("14");
     expect(record.invoices).toBe("908743, 909259");
     expect(record.components.map((c) => c.name)).toEqual(["FRETE PESO", "FRETE VALOR", "PEDAGIO"]);
-    expect(record.source?.realWeightKg).toBe(215.054);
+    // Peso base de cálculo (230,5) maior que o real (215,054): a auditoria usa a base.
+    expect(record.source?.realWeightKg).toBe(230.5);
+    expect(record.source?.realWeightSource).toBe("cte-base");
     expect(record.source?.originCity).toBe("SAO JOSE DOS PINHAIS");
     expect(record.source?.payerCnpj).toBe("08058705000171");
     expect(record.source?.issuedOn).toBe("2026-11-25");
