@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { AuditSettings } from "./AuditSettings";
 import { CteDetails, CteRows } from "./CteDetails";
+import { CteImportButton } from "./CteImportButton";
 import { DualScroll } from "./DualScroll";
 import { TacCommercialCard } from "./TacCommercialCard";
 import { RegionBar } from "./RegionBar";
@@ -295,18 +296,16 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     return true;
   });
   const cteEmptyText = cteSource.loading
-    ? "Consultando a base de CT-es… Se o SQL Warehouse estiver desligado, pode levar de 1 a 3 minutos."
+    ? "Consultando os CT-es importados…"
     : cteSource.error
       ? cteSource.error
-      : cteSource.result && !cteSource.result.configured
-        ? "Base de CT-es não configurada. Peça ao administrador para testar a conexão em Configurações."
-        : cteSource.result
-          ? "Nenhum CT-e encontrado para os filtros."
-          : !user
-            ? "Entre para consultar os CT-es."
-            : data.roles.length
-              ? "Nenhum registro disponível."
-              : "Acesso pendente de autorização do administrador.";
+      : cteSource.result
+        ? "Nenhum CT-e importado para os filtros. Use Importar XMLs de CT-e para trazer os XMLs autorizados."
+        : !user
+          ? "Entre para consultar os CT-es."
+          : data.roles.length
+            ? "Nenhum registro disponível."
+            : "Acesso pendente de autorização do administrador.";
   const fillRuleForm = (values: Record<string, string>) =>
     window.setTimeout(() => {
       for (const [fieldId, value] of Object.entries(values)) {
@@ -477,7 +476,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     if (typeof node === "string") {
       if (node.includes("Campos legados preservados")) return null;
       if (view === "ctes" && node.trim() === "Base ilustrativa")
-        return cteSource.result?.configured ? "Databricks · somente leitura" : "Base não conectada";
+        return "CT-es importados por XML · guardados por 6 meses";
       return node.replaceAll("Nenhum registro disponível. Base não conectada.", "Nenhum registro disponível.");
     }
     const { tag, attrs, children } = node;
@@ -632,9 +631,13 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             <Search aria-hidden="true" />
             {cteSource.loading ? "Buscando…" : "Buscar"}
           </Button>
+          <CteImportButton
+            canWrite={canWrite}
+            onImported={() => setCteRequest((old) => ({ ...old, nonce: old.nonce + 1 }))}
+          />
           <span className="filter-meta" id={id} role="status">
             {cteSource.loading
-              ? "Consultando a base de CT-es…"
+              ? "Consultando os CT-es importados…"
               : cteFiltersPending
                 ? "Filtros alterados · clique em Buscar"
                 : cteSource.result
@@ -756,9 +759,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
               <i className="dot" aria-hidden="true" />
               {loading
                 ? "Carregando cadastros…"
-                : cteSource.result?.configured
-                  ? "Cadastros no Lovable Cloud · base de CT-es no Databricks (somente leitura)"
-                  : "Cadastros no Lovable Cloud · base de CT-es aguardando conexão"}
+                : "Cadastros e CT-es importados por XML no Lovable Cloud"}
               {today && ` · ${today}`}
             </span>
           </div>

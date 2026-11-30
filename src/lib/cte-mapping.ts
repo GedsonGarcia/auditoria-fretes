@@ -169,7 +169,9 @@ export function issuedOnDate(value: string | null | undefined): string {
 }
 
 function formatVolumes(quantities: Quantity[]): string {
-  const volumes = quantities.filter((q) => /VOLUME/i.test(q.name) && q.value !== null);
+  const volumes = quantities.filter(
+    (q) => /VOLUME|^UNIDADES?$|^CAIXAS?$|^PALETES?$/i.test(q.name.trim()) && q.value !== null,
+  );
   if (!volumes.length) return NOT_INFORMED;
   const total = volumes.reduce((sum, q) => sum + q.value!, 0);
   return numberBr(total, Number.isInteger(total) ? 0 : 2);

@@ -8,8 +8,6 @@ vi.mock("@/lib/cte-source.functions", () => ({ listCtes: {} }));
 import { defaultCtePeriod, sameCteFilters, useCteList, type CteSearchRequest } from "./useCteList";
 
 const result = {
-  configured: true,
-  missingSecrets: [],
   records: [],
   truncated: false,
   checkedAt: "",
@@ -58,9 +56,11 @@ describe("Busca de CT-es com botão", () => {
   });
 
   it("mostra o erro da consulta sem manter resultado antigo", async () => {
-    fetchCtes.mockRejectedValue(new Error("O Databricks recusou o acesso."));
+    fetchCtes.mockRejectedValue(new Error("Não foi possível consultar os CT-es importados."));
     const { result: state } = renderHook(() => useCteList({ input: period, nonce: 0 }, true));
-    await waitFor(() => expect(state.current.error).toBe("O Databricks recusou o acesso."));
+    await waitFor(() =>
+      expect(state.current.error).toBe("Não foi possível consultar os CT-es importados."),
+    );
     expect(state.current.result).toBeNull();
     expect(state.current.loading).toBe(false);
   });

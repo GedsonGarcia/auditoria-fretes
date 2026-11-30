@@ -79,14 +79,10 @@ export const saveAuditRecord = createServerFn({ method: "POST" })
       ({ error } = id
         ? await supabase.from("branches").update(value).eq("id", id)
         : await supabase.from("branches").insert(value));
-    } else if (data.kind === "version") {
-      const { regions, ...value } = data.value;
-      if (regions.length > 0)
-        throw new Error("O banco ainda não possui suporte a regiões em tabelas de frete. Nenhum registro foi salvo.");
+    } else if (data.kind === "version")
       ({ error } = await supabase
         .from("freight_table_versions")
-        .insert({ ...value, status: "PENDENTE DE PARAMETRIZAÇÃO" }));
-    }
+        .insert({ ...data.value, status: "PENDENTE DE PARAMETRIZAÇÃO" }));
     else ({ error } = await supabase.from("audit_access_grants").upsert(data.value));
     if (error)
       throw new Error(
@@ -152,13 +148,39 @@ export const saveSquare = createServerFn({ method: "POST" })
 export const updateSquare = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => squareUpdateSchema.parse(value))
-  .handler(async (): Promise<{ id: string }> => {
-    throw new Error("A edição de praças ainda não está disponível no banco. Nada foi alterado.");
+  .handler(async ({ data, context }) => {
+    const result = await context.supabase.rpc("audit_update_square", {
+      _id: data.id,
+      _name: data.name,
+      _state: data.state,
+      _carrier_id: data.carrier_id,
+      ...(data.localities ? { _localities: data.localities } : {}),
+    });
+    if (result.error)
+      throw new Error(
+        {
+          "42501": "Seu perfil não possui permissão para alterar praças.",
+          "23505": "Já existe outra praça com este nome, UF e transportadora.",
+          "23514": "Esta praça é usada em tabela de frete: a transportadora não pode ser trocada.",
+          P0002: "Praça não encontrada. Atualize a tela.",
+        }[result.error.code] ?? "Não foi possível salvar a edição. Nada foi alterado.",
+      );
+    return { id: result.data };
   });
 
 export const deleteSquare = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => squareDeleteSchema.parse(value))
-  .handler(async (): Promise<{ deleted: boolean }> => {
-    throw new Error("A exclusão de praças ainda não está disponível no banco. Nada foi alterado.");
+  .handler(async ({ data, context }) => {
+    const result = await context.supabase.rpc("audit_delete_square", { _id: data.id });
+    if (result.error)
+      throw new Error(
+        {
+          "42501": "Seu perfil não possui permissão para excluir praças.",
+          "23503":
+            "Esta praça é usada em uma tabela de frete (praça ou região). Remova-a da tabela antes de excluir.",
+          P0002: "Praça não encontrada. Atualize a tela.",
+        }[result.error.code] ?? "Não foi possível excluir a praça. Nada foi alterado.",
+      );
+    return { deleted: true };
   });

@@ -22,7 +22,7 @@ export interface CteRecord {
   calculationMemory?: string;
   dacteUrl?: string;
   components: { name: string; carrier: FreightAmount; audited: FreightAmount }[];
-  /** Dados de identificação lidos da base original (Databricks), quando disponíveis. */
+  /** Dados de identificação lidos do XML do CT-e importado, quando disponíveis. */
   source?: CteSourceDetails;
   /** Preenchido pela auditoria automática (tabela comercial vigente). */
   auditOutcome?: CteAuditOutcome;
