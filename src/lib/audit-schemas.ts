@@ -32,7 +32,6 @@ export const mutationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("access"), value: accessSchema }),
   z.object({ kind: z.literal("version"), value: versionSchema }),
 ]);
-export const importSchema = z.object({ file_name: text, csv: z.string().min(1).max(5_000_000, "O arquivo excede o limite de 5 MB.") });
 
 export function errorMessage(error: unknown): string {
   if (error instanceof z.ZodError) return error.issues[0]?.message ?? "Confira os campos.";

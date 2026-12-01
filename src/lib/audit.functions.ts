@@ -2,12 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   mutationSchema,
-  importSchema,
   squareImportSchema,
   squareUpdateSchema,
   squareDeleteSchema,
 } from "./audit-schemas";
-import { parseInvoiceCsv } from "./invoice-csv";
+import { buildInvoices, invoiceSheetSchema, type CteLookup } from "./invoice-sheet";
 
 export const readAuditData = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -95,35 +94,115 @@ export const saveAuditRecord = createServerFn({ method: "POST" })
 
 export const importInvoices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value: unknown) => importSchema.parse(value))
+  .inputValidator((value: unknown) => invoiceSheetSchema.parse(value))
   .handler(async ({ data, context }) => {
-    const permission = await context.supabase.rpc("audit_can_write");
+    const { supabase } = context;
+    const permission = await supabase.rpc("audit_can_write");
     if (permission.error || !permission.data)
       throw new Error("Seu perfil não possui permissão para importar faturas.");
-    const [carriers, branches] = await Promise.all([
-      context.supabase.from("carriers").select("id,cnpj").eq("active", true),
-      context.supabase.from("branches").select("id,code,name").eq("active", true),
+    const [carriers, branches, invoices] = await Promise.all([
+      supabase.from("carriers").select("id,cnpj").eq("active", true),
+      supabase.from("branches").select("id,cnpj").eq("active", true),
+      supabase.from("invoices").select("id,carrier_id,number"),
     ]);
-    if (carriers.error || branches.error)
+    if (carriers.error || branches.error || invoices.error)
       throw new Error("Não foi possível conferir os cadastros.");
-    const invoices = parseInvoiceCsv(data.csv, {
-      carriers: carriers.data,
-      branches: branches.data,
-    });
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data.csv));
+
+    // CT-es citados na planilha: por chave de 44 dígitos ou por número + raiz do CNPJ.
+    const keys = new Set<string>();
+    const numbersByRoot = new Map<string, Set<string>>();
+    for (const bill of data.invoices)
+      for (const ref of bill.ctes) {
+        if (ref.length === 44) keys.add(ref);
+        else {
+          const root = bill.cnpj.slice(0, 8);
+          numbersByRoot.set(root, (numbersByRoot.get(root) ?? new Set()).add(ref));
+        }
+      }
+    const columns =
+      "access_key,number,carrier_cnpj,payer_cnpj,sender_cnpj,recipient_cnpj,receivable";
+    const chunks = <T>(list: T[]) =>
+      Array.from({ length: Math.ceil(list.length / 300) }, (_, i) =>
+        list.slice(i * 300, i * 300 + 300),
+      );
+    const queries = [
+      ...chunks([...keys]).map((part) =>
+        supabase.from("imported_ctes").select(columns).in("access_key", part),
+      ),
+      ...[...numbersByRoot].flatMap(([root, numbers]) =>
+        chunks([...numbers]).map((part) =>
+          supabase
+            .from("imported_ctes")
+            .select(columns)
+            .like("carrier_cnpj", `${root}%`)
+            .in("number", part),
+        ),
+      ),
+    ];
+    const found = await Promise.all(queries);
+    if (found.some((r) => r.error)) throw new Error("Não foi possível buscar os CT-es importados.");
+    const ctes = new Map<string, CteLookup>();
+    for (const r of found)
+      for (const row of r.data ?? [])
+        ctes.set(row.access_key, {
+          ...row,
+          receivable: row.receivable === null ? null : Number(row.receivable),
+        });
+
+    const invoicedKeys = new Map<string, string>();
+    const foundKeys = [...ctes.keys()];
+    const numberById = new Map(invoices.data.map((i) => [i.id, i.number]));
+    for (const part of chunks(foundKeys)) {
+      const items = await supabase
+        .from("invoice_items")
+        .select("cte_key,invoice_id")
+        .in("cte_key", part);
+      if (items.error) throw new Error("Não foi possível conferir as faturas já importadas.");
+      for (const item of items.data)
+        if (item.cte_key)
+          invoicedKeys.set(item.cte_key, numberById.get(item.invoice_id) ?? "já importada");
+    }
+
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const built = buildInvoices(
+      data.invoices,
+      { carriers: carriers.data, branches: branches.data },
+      [...ctes.values()],
+      {
+        today,
+        existingInvoices: invoices.data,
+        invoicedKeys,
+      },
+    );
+    if (built.problems.length)
+      throw new Error(
+        [
+          "Nenhuma fatura foi importada. Corrija e importe de novo:",
+          ...built.problems.slice(0, 15),
+          ...(built.problems.length > 15
+            ? [`… e mais ${built.problems.length - 15} pendência(s).`]
+            : []),
+        ].join("\n"),
+      );
+
+    const payloadText = JSON.stringify(built.invoices);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payloadText));
     const content_hash = Array.from(new Uint8Array(digest), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-    const result = await context.supabase.rpc("audit_import_invoices", {
-      payload: { file_name: data.file_name, content_hash, invoices },
+    const result = await supabase.rpc("audit_import_invoices", {
+      payload: { file_name: data.file_name, content_hash, invoices: built.invoices },
     });
     if (result.error)
       throw new Error(
         result.error.code === "23505"
-          ? "Este arquivo, fatura ou CT-e já foi importado. Nenhum registro foi duplicado."
-          : "Não foi possível importar. Nenhum registro deste arquivo foi salvo.",
+          ? "Esta planilha, fatura ou CT-e já foi importado. Nenhum registro foi duplicado."
+          : "Não foi possível importar. Nenhum registro desta planilha foi salvo.",
       );
-    return { count: result.data };
+    return {
+      count: result.data,
+      ctes: built.invoices.reduce((n, i) => n + i.items.length, 0),
+    };
   });
 
 export const saveSquare = createServerFn({ method: "POST" })
