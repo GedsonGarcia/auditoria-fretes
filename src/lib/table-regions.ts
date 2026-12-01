@@ -63,6 +63,13 @@ export function regionsToRecord(regions: RegionForm[]) {
   }));
 }
 
+/**
+ * Assinatura dos valores de uma aba (componentes + faixas), para saber se mudaram desde o
+ * último "Salvar valores da praça". Usa o formato gravado, então campo vazio = não informado.
+ */
+export const slotKey = (slot: { values: CommercialValues; bands: WeightBand[] }) =>
+  JSON.stringify([commercialToRecord(slot.values), bandsToRecord(slot.bands)]);
+
 /** Há algum valor comercial preenchido? (tabela só com regiões deixa o "Padrão" vazio) */
 export const hasProvidedValues = (values: CommercialValues) =>
   Object.values(values).some((v) => !v.na && v.value.trim() !== "");

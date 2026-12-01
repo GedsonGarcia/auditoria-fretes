@@ -4282,3 +4282,37 @@ tr.square-editing td {
   width: 14px;
   height: 14px;
 }
+
+/* Salvar valores por praça. */
+.region-unsaved {
+  margin-left: 4px;
+  color: var(--vermelho, #ce0e2d);
+  font-size: 14px;
+  line-height: 1;
+}
+.region-tab.active .region-unsaved {
+  color: #fff;
+}
+.region-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.region-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.region-save-state svg {
+  width: 13px;
+  height: 13px;
+}
+.region-save-state.saved {
+  color: var(--verde, #3dae2b);
+}
+.region-save-state.pending {
+  color: var(--vermelho, #ce0e2d);
+  font-weight: 700;
+}

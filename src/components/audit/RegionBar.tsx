@@ -1,36 +1,46 @@
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Check, Plus, Save, X } from "lucide-react";
 
 type SquareOption = { id: string; label: string };
 
 /**
- * Seletor de região da tabela comercial: "Padrão" (localidades fora das regiões) e uma aba
- * por praça. Os componentes comerciais e as faixas de peso mostrados abaixo são os da aba ativa.
+ * Seletor de praça da tabela comercial: "Padrão" (localidades fora das praças) e uma aba
+ * por praça. Os componentes comerciais e as faixas de peso mostrados abaixo são os da aba
+ * ativa. Cada praça tem o seu botão "Salvar valores da praça", que guarda os valores na
+ * tabela em edição; a tabela inteira é gravada em "Salvar tabela / nova versão".
  */
 export function RegionBar({
   regions,
   active,
   squares,
   canWrite,
+  unsaved,
   onSelect,
   onAdd,
   onRemove,
+  onSave,
 }: {
   regions: string[];
   active: string;
   squares: SquareOption[];
   canWrite: boolean;
+  /** Abas ("" = Padrão) com valores alterados e ainda não salvos. */
+  unsaved: string[];
   onSelect: (squareId: string) => void;
   onAdd: (squareId: string) => void;
   onRemove: (squareId: string) => void;
+  onSave: () => void;
 }) {
   const [adding, setAdding] = useState("");
   const label = (id: string) => squares.find((s) => s.id === id)?.label ?? "Praça removida";
   const available = squares.filter((s) => !regions.includes(s.id));
+  const pending = (id: string) => unsaved.includes(id);
+  const activeName = active ? `praça ${label(active)}` : "padrão";
+  const showSave = canWrite && (regions.length > 0 || active !== "");
 
   return (
     <div className="region-bar">
-      <div className="region-tabs" role="tablist" aria-label="Regiões da tabela">
+      <div className="region-tabs" role="tablist" aria-label="Praças da tabela">
         <button
           type="button"
           role="tab"
@@ -39,6 +49,7 @@ export function RegionBar({
           onClick={() => onSelect("")}
         >
           Padrão{regions.length ? " (demais localidades)" : ""}
+          {regions.length > 0 && pending("") && <UnsavedDot />}
         </button>
         {regions.map((id) => (
           <span key={id} className={`region-tab ${active === id ? "active" : ""}`}>
@@ -49,13 +60,14 @@ export function RegionBar({
               onClick={() => onSelect(id)}
             >
               {label(id)}
+              {pending(id) && <UnsavedDot />}
             </button>
             {canWrite && (
               <button
                 type="button"
                 className="region-remove"
-                aria-label={`Remover região ${label(id)}`}
-                title="Remover região"
+                aria-label={`Remover praça ${label(id)}`}
+                title="Remover praça"
                 onClick={() => onRemove(id)}
               >
                 <X />
@@ -67,15 +79,15 @@ export function RegionBar({
       {canWrite && (
         <div className="region-add">
           <select
-            aria-label="Praça da nova região"
+            aria-label="Praça com valores próprios"
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
           >
             <option value="">
               {squares.length
                 ? available.length
-                  ? "Adicionar região (praça)…"
-                  : "Todas as praças já são regiões"
+                  ? "Adicionar praça com valores próprios…"
+                  : "Todas as praças já têm valores próprios"
                 : "Selecione a transportadora e cadastre praças na aba 4"}
             </option>
             {available.map((s) => (
@@ -100,11 +112,50 @@ export function RegionBar({
       )}
       <p className="region-hint">
         {active
-          ? `Valores da região ${label(active)}: os componentes e as faixas de peso abaixo valem só para as localidades desta praça. A nova região começa com uma cópia dos valores que estavam na tela.`
+          ? `Valores da praça ${label(active)}: os componentes e as faixas de peso valem só para as localidades desta praça. A praça nova começa com uma cópia dos valores que estavam na tela.`
           : regions.length
-            ? "Valores padrão: valem para as localidades que não estão em nenhuma região. Deixe em branco se a tabela só atende as regiões."
-            : "Tabela com valores diferentes por região? Adicione uma região para cada praça; tudo fica na mesma tabela da transportadora."}
+            ? "Valores padrão: valem para as localidades que não estão em nenhuma praça da lista. Deixe em branco se a tabela só atende essas praças."
+            : "Tabela única com valores diferentes por praça? Adicione cada praça e preencha os valores dela; tudo fica na mesma tabela da transportadora."}
       </p>
+      {showSave && <RegionSaveRow name={activeName} pending={pending(active)} onSave={onSave} />}
+    </div>
+  );
+}
+
+function UnsavedDot() {
+  return (
+    <span className="region-unsaved" title="Valores não salvos" aria-label="valores não salvos">
+      •
+    </span>
+  );
+}
+
+/** Botão "Salvar valores" da aba ativa, com a situação (salvos ou alterados). */
+export function RegionSaveRow({
+  name,
+  pending,
+  onSave,
+}: {
+  name: string;
+  pending: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <div className="region-save">
+      <button type="button" className="region-add-btn" disabled={!pending} onClick={onSave}>
+        <Save />
+        Salvar valores {name.startsWith("praça") ? "da" : "do"} {name}
+      </button>
+      <span className={`region-save-state ${pending ? "pending" : "saved"}`}>
+        {pending ? (
+          "Valores alterados e ainda não salvos."
+        ) : (
+          <>
+            <Check /> Valores salvos na tabela. Para gravar a tabela, use Salvar tabela / nova
+            versão.
+          </>
+        )}
+      </span>
     </div>
   );
 }

@@ -41,6 +41,7 @@ import {
   commercialToRecord,
   regionsFromVersion,
   regionsToRecord,
+  slotKey,
 } from "@/lib/table-regions";
 import type { CteRecord } from "./cte-detail-data";
 import {
@@ -256,6 +257,8 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const [regionSlots, setRegionSlots] = useState<Record<string, RegionSlot>>({});
   const [regionOrder, setRegionOrder] = useState<string[]>([]);
   const [activeRegion, setActiveRegion] = useState("");
+  // Valores salvos de cada aba (botão "Salvar valores da praça"); "" = Padrão.
+  const [savedSlots, setSavedSlots] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<FeeRule[]>(() => DEFAULT_RULES.map((r) => ({ ...r })));
   const [freightConfig, setFreightConfig] = useState<FreightConfig>(DEFAULT_CONFIG);
   const [tableSearch, setTableSearch] = useState("");
@@ -327,6 +330,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     );
     setRegionOrder(regions.map((r) => r.squareId));
     setActiveRegion("");
+    setSavedSlots({
+      "": slotKey({ values: form?.values ?? {}, bands: form?.bands ?? [] }),
+      ...Object.fromEntries(regions.map((r) => [r.squareId, slotKey(r)])),
+    });
     setEditingVersion(version?.id ?? null);
     setFilters((old) => ({ ...old, "rule-carrier": version?.carrier_id ?? "" }));
     setTab("commercial");
@@ -412,11 +419,26 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     showRegion(id, { ...slots, [id]: copySlot({ values: commercialValues, bands }) });
   };
   const removeRegion = (id: string) => {
-    if (!window.confirm("Remover esta região da tabela? Os valores dela serão descartados ao salvar."))
+    if (!window.confirm("Remover esta praça da tabela? Os valores dela serão descartados ao salvar a tabela."))
       return;
     const { [id]: _removed, ...slots } = allRegionSlots();
     setRegionOrder((old) => old.filter((r) => r !== id));
+    setSavedSlots(({ [id]: _gone, ...rest }) => rest);
     showRegion(activeRegion === id ? "" : activeRegion, slots);
+  };
+  /** Abas com valores alterados desde o último "Salvar valores" ("" = Padrão). */
+  const unsavedRegions = () => {
+    const slots = allRegionSlots();
+    return ["", ...regionOrder].filter(
+      (id) => savedSlots[id] !== slotKey(slots[id] ?? { values: {}, bands: [] }),
+    );
+  };
+  const saveRegion = () => {
+    setSavedSlots((old) => ({ ...old, [activeRegion]: slotKey({ values: commercialValues, bands }) }));
+    const name = activeRegion
+      ? `da praça ${squareLabel(data.squares.find((sq) => sq.id === activeRegion) ?? { id: "", name: "removida", state: "" })}`
+      : "padrão";
+    setMessage(`Valores ${name} salvos na tabela. Para gravar a tabela, use Salvar tabela / nova versão.`);
   };
   const squareLabel = (sq: { id: string; name: string; state: string }) =>
     `${sq.name} · ${sq.state}${
@@ -438,6 +460,16 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       if (id === "save-carrier") {
         await save({ kind: "carrier", value: { id: field("carrier-edit-id") || undefined, legal_name: field("carrier-legal"), cnpj: field("carrier-cnpj"), display_name: field("carrier-short"), active: field("carrier-active") !== "Inativa" && field("carrier-active") !== "Inativo" } });
       } else if (id === "save-rule") {
+        const pendingRegions = regionOrder.length ? unsavedRegions() : [];
+        if (
+          pendingRegions.length &&
+          !window.confirm(
+            `Há valores alterados e não salvos em: ${pendingRegions
+              .map((r) => (r ? data.squares.find((sq) => sq.id === r)?.name ?? "praça removida" : "Padrão"))
+              .join(", ")}. Gravar a tabela com esses valores mesmo assim?`,
+          )
+        )
+          return;
         const slots = allRegionSlots();
         const base = slots[""] ?? { values: {}, bands: [] };
         const commercialRecord = commercialToRecord(base.values);
@@ -445,7 +477,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           regionOrder.map((squareId) => ({ squareId, ...(slots[squareId] ?? { values: {}, bands: [] }) })),
         );
         const calculation_rules = rules.map((r) => ruleToRecord(r, base.values));
-        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente" }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
+        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente" }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
       } else if (file) {
         const count = await importFile(file);
         setMessage(`${count} fatura(s) importada(s). Associação aos CT-es e auditoria pendentes.`);
@@ -505,7 +537,21 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                         <b>{carrier?.display_name || carrier?.legal_name}</b>
                         <small className="cell-sub">{carrier?.cnpj}</small>
                       </td>
-                      <td>{square ? `${square.name} · ${square.state}` : "Todas"}</td>
+                      <td>
+                        {(() => {
+                          const perSquare = regionsFromVersion(v)
+                            .map((r) => data.squares.find((sq) => sq.id === r.squareId)?.name)
+                            .filter(Boolean);
+                          if (!perSquare.length)
+                            return square ? `${square.name} · ${square.state}` : "Todas";
+                          return (
+                            <>
+                              Valores por praça ({perSquare.length})
+                              <small className="cell-sub">{perSquare.join(", ")}</small>
+                            </>
+                          );
+                        })()}
+                      </td>
                       <td>
                         {dateBr(v.valid_from)} a {v.valid_until ? dateBr(v.valid_until) : "sem término"}
                       </td>
@@ -678,7 +724,8 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                     : ""
                 }`,
               }));
-      return <select key={key} id={id} required={Boolean(attrs["required"] !== undefined)} onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}><option value="">{id.startsWith("rule-") ? "Selecionar" : "Todos"}</option>{entries.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;
+      const perSquare = id === "rule-square" && regionOrder.length > 0;
+      return <select key={key} id={id} required={Boolean(attrs["required"] !== undefined)} disabled={perSquare} title={perSquare ? "Tabela com valores por praça: atende todas as praças adicionadas nos componentes comerciais." : undefined} onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}><option value="">{perSquare ? "Valores por praça (ver componentes comerciais)" : id === "rule-square" ? "Todas as praças" : id.startsWith("rule-") ? "Selecionar" : "Todos"}</option>{entries.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;
     }
     if (tag === "body")
       return (
@@ -808,9 +855,16 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           squares={data.squares
             .filter((sq) => sq.carrier_id === filters["rule-carrier"] || regionOrder.includes(sq.id))
             .map((sq) => ({ id: sq.id, label: squareLabel(sq) }))}
+          unsaved={unsavedRegions()}
           onSelect={selectRegion}
-          onAdd={addRegion}
+          onAdd={(squareId) => {
+            addRegion(squareId);
+            // Tabela com valores por praça atende todas as praças: sem praça única no cabeçalho.
+            const single = document.getElementById("rule-square");
+            if (single instanceof HTMLSelectElement) single.value = "";
+          }}
           onRemove={removeRegion}
+          onSave={saveRegion}
         />
         <div className="comm-grid">
           {commercial.map((name, i) => {
