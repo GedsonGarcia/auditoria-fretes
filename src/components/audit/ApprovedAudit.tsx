@@ -81,6 +81,8 @@ import {
 } from "@/lib/table-versions";
 import { GENERAL_LOCALITY } from "@/lib/square-localities";
 import { errorMessage } from "@/lib/audit-schemas";
+import { parseInvoiceSheet } from "@/lib/invoice-sheet";
+import { buildXlsx, readSpreadsheetRows } from "@/lib/xlsx";
 
 const LOGO_URL =
   "https://cdn.redeancora.com.br/Manual_da_Marca/Logotipo_Oficial/Logotipo_Oficial_Rede_ANCORA.png";
@@ -196,40 +198,35 @@ const icons = {
   settings: Settings,
 };
 const commercial = COMMERCIAL_FIELDS;
-const headers = [
-  "numero_fatura",
-  "cnpj_transportadora",
-  "razao_social_transportadora",
-  "data_emissao_fatura",
-  "data_vencimento",
-  "filial_ancora",
-  "chave_cte",
-  "numero_cte",
-  "peso_base_calculo_kg",
-  "frete_peso_cobrado",
-  "frete_fixo_cobrado",
-  "ad_valorem_cobrado",
-  "gris_cobrado",
-  "pedagio_cobrado",
-  "taxa_despacho_cobrada",
-  "trt_cobrado",
-  "tde_cobrado",
-  "taxa_dificuldade_entrega_cobrada",
-  "outros_adicionais_cobrados",
-  "acrescimos_cobrados",
-  "descontos_cobrados",
-  "valor_cobrado_cte",
-  "valor_total_fatura",
-];
+const TEMPLATE_HEADERS = ["CNPJ da transportadora", "Número da fatura", "Número do CT-e"];
 function downloadTemplate() {
+  const bytes = buildXlsx("Fatura", [TEMPLATE_HEADERS], [26, 20, 20]);
   const url = URL.createObjectURL(
-    new Blob(["\uFEFF" + headers.join(";") + "\r\n"], { type: "text/csv;charset=utf-8" }),
+    new Blob([bytes.slice().buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "modelo_fatura_ancora.csv";
+  a.download = "modelo_fatura_ancora.xlsx";
   a.click();
   URL.revokeObjectURL(url);
+}
+/** Resumo da planilha escolhida (lida no navegador antes de enviar). */
+async function previewInvoiceFile(file: File) {
+  try {
+    const invoices = parseInvoiceSheet(await readSpreadsheetRows(file));
+    const ctes = invoices.reduce((n, i) => n + i.ctes.length, 0);
+    return {
+      ok: true,
+      text: `${invoices.length} fatura(s) com ${ctes} CT-e(s): ${invoices
+        .slice(0, 5)
+        .map((i) => `${i.number} (${i.ctes.length})`)
+        .join(", ")}${invoices.length > 5 ? "…" : ""}. Clique em Importar faturas para buscar os CT-es.`,
+    };
+  } catch (error) {
+    return { ok: false, text: errorMessage(error) };
+  }
 }
 function Options({ values }: { values: string[] }) {
   return (
@@ -251,6 +248,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const [tab, setTab] = useState("commercial");
   const [message, setMessage] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [filePreview, setFilePreview] = useState<{ ok: boolean; text: string } | null>(null);
   const [commercialValues, setCommercialValues] = useState<CommercialValues>({});
   // Regiões da tabela: a aba ativa fica em commercialValues/bands; as demais, em regionSlots
   // ("" = valores padrão, fora das regiões).
@@ -480,9 +478,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         const calculation_rules = rules.map((r) => ruleToRecord(r, base.values));
         await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente" }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
       } else if (file) {
-        const count = await importFile(file);
-        setMessage(`${count} fatura(s) importada(s). Associação aos CT-es e auditoria pendentes.`);
+        const result = await importFile(file);
+        setMessage(`${result.count} fatura(s) importada(s) com ${result.ctes} CT-e(s) localizados nos XMLs.`);
         setFile(null);
+        setFilePreview(null);
         return;
       }
       setMessage(id === "save-rule" ? (editingVersion ? "Nova versão da tabela salva. A versão anterior foi preservada no histórico." : "Tabela salva.") : "Cadastro salvo.");
@@ -490,6 +489,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     } catch (error) { setMessage(errorMessage(error)); }
     finally { setBusy(false); }
   }
+  const sumCharged = (invoiceId: string) => {
+    const values = data.items.filter((i) => i.invoice_id === invoiceId).map((i) => i.charged_total);
+    return values.length && values.every((n) => n !== null) ? values.reduce<number>((t, n) => t + Number(n), 0) : null;
+  };
   const money = (value: number | null) => value === null ? "Não informado" : value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const emptyRow = (columns: number, text?: string) => <tr><td colSpan={columns} className="empty">{loading ? "Carregando registros…" : error || text || (user ? data.roles.length ? "Nenhum registro cadastrado." : "Acesso pendente de autorização do administrador." : "Entre para consultar os registros.")}</td></tr>;
   const todayBr = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -614,7 +617,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         );
       }
       const bills = data.invoices.filter((v) => v.number.toLowerCase().includes(invoiceFilter.toLowerCase()) && (!filters["inv-from"] || v.issued_on >= filters["inv-from"]) && (!filters["inv-to"] || v.issued_on <= filters["inv-to"]) && (!filters["inv-carrier"] || v.carrier_id === filters["inv-carrier"]) && (!filters["inv-branch"] || data.items.some((i) => i.invoice_id === v.id && i.branch_id === filters["inv-branch"])));
-      return <tbody key={key}>{bills.length ? bills.map((v) => <tr key={v.id}>{(id === "upload-history" ? [v.number, data.carriers.find((c) => c.id === v.carrier_id)?.legal_name, [...new Set(data.items.filter((i) => i.invoice_id === v.id).map((i) => data.branches.find((b) => b.id === i.branch_id)?.name))].join(", "), v.issued_on] : [v.number, v.issued_on, data.carriers.find((c) => c.id === v.carrier_id)?.legal_name, [...new Set(data.items.filter((i) => i.invoice_id === v.id).map((i) => data.branches.find((b) => b.id === i.branch_id)?.name))].join(", ")]).map((text, index) => <td key={index}>{text}</td>)}<td>Pendente</td><td>{money(v.declared_total)}</td><td>{v.status}</td><td>—</td></tr>) : emptyRow(8)}</tbody>;
+      return <tbody key={key}>{bills.length ? bills.map((v) => <tr key={v.id}>{(id === "upload-history" ? [v.number, data.carriers.find((c) => c.id === v.carrier_id)?.legal_name, [...new Set(data.items.filter((i) => i.invoice_id === v.id).map((i) => data.branches.find((b) => b.id === i.branch_id)?.name))].join(", "), v.issued_on] : [v.number, v.issued_on, data.carriers.find((c) => c.id === v.carrier_id)?.legal_name, [...new Set(data.items.filter((i) => i.invoice_id === v.id).map((i) => data.branches.find((b) => b.id === i.branch_id)?.name))].join(", ")]).map((text, index) => <td key={index}>{text}</td>)}<td>{data.items.filter((i) => i.invoice_id === v.id).length}</td><td>{money(v.declared_total ?? sumCharged(v.id))}</td><td>{v.status}</td><td>—</td></tr>) : emptyRow(8)}</tbody>;
     }
     if (id === "cte-invoice-filter" || id === "cte-invoice") {
       const options =
@@ -1088,16 +1091,19 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       );
     }
     if (tag === "input" && attrs["type"] === "file")
-      props["onChange"] = (e: React.ChangeEvent<HTMLInputElement>) =>
-        setFile(e.target.files?.[0] || null);
+      props["onChange"] = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const chosen = e.target.files?.[0] || null;
+        setFile(chosen);
+        setFilePreview(chosen ? { ok: true, text: "Lendo a planilha…" } : null);
+        if (chosen) void previewInvoiceFile(chosen).then(setFilePreview);
+        e.target.value = "";
+      };
     if (id === "file-box") props["className"] = `file-box ${file ? "show" : ""}`;
     if (id === "file-name") return <b key={key}>{file?.name}</b>;
     if (id === "validation")
       return (
-        <div key={key} className="validation">
-          {file
-            ? "Arquivo selecionado para importação. Associação documental e cálculo permanecem pendentes."
-            : "Aguardando leitura do arquivo."}
+        <div key={key} className={`validation ${filePreview && !filePreview.ok ? "bad" : ""}`}>
+          {file ? (filePreview?.text ?? "Lendo a planilha…") : "Aguardando leitura do arquivo."}
         </div>
       );
     if (tag === "form") props["onSubmit"] = (e: React.FormEvent) => e.preventDefault();
@@ -1132,7 +1138,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         action = close;
       if (id === "download-template") action = downloadTemplate;
       if (id === "choose-file") action = () => document.getElementById("invoice-file")?.click();
-      if (id === "remove-file") action = () => setFile(null);
+      if (id === "remove-file")
+        action = () => {
+          setFile(null);
+          setFilePreview(null);
+        };
       if (id === "ov-clear")
         action = () => {
           document.querySelectorAll("#view-overview .filters input").forEach((e) => {
@@ -1153,7 +1163,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           variant="approved"
           size="approved"
           type="button"
-          disabled={saving ? busy || !canWrite || (id === "process-invoice" && !file) : Boolean(props["disabled"])}
+          disabled={saving ? busy || !canWrite || (id === "process-invoice" && (!file || filePreview?.ok === false)) : Boolean(props["disabled"])}
           title={saving && !canWrite ? "Entre com um perfil autorizado para salvar" : undefined}
           className={`${attrs["data-editor-tab"] ? cls.replace(/\bactive\b/, "").trim() : cls} ${attrs["data-editor-tab"] === tab ? "active" : ""}`}
           onClick={action}
