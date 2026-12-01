@@ -57,6 +57,10 @@ export interface CteSourceDetails {
   /** Pesos informados no CT-e (real e base de cálculo), para a memória de cálculo. */
   cteWeights?: { realKg: number | null; baseKg: number | null };
   cubicMeters?: number | null;
+  /** Peso cubado informado pela transportadora no CT-e (kg). */
+  cubedWeightKg?: number | null;
+  /** Alíquota de ICMS informada no CT-e (%), usada nas tabelas com ICMS por dentro. */
+  icmsRate?: number | null;
   nfWeight?: {
     total: number;
     withWeight: number;

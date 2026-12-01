@@ -29,6 +29,8 @@ export type ImportedCteRow = {
   quantities: unknown;
   components: unknown;
   invoice_keys: string[] | null;
+  /** ICMS do CT-e: { cst, base, rate, value }. */
+  icms?: unknown;
 };
 
 const asList = (value: unknown): Record<string, unknown>[] =>
@@ -80,6 +82,10 @@ export function importedToSilverRow(row: ImportedCteRow): SilverCteRow {
     // Número da NF-e: posições 26 a 34 da chave de acesso.
     nr_notas_fiscais: keys.map((k) => k.slice(25, 34)).join(" | "),
     nr_chaves_acesso_notas: keys.join(" | "),
+    icms_aliquota:
+      typeof row.icms === "object" && row.icms !== null
+        ? decimal((row.icms as Record<string, unknown>)["rate"])
+        : "",
   };
 }
 

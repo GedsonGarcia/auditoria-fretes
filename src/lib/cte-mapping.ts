@@ -73,6 +73,7 @@ export function formatIssuedAt(value: string | null | undefined): string {
 type Quantity = { name: string; value: number | null };
 const REAL_WEIGHT = /^(PESO( REAL| BRUTO| DECLARADO| AFERIDO| NOTA)?|KG)$/i;
 const CUBIC = /^(M3|CUBAGEM|METROS CUBICOS)$/i;
+const CUBED_WEIGHT = /^(PESO[ _]CUBADO|CUBADO|PESO_TOT_CUBADO)$/i;
 
 /**
  * Peso informado no CT-e. A origem traz cada tipo de medida pelo nome
@@ -264,9 +265,13 @@ export function mapSilverCte(row: SilverCteRow): CteRecord {
       realWeightSource: realWeight?.source ?? null,
       cteWeights: { realKg: realWeight?.realKg ?? null, baseKg: realWeight?.baseKg ?? null },
       cubicMeters: cubic?.value ?? null,
+      cubedWeightKg:
+        quantities.find((q) => CUBED_WEIGHT.test(q.name.trim()) && (q.value ?? 0) > 0)?.value ??
+        null,
       nfWeight,
       cfop: text(row, "cd_cfop"),
       invoiceKeys: splitSourceList(row["nr_chaves_acesso_notas"]),
+      icmsRate: parseSourceDecimal(row["icms_aliquota"]),
     },
   };
 }

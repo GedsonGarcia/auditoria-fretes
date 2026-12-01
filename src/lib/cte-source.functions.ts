@@ -18,7 +18,7 @@ export type CteListResult = {
 };
 
 const LIST_COLUMNS =
-  "access_key,number,issued_at,cfop,carrier_name,carrier_cnpj,sender_name,sender_cnpj,sender_email,sender_city,sender_state,recipient_name,recipient_cnpj,recipient_city,recipient_state,payer_name,payer_cnpj,start_city,start_state,end_city,end_state,cargo_value,total_freight,quantities,components,invoice_keys" as const;
+  "access_key,number,issued_at,cfop,carrier_name,carrier_cnpj,sender_name,sender_cnpj,sender_email,sender_city,sender_state,recipient_name,recipient_cnpj,recipient_city,recipient_state,payer_name,payer_cnpj,start_city,start_state,end_city,end_state,cargo_value,total_freight,quantities,components,invoice_keys,icms" as const;
 
 /** Início e fim do dia no horário de Brasília (UTC-3, sem horário de verão). */
 const dayStart = (d: string) => `${d}T00:00:00-03:00`;
