@@ -155,6 +155,40 @@ describe("Auditoria automática do CT-e", () => {
     ]);
   });
 
+  it("tabela com ICMS por dentro usa a alíquota informada no CT-e", () => {
+    // Subtotal 68 (ver teste acima); ICMS 12% por dentro: 68 / 0,88 − 68 = 9,27 → 77,27.
+    const porDentro = context([
+      version({ configuration: { ...(version().configuration as object), icms: "por_dentro" } }),
+    ]);
+    const audited = auditCte(
+      mapSilverCte({ ...row, vl_total_prestacao_servico: "77.27", icms_aliquota: "12" }),
+      porDentro,
+    );
+    expect(audited.audited).toEqual({ status: "informed", value: 77.27 });
+    expect(audited.auditOutcome).toBe("conforme");
+    expect(audited.calculationMemory).toMatch(/ICMS por dentro: R\$\s9,27 \(alíquota de 12%/);
+  });
+
+  it("usa o peso cubado informado no CT-e quando não há m³", () => {
+    // Peso taxado (fator 300): o CT-e traz o peso cubado (120 kg) maior que o real (95,5 kg).
+    const taxado = context([
+      version({
+        configuration: { ...(version().configuration as object), peso_considerado: "taxado" },
+        commercial: {
+          ...(version().commercial as object),
+          "FATOR DE CUBAGEM": { value: 300, state: "provided" },
+        },
+      }),
+    ]);
+    const audited = auditCte(
+      mapSilverCte({ ...row, ds_quantidades_carga: "PESO REAL - 95.5 | PESO CUBADO - 120" }),
+      taxado,
+    );
+    expect(audited.auditPreliminary).toBe(false);
+    expect(audited.calculationMemory).toContain("(informado no CT-e)");
+    expect(audited.calculationMemory).toMatch(/Peso considerado: 120,00 kg/);
+  });
+
   it("aponta cobrança acima da tabela com a diferença", () => {
     const audited = auditCte(
       mapSilverCte({ ...row, vl_total_prestacao_servico: "80.00" }),

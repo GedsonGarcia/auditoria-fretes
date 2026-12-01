@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { regionsFromVersion, regionsToRecord } from "./table-regions";
+import { regionsFromVersion, regionsToRecord, tableStatus } from "./table-regions";
 
 const base = {
   id: "v1",
@@ -43,5 +43,39 @@ describe("Regiões da tabela de frete", () => {
 
   it("versões antigas, sem regiões, continuam valendo só com os valores padrão", () => {
     expect(regionsFromVersion(base)).toEqual([]);
+  });
+});
+
+describe("Situação da tabela", () => {
+  const provided = { value: 1, state: "provided" };
+  const missing = { value: null, state: "missing" };
+  const na = { value: null, state: "not_applicable" };
+  const base = { valid_from: "2026-11-26", valid_until: "2027-11-26" };
+
+  it("tabela completa e dentro da vigência fica Vigente", () => {
+    const st = tableStatus({ ...base, commercial: { A: provided, B: na } }, "2026-12-01");
+    expect(st).toEqual({ label: "Vigente", tone: "green" });
+  });
+
+  it("aponta os componentes sem valor, por praça", () => {
+    const st = tableStatus(
+      {
+        ...base,
+        commercial: { A: missing, B: missing },
+        regions: [{ square_id: "sq1", commercial: { A: provided, B: missing } }],
+      },
+      "2026-12-01",
+      () => "SC INTERIOR",
+    );
+    // Padrão todo em branco é permitido quando a tabela só atende as praças.
+    expect(st).toEqual({ label: "Faltam valores: B (SC INTERIOR)", tone: "red" });
+  });
+
+  it("indica vigência futura e vencida", () => {
+    const commercial = { A: provided };
+    expect(tableStatus({ ...base, commercial }, "2026-11-01").label).toBe(
+      "Vigente a partir de 26/11/2026",
+    );
+    expect(tableStatus({ ...base, commercial }, "2027-12-01").label).toBe("Vencida em 26/11/2027");
   });
 });

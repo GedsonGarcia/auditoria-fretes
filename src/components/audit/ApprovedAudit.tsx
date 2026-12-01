@@ -42,6 +42,7 @@ import {
   regionsFromVersion,
   regionsToRecord,
   slotKey,
+  tableStatus,
 } from "@/lib/table-regions";
 import type { CteRecord } from "./cte-detail-data";
 import {
@@ -491,6 +492,9 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   }
   const money = (value: number | null) => value === null ? "Não informado" : value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const emptyRow = (columns: number, text?: string) => <tr><td colSpan={columns} className="empty">{loading ? "Carregando registros…" : error || text || (user ? data.roles.length ? "Nenhum registro cadastrado." : "Acesso pendente de autorização do administrador." : "Entre para consultar os registros.")}</td></tr>;
+  const todayBr = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const squareNameOf = (squareId: string) =>
+    data.squares.find((sq) => sq.id === squareId)?.name ?? "praça removida";
   const dateBr = (value: string) => {
     const [y, m, d] = value.split("-");
     return y && m && d ? `${d}/${m}/${y}` : value;
@@ -560,7 +564,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                       <td>{typeof config["min_goods"] === "number" ? money(config["min_goods"]) : "—"}</td>
                       <td>{typeof minFreight === "number" ? money(minFreight) : "—"}</td>
                       <td>v{versionNumber(data.versions, v.id)}</td>
-                      <td>{v.status}</td>
+                      <td>
+                        {(() => {
+                          const st = tableStatus(v, todayBr(), squareNameOf);
+                          return <span className={`tag ${st.tone}`}>{st.label}</span>;
+                        })()}
+                      </td>
                       <td>
                         <Button
                           variant="outline"
@@ -592,7 +601,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                     </td>
                     <td>{new Date(v.created_at).toLocaleString("pt-BR")}</td>
                     <td>Transportes</td>
-                    <td>{v.notes || v.status}</td>
+                    <td>
+                      {v.notes ||
+                        (i === 0
+                          ? tableStatus(v, todayBr(), squareNameOf).label
+                          : `Substituída pela v${chain.length - i + 1}`)}
+                    </td>
                   </tr>
                 ))
               : emptyRow(5, "Tabela nova: ainda não há versões anteriores.")}

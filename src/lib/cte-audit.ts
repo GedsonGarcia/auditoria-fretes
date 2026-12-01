@@ -175,19 +175,23 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
       record,
       `nenhuma região da tabela atende ${place.city || "?"} / ${place.state || "?"}`,
     );
-  if (form.config.icms === "por_dentro")
-    return pending(record, "tabela com ICMS por dentro e alíquota não disponível na origem");
+  const icmsInside = form.config.icms === "por_dentro";
+  if (icmsInside && (src.icmsRate == null || src.icmsRate >= 100))
+    return pending(record, "tabela com ICMS por dentro e o CT-e não informa a alíquota de ICMS");
 
   const cubageFactor = readValue(form.values, CUBAGE_FIELD);
   const needsCubage = form.config.peso === "taxado" && cubageFactor !== null && cubageFactor > 0;
-  const missingCubage = needsCubage && src.cubicMeters == null;
+  // Sem m³, usa o peso cubado que a transportadora informa no CT-e (equivale a m³ × fator).
+  const cubedFromCte = needsCubage && src.cubicMeters == null && (src.cubedWeightKg ?? 0) > 0;
+  const missingCubage = needsCubage && src.cubicMeters == null && !cubedFromCte;
+  const m3 = cubedFromCte ? src.cubedWeightKg! / cubageFactor! : (src.cubicMeters ?? 0);
   const result = simulate(
     {
       nf: record.merchandise.value,
       pesoReal: src.realWeightKg,
-      m3: src.cubicMeters ?? 0,
+      m3,
       condicionais: false,
-      aliquotaIcms: 0,
+      aliquotaIcms: icmsInside ? (src.icmsRate ?? 0) : 0,
     },
     form.values,
     form.bands,
@@ -241,11 +245,16 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     needsCubage
       ? missingCubage
         ? `Cubagem não informada na origem: peso cubado não considerado (fator ${cubageFactor}).`
-        : `Peso cubado: ${kg(result.pesoCubado)} (fator ${cubageFactor}).`
+        : cubedFromCte
+          ? `Peso cubado: ${kg(result.pesoCubado)} (informado no CT-e).`
+          : `Peso cubado: ${kg(result.pesoCubado)} (fator ${cubageFactor}).`
       : null,
     `Peso considerado: ${kg(result.pesoConsiderado)}. Valor da mercadoria: ${brl(record.merchandise.value)}.`,
     `Frete peso ${brl(result.fretePeso)} + frete valor ${brl(result.freteValor)} → frete base ${brl(result.freteBase)}${result.minimoAplicado ? " (frete mínimo aplicado)" : ""}.`,
     ...result.lines.map((l) => `${l.label}: ${brl(l.value)} — ${l.detail}.`),
+    icmsInside
+      ? `ICMS por dentro: ${brl(result.icms)} (alíquota de ${String(src.icmsRate).replace(".", ",")}% informada no CT-e, sobre ${brl(result.subtotal)}).`
+      : null,
     "Taxas condicionais (TDE, TDA, TRT, EMEX, TRF) não aplicadas: a origem não informa se o destino as exige.",
     `Total pela tabela: ${brl(result.total)}. Cobrado no CT-e: ${brl(charged)}. Diferença: ${brl(diff)}.`,
     preliminary ? "Resultado preliminar: confira o peso taxado e a cubagem no DACTE." : null,
