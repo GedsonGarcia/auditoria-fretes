@@ -4,6 +4,7 @@ import {
   deriveOccurrences,
   filterOccurrences,
   occurrenceId,
+  occurrencesForDisplay,
   occurrencesToUpsert,
   type StoredOccurrence,
 } from "./audit-occurrences";
@@ -79,5 +80,21 @@ describe("Ocorrências da Central de Alertas", () => {
     expect(filterOccurrences(list, {}).map((o) => o.status)).toEqual(["EM ANÁLISE"]);
     expect(filterOccurrences(list, { status: "all" })).toHaveLength(2);
     expect(filterOccurrences(list, { status: "RESOLVIDO" })).toHaveLength(1);
+  });
+  it("a tela mostra o status gravado, os alertas novos como pendentes e mantém os antigos", () => {
+    const [a, b] = deriveOccurrences([cte(1, {}), cte(2, {})]);
+    const gone: StoredOccurrence = {
+      ...a!,
+      id: occurrenceId(key(9), "freight_difference"),
+      cte_key: key(9),
+      status: "EM ANÁLISE",
+    };
+    const list = occurrencesForDisplay([a!, b!], [{ ...a!, status: "RESOLVIDO" }, gone]);
+    expect(list.find((o) => o.id === a!.id)?.status).toBe("RESOLVIDO");
+    expect(list.find((o) => o.id === b!.id)?.status).toBe("PENDENTE");
+    expect(list.find((o) => o.id === gone.id)?.status).toBe("EM ANÁLISE");
+    expect(list).toHaveLength(3);
+    // Resolvida some da lista padrão (em aberto).
+    expect(filterOccurrences(list, {}).map((o) => o.id)).not.toContain(a!.id);
   });
 });

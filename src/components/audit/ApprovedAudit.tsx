@@ -56,6 +56,7 @@ import { useAuditSession } from "./AuditSession";
 import { UserMenu } from "./AuditGate";
 import { SquareEditor } from "./SquareEditor";
 import { FeeListsEditor } from "./FeeListsEditor";
+import { AlertCenter } from "./AlertCenter";
 import {
   feeListsFromConfig,
   tdaToRows,
@@ -830,6 +831,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         </div>
       );
     if (cls.split(" ").includes("view") && id !== `view-${view}`) return null;
+    if (id === "view-alerts")
+      return (
+        <section key={key} className="view active" id={id}>
+          <AlertCenter onOpenCte={setSelectedCte} />
+        </section>
+      );
     if (cls === "modal-back" && modal !== id) return null;
     if (cls === "content" && view === "settings")
       return (

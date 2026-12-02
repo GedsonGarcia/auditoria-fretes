@@ -4103,12 +4103,23 @@ body:has(.theme-dark) {
 .table-scroll-top {
   overflow-x: auto;
   overflow-y: hidden;
-  height: 14px;
-  /* Fica logo abaixo do cabeçalho fixo enquanto a tabela está na tela. */
+  height: 16px;
+  /* Fica logo abaixo do cabeçalho fixo (top medido pelo componente) enquanto a tabela
+     está na tela. z-index abaixo do cabeçalho (10) e acima do conteúdo da tabela. */
   position: sticky;
-  top: 67px;
-  z-index: 6;
+  top: 0;
+  z-index: 9;
   background: var(--approved-10, #fff);
+  box-shadow: 0 1px 0 var(--line, #e3e6e8);
+}
+/* Indica a rolagem automática quando o cursor está numa lateral da tabela. */
+.edge-scroll-left {
+  cursor: w-resize;
+  box-shadow: inset 24px 0 18px -18px rgba(0, 58, 93, 0.35);
+}
+.edge-scroll-right {
+  cursor: e-resize;
+  box-shadow: inset -24px 0 18px -18px rgba(0, 58, 93, 0.35);
 }
 .table-scroll-top > div {
   height: 1px;
@@ -4321,4 +4332,42 @@ tr.square-editing td {
 .region-save-state.pending {
   color: var(--vermelho, #ce0e2d);
   font-weight: 700;
+}
+
+/* Central de Alertas: ocorrência pendente em destaque e status por cor. */
+.alert-row-open td:first-child {
+  box-shadow: inset 4px 0 0 var(--vermelho, #ce0e2d);
+}
+.alert-row-open {
+  background: rgba(206, 14, 45, 0.05);
+}
+.alert-desc {
+  min-width: 240px;
+  max-width: 420px;
+  white-space: normal;
+}
+.alert-status-select {
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 4px 6px;
+  border: 1px solid currentColor;
+  background: transparent;
+}
+.alert-st-open {
+  color: var(--vermelho, #ce0e2d);
+}
+.alert-st-review {
+  color: var(--azul, #003a5d);
+}
+.alert-st-done {
+  color: var(--verde, #3dae2b);
+}
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--azul, #003a5d);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
