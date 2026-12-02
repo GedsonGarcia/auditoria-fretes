@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_FEE_LIST, tdaEntrySchema, tdeEntrySchema } from "./fee-lists";
 
 const text = z.string().trim().min(1, "Preencha os campos obrigatórios.").max(200);
 export const cnpjSchema = z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => /^\d{14}$/.test(v), "Informe um CNPJ com 14 dígitos.");
@@ -25,7 +26,7 @@ export const squareUpdateSchema = squareImportSchema.extend({
   localities: squareImportSchema.shape.localities.optional(),
 });
 export const squareDeleteSchema = z.object({ id: z.string().uuid() });
-export const versionSchema = z.object({ carrier_id: z.string().uuid(), branch_id: z.string().uuid(), square_id: z.string().uuid().nullable(), destination: z.string().max(200), valid_from: date, valid_until: date.nullable(), commercial: commercialSchema, calculation_rules: z.array(z.record(z.string().max(1000))), weight_bands: bandsSchema, regions: z.array(regionSchema).max(200).refine((list) => new Set(list.map((r) => r.square_id)).size === list.length, "A mesma praça aparece em mais de uma região.").default([]), configuration: z.record(z.union([z.string().max(1000), z.boolean(), z.number().nonnegative(), z.null()])), notes: z.string().max(2000), previous_version_id: z.string().uuid().nullable() }).refine((v) => !v.valid_until || v.valid_until >= v.valid_from, "O fim da vigência deve ser posterior ao início.");
+export const versionSchema = z.object({ carrier_id: z.string().uuid(), branch_id: z.string().uuid(), square_id: z.string().uuid().nullable(), destination: z.string().max(200), valid_from: date, valid_until: date.nullable(), commercial: commercialSchema, calculation_rules: z.array(z.record(z.string().max(1000))), weight_bands: bandsSchema, regions: z.array(regionSchema).max(200).refine((list) => new Set(list.map((r) => r.square_id)).size === list.length, "A mesma praça aparece em mais de uma região.").default([]), configuration: z.object({ tda_list: z.array(tdaEntrySchema).max(MAX_FEE_LIST).optional(), tde_list: z.array(tdeEntrySchema).max(MAX_FEE_LIST).optional() }).catchall(z.union([z.string().max(1000), z.boolean(), z.number().nonnegative(), z.null()])), notes: z.string().max(2000), previous_version_id: z.string().uuid().nullable() }).refine((v) => !v.valid_until || v.valid_until >= v.valid_from, "O fim da vigência deve ser posterior ao início.");
 export const mutationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("carrier"), value: carrierSchema }),
   z.object({ kind: z.literal("branch"), value: branchSchema }),

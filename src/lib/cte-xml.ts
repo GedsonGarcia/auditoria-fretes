@@ -59,6 +59,12 @@ export const importedCteSchema = z.object({
   recipient_cnpj: doc,
   recipient_city: text(100),
   recipient_state: uf,
+  /** CEP do destinatário (8 dígitos), usado na TDA por CEP. */
+  recipient_cep: z
+    .string()
+    .regex(/^\d{8}$/)
+    .nullable()
+    .optional(),
   payer_name: text(200),
   payer_cnpj: doc,
   start_city: text(100),
@@ -125,6 +131,10 @@ function party(el: El | null, address: string) {
     email: str(el, "email"),
     city: str(el, address, "xMun"),
     state: upperUf(str(el, address, "UF")),
+    cep: (() => {
+      const cep = (str(el, address, "CEP") ?? "").replace(/\D/g, "");
+      return cep.length === 8 ? cep : null;
+    })(),
   };
 }
 
@@ -251,6 +261,7 @@ export function parseCteXml(xml: string): CteXmlResult {
     recipient_cnpj: dest.doc,
     recipient_city: dest.city,
     recipient_state: dest.state,
+    recipient_cep: dest.cep,
     payer_name: payer.name,
     payer_cnpj: payer.doc,
     start_city: str(ide, "xMunIni"),

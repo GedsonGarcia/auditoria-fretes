@@ -45,6 +45,17 @@ describe("Valores por praça na mesma tabela", () => {
     expect(screen.queryByRole("button", { name: /Salvar valores/ })).toBeNull();
   });
 
+  it("com praças cadastradas não cria a aba Padrão (demais localidades) automaticamente", () => {
+    renderBar();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByRole("tab", { name: /Padrão|Valores gerais/ })).toBeNull();
+  });
+
+  it("mostra os valores gerais antigos só quando a tabela ainda os tem", () => {
+    renderBar({ showDefault: true });
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+  });
+
   it("considera campo vazio e linha de faixa vazia como valores iguais", () => {
     const a = slotKey({ values: { PEDÁGIO: { value: "8,3", na: false } }, bands: [] });
     const b = slotKey({

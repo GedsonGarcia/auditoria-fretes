@@ -3,7 +3,8 @@ import { CUBAGE_FIELD, readValue, simulate } from "./freight-rules";
 import { GENERAL_LOCALITY, normalizeLocality } from "./square-localities";
 import { currentVersions, versionNumber, versionToForm, type VersionLike } from "./table-versions";
 import { describeWeightGap } from "./cte-mapping";
-import { hasProvidedValues, regionsFromVersion, type RegionForm } from "./table-regions";
+import { regionsFromVersion, type RegionForm } from "./table-regions";
+import { feeListsFromConfig, matchTda, matchTde, type FeeMatch } from "./fee-lists";
 
 /** Diferença até a qual o frete cobrado é considerado igual ao da tabela (arredondamento). */
 export const AUDIT_TOLERANCE = 0.01;
@@ -51,6 +52,16 @@ const aliasKey = (name: string) => {
   const n = normalizeLocality(name).toUpperCase();
   return Object.entries(COMPONENT_ALIASES).find(([, names]) => names.includes(n))?.[0];
 };
+
+/** Linha da memória de cálculo para TDA/TDE (lista específica ou regra comercial). */
+function feeNote(name: string, m: FeeMatch | null, lines: { key: string }[]): string | null {
+  const charged = lines.some((l) => l.key === name.toLowerCase());
+  if (m?.kind === "none") return `${name} não cobrada: ${m.detail}.`;
+  if (m) return null; // cobrada pela lista: aparece nas linhas acima
+  return charged
+    ? null
+    : `${name}: sem lista específica na tabela e sem valor na Tabela Comercial — não cobrada.`;
+}
 
 function pending(record: CteRecord, reason: string): CteRecord {
   return {
@@ -111,27 +122,84 @@ export function findTableVersion(
   const state = place.state.trim().toUpperCase();
   const matches: Match[] = [];
   for (const version of candidates) {
+    const regions = regionsFromVersion(version);
+    if (regions.length) {
+      // Tabela com valores por praça: só vale para as cidades das praças. Fora delas não
+      // usa os valores gerais (eles não substituem uma praça cadastrada).
+      const hits = regions.flatMap((region) => {
+        const hit = squareLevel(ctx, region.squareId, city, state);
+        return hit ? [{ version, level: hit.level, square: hit.square, region }] : [];
+      });
+      const top = Math.max(0, ...hits.map((m) => m.level));
+      const best = hits.filter((m) => m.level === top);
+      if (best.length > 1)
+        return {
+          reason: `mais de uma praça da tabela atende ${place.city || "?"} / ${state || "?"} (${best.map((m) => m.square.name).join(", ")})`,
+        };
+      if (best[0]) matches.push(best[0]);
+      continue;
+    }
     const base = version.square_id ? squareLevel(ctx, version.square_id, city, state) : null;
     if (version.square_id && !base) continue;
-    const regionHits = regionsFromVersion(version).flatMap((region) => {
-      const hit = squareLevel(ctx, region.squareId, city, state);
-      return hit ? [{ version, level: hit.level, square: hit.square, region }] : [];
-    });
-    const topRegion = Math.max(0, ...regionHits.map((m) => m.level));
-    const bestRegions = regionHits.filter((m) => m.level === topRegion);
-    if (bestRegions.length > 1)
-      return { reason: "mais de uma região da tabela atende a localidade" };
-    const baseLevel = base?.level ?? 1;
-    // A região vale quando atende a localidade tão bem quanto (ou melhor que) a tabela.
-    if (bestRegions[0] && topRegion >= baseLevel) matches.push(bestRegions[0]);
-    else matches.push({ version, level: baseLevel, square: base?.square });
+    matches.push({ version, level: base?.level ?? 1, square: base?.square });
   }
-  if (!matches.length)
-    return { reason: `nenhuma praça da tabela atende ${place.city || "?"} / ${state || "?"}` };
+  if (!matches.length) {
+    // Cidade cadastrada numa praça da tabela, mas com outra UF: aponta o cadastro a corrigir.
+    const wrongUf = ctx.squares.find(
+      (sq) =>
+        sq.state.trim().toUpperCase() !== state &&
+        candidates.some(
+          (v) => v.square_id === sq.id || regionsFromVersion(v).some((r) => r.squareId === sq.id),
+        ) &&
+        ctx.localities.some((l) => l.square_id === sq.id && normalizeLocality(l.name) === city),
+    );
+    return {
+      reason: wrongUf
+        ? `${place.city} está na praça ${wrongUf.name}, cadastrada com UF ${wrongUf.state}, mas o CT-e é de ${state || "?"} (corrija a UF da praça)`
+        : `nenhuma praça da tabela atende ${place.city || "?"} / ${state || "?"}`,
+    };
+  }
   const best = Math.max(...matches.map((m) => m.level));
   const top = matches.filter((m) => m.level === best);
   if (top.length > 1) return { reason: "mais de uma tabela aplicável ao CT-e" };
   return { match: top[0]! };
+}
+
+type RouteSource = Pick<
+  NonNullable<CteRecord["source"]>,
+  | "payerCnpj"
+  | "senderCnpj"
+  | "recipientCnpj"
+  | "originCity"
+  | "originState"
+  | "destinationCity"
+  | "destinationState"
+>;
+
+/**
+ * Filial e localidade tarifada do CT-e. A filial é a tomadora (quem paga o frete) quando é
+ * da Rede ANCORA; senão, a remetente ou a destinatária. A localidade é a outra ponta da
+ * rota no sentido da operação: saindo da filial (ela é a remetente), o destino da entrega;
+ * chegando na filial (ela é só a destinatária), a origem onde a transportadora coleta.
+ */
+export function tariffRoute(
+  ctx: Pick<AuditContext, "branches">,
+  src: RouteSource,
+): {
+  branch?: AuditContext["branches"][number] | undefined;
+  place: { city: string; state: string };
+  leg: "saída" | "entrada";
+} {
+  const find = (cnpj: string | undefined) =>
+    digits(cnpj) ? ctx.branches.find((b) => digits(b.cnpj) === digits(cnpj)) : undefined;
+  const payer = find(src.payerCnpj);
+  const sender = find(src.senderCnpj);
+  const recipient = find(src.recipientCnpj);
+  const branch = payer ?? sender ?? recipient;
+  const destination = { city: src.destinationCity ?? "", state: src.destinationState ?? "" };
+  const origin = { city: src.originCity ?? "", state: src.originState ?? "" };
+  const inbound = Boolean(branch) && branch === recipient && branch !== sender;
+  return { branch, place: inbound ? origin : destination, leg: inbound ? "entrada" : "saída" };
 }
 
 /**
@@ -154,14 +222,8 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   const carrier = ctx.carriers.find((c) => digits(c.cnpj) === digits(src.carrierCnpj));
   if (!carrier) return pending(record, `transportadora não cadastrada (CNPJ ${src.carrierCnpj})`);
 
-  const asRecipient = ctx.branches.find((b) => digits(b.cnpj) === digits(src.recipientCnpj));
-  const asSender = ctx.branches.find((b) => digits(b.cnpj) === digits(src.senderCnpj));
-  const branch = asRecipient ?? asSender;
+  const { branch, place, leg } = tariffRoute(ctx, src);
   if (!branch) return pending(record, "filial Rede ANCORA não identificada no CT-e");
-  // A praça é a outra ponta da rota: a origem quando a filial recebe, o destino quando envia.
-  const place = asRecipient
-    ? { city: src.originCity ?? "", state: src.originState ?? "" }
-    : { city: src.destinationCity ?? "", state: src.destinationState ?? "" };
 
   const found = findTableVersion(ctx, carrier.id, branch.id, src.issuedOn, place);
   if (!found.match) return pending(record, found.reason ?? "tabela não identificada");
@@ -170,11 +232,28 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   if (region) {
     form.values = region.values;
     form.bands = region.bands;
-  } else if (regionsFromVersion(version).length && !hasProvidedValues(form.values))
-    return pending(
-      record,
-      `nenhuma região da tabela atende ${place.city || "?"} / ${place.state || "?"}`,
-    );
+  }
+  // TDA (destino da entrega) e TDE (destinatário): lista específica da tabela, se houver;
+  // senão, a regra da Tabela Comercial. Sem dado para a lista, a auditoria fica pendente.
+  const lists = feeListsFromConfig(version.configuration);
+  const tda: FeeMatch | null = lists.tda.length
+    ? matchTda(lists.tda, {
+        city: src.destinationCity ?? "",
+        state: src.destinationState ?? "",
+        cep: src.recipientCep ?? null,
+      })
+    : null;
+  const tde: FeeMatch | null = lists.tde.length
+    ? matchTde(lists.tde, { cnpj: src.recipientCnpj, name: record.recipient })
+    : null;
+  if (tda?.kind === "pending") return pending(record, `TDA: ${tda.reason}`);
+  if (tde?.kind === "pending") return pending(record, `TDE: ${tde.reason}`);
+  const decision = (m: FeeMatch | null) =>
+    !m
+      ? ("rule" as const)
+      : m.kind === "charge"
+        ? { value: m.value, detail: m.detail }
+        : ("skip" as const);
   const icmsInside = form.config.icms === "por_dentro";
   if (icmsInside && (src.icmsRate == null || src.icmsRate >= 100))
     return pending(record, "tabela com ICMS por dentro e o CT-e não informa a alíquota de ICMS");
@@ -192,6 +271,7 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
       m3,
       condicionais: false,
       aliquotaIcms: icmsInside ? (src.icmsRate ?? 0) : 0,
+      conditional: { tda: decision(tda), tde: decision(tde) },
     },
     form.values,
     form.bands,
@@ -255,7 +335,10 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     icmsInside
       ? `ICMS por dentro: ${brl(result.icms)} (alíquota de ${String(src.icmsRate).replace(".", ",")}% informada no CT-e, sobre ${brl(result.subtotal)}).`
       : null,
-    "Taxas condicionais (TDE, TDA, TRT, EMEX, TRF) não aplicadas: a origem não informa se o destino as exige.",
+    `Rota: ${leg === "entrada" ? "entrada na filial, praça pela origem" : "saída da filial, praça pelo destino"} (${place.city || "?"} / ${place.state || "?"}).`,
+    feeNote("TDA", tda, result.lines),
+    feeNote("TDE", tde, result.lines),
+    "Taxas condicionais TRT, EMEX e TRF não aplicadas: a origem não informa se o destino as exige.",
     `Total pela tabela: ${brl(result.total)}. Cobrado no CT-e: ${brl(charged)}. Diferença: ${brl(diff)}.`,
     preliminary ? "Resultado preliminar: confira o peso taxado e a cubagem no DACTE." : null,
   ]

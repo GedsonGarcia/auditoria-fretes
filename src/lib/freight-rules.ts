@@ -256,6 +256,11 @@ export type SimulationInput = {
   m3: number;
   condicionais: boolean;
   aliquotaIcms: number;
+  /**
+   * Decisão por taxa condicional (TDE/TDA): valor vindo de uma lista específica da tabela,
+   * "rule" para aplicar a regra da Tabela Comercial, ou "skip" para não cobrar.
+   */
+  conditional?: Partial<Record<string, { value: number; detail: string } | "rule" | "skip">>;
 };
 export type SimulationLine = { key: string; label: string; value: number; detail: string };
 export type SimulationResult = {
@@ -379,8 +384,21 @@ export function simulate(
   const charge = (list: FeeRule[]) => {
     const added: SimulationLine[] = [];
     for (const r of list) {
+      const decision = input.conditional?.[r.key];
+      if (decision === "skip") continue;
+      if (decision && typeof decision === "object") {
+        // Lista específica da tabela: substitui a regra genérica (nunca soma as duas).
+        if (decision.value > 0)
+          added.push({
+            key: r.key,
+            label: r.label,
+            value: round2(decision.value),
+            detail: decision.detail,
+          });
+        continue;
+      }
       if (isNotApplicable(r, values)) continue;
-      if (r.applies === "condicional" && !input.condicionais) continue;
+      if (r.applies === "condicional" && !input.condicionais && decision !== "rule") continue;
       const value = applyRule(r, values, ctx);
       if (value > 0)
         added.push({ key: r.key, label: r.label, value, detail: describeRule(r, values) });

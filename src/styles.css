@@ -4104,6 +4104,11 @@ body:has(.theme-dark) {
   overflow-x: auto;
   overflow-y: hidden;
   height: 14px;
+  /* Fica logo abaixo do cabeçalho fixo enquanto a tabela está na tela. */
+  position: sticky;
+  top: 67px;
+  z-index: 6;
+  background: var(--approved-10, #fff);
 }
 .table-scroll-top > div {
   height: 1px;

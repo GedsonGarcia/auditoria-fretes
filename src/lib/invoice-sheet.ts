@@ -65,19 +65,28 @@ function detectColumns(row: string[]): Columns | null {
     const i = names.findIndex(test);
     return i < 0 ? undefined : i;
   };
-  const cnpj = find((n) => n.includes("cnpj"));
-  const cte = find((n) => n.includes("cte") || n.includes("conhecimento"));
-  const number = find(
-    (n) => n.includes("fatura") && !/data|emissao|vencimento|valor|total/.test(n),
-  );
+  // Colunas de outras partes (tomador, filial, destinatário...) não são a transportadora.
+  const otherParty = /tomador|filial|ancora|destinat|remetente|cliente|pagador/;
+  const isDate = /data|emissao|vencimento|dt/;
+  const isMoney = /valor|total|vlr|frete/;
+  const cnpj =
+    find((n) => n.includes("cnpj") && /transp|emit|emissor|fornec/.test(n)) ??
+    find((n) => n.includes("cnpj") && !otherParty.test(n));
+  // Número ou chave do CT-e; nunca data, valor ou a chave da NF-e.
+  const cteLike = (n: string) =>
+    (n.includes("cte") || n.includes("conhecimento")) && !isDate.test(n) && !isMoney.test(n);
+  const cte =
+    find((n) => cteLike(n) && /num|^n|nro|^cte$|^ctes$/.test(n)) ?? find((n) => cteLike(n));
+  const number = find((n) => n.includes("fatura") && !isDate.test(n) && !isMoney.test(n));
   if (cnpj === undefined || cte === undefined || number === undefined) return null;
+  const notCte = (n: string) => !n.includes("cte") && !n.includes("conhecimento");
   return {
     cnpj,
     number,
     cte,
-    issued: find((n) => n.includes("emissao")),
+    issued: find((n) => n.includes("emissao") && notCte(n)),
     due: find((n) => n.includes("vencimento")),
-    total: find((n) => n.includes("valor") || n.includes("total")),
+    total: find((n) => isMoney.test(n) && notCte(n)),
   };
 }
 

@@ -43,14 +43,11 @@ import {
   regionsToRecord,
   slotKey,
   tableStatus,
+  hasProvidedValues,
 } from "@/lib/table-regions";
 import type { CteRecord } from "./cte-detail-data";
-import {
-  defaultCtePeriod,
-  sameCteFilters,
-  useCteList,
-  type CteSearchRequest,
-} from "./useCteList";
+import { getCteSearchState, sameCteFilters, useCteList, useCteSearchState } from "./useCteList";
+import { carrierFilterKey, carrierFilterOptions } from "@/lib/cte-carrier-filter";
 import { linkInvoices } from "@/lib/cte-mapping";
 import { auditCte } from "@/lib/cte-audit";
 import layout from "./approved-layout.json";
@@ -58,6 +55,16 @@ import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { UserMenu } from "./AuditGate";
 import { SquareEditor } from "./SquareEditor";
+import { FeeListsEditor } from "./FeeListsEditor";
+import {
+  feeListsFromConfig,
+  tdaToRows,
+  tdeToRows,
+  validateTda,
+  validateTde,
+  type TdaRow,
+  type TdeRow,
+} from "@/lib/fee-lists";
 import { CalcRulesEditor } from "./CalcRulesEditor";
 import {
   COMMERCIAL_FIELDS,
@@ -242,7 +249,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const { user } = useAuditSession();
   const [busy, setBusy] = useState(false);
   const [invoiceFilter, setInvoiceFilter] = useState("");
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  // Filtros da relação de CT-es (cte-*) continuam ao trocar de aba: começam do estado salvo.
+  const [filters, setFilters] = useState<Record<string, string>>(() => ({
+    ...getCteSearchState().filters,
+  }));
   const [selectedCte, setSelectedCte] = useState<CteRecord | null>(null);
   const [modal, setModal] = useState<string | null>(null);
   const [tab, setTab] = useState("commercial");
@@ -262,24 +272,39 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const [freightConfig, setFreightConfig] = useState<FreightConfig>(DEFAULT_CONFIG);
   const [tableSearch, setTableSearch] = useState("");
   const [editingVersion, setEditingVersion] = useState<string | null>(null);
-  const [ctePeriod, setCtePeriod] = useState(defaultCtePeriod);
-  const [cteSearch, setCteSearch] = useState("");
+  // Guias 5 e 6: listas específicas de TDA e TDE da versão (configuration.tda_list / tde_list).
+  const [tdaRows, setTdaRows] = useState<TdaRow[]>([]);
+  const [tdeRows, setTdeRows] = useState<TdeRow[]>([]);
+  const [cteSearchState, updateCteSearch] = useCteSearchState();
+  const ctePeriod = cteSearchState.draft;
+  const cteSearch = cteSearchState.draft.search;
+  const setCtePeriod = (change: (old: { from: string; to: string }) => { from: string; to: string }) =>
+    updateCteSearch((old) => ({ ...old, draft: { ...old.draft, ...change(old.draft) } }));
+  const setCteSearch = (search: string) =>
+    updateCteSearch((old) => ({ ...old, draft: { ...old.draft, search } }));
+  useEffect(() => {
+    const cteFilters = Object.fromEntries(Object.entries(filters).filter(([k]) => k.startsWith("cte-")));
+    if (JSON.stringify(cteFilters) !== JSON.stringify(getCteSearchState().filters))
+      updateCteSearch((old) => ({ ...old, filters: cteFilters }));
+  }, [filters, updateCteSearch]);
+  // A transportadora é filtrada sobre os CT-es já consultados (inclui as não cadastradas).
   const cteDraft = {
     from: ctePeriod.from,
     to: ctePeriod.to,
     search: cteSearch.trim() || undefined,
-    carrierCnpj: data.carriers.find((c) => c.id === filters["cte-carrier"])?.cnpj,
     branchCnpj: data.branches.find((b) => b.id === filters["cte-branch"])?.cnpj,
   };
-  // A tela abre com o mês corrente; depois, só consulta ao clicar em Buscar (ou Enter na busca).
-  const [cteRequest, setCteRequest] = useState<CteSearchRequest>(() => ({
-    input: defaultCtePeriod(),
-    nonce: 0,
-  }));
-  const searchCtes = () => setCteRequest((old) => ({ input: cteDraft, nonce: old.nonce + 1 }));
-  const cteFiltersPending = !sameCteFilters(cteDraft, cteRequest.input);
+  // A tela abre com os últimos 15 dias; depois, só consulta ao clicar em Buscar (ou Enter).
+  const searchCtes = () =>
+    updateCteSearch((old) =>
+      sameCteFilters(cteDraft, old.applied)
+        ? { ...old, nonce: old.nonce + 1 }
+        : { ...old, applied: cteDraft },
+    );
+  const cteFiltersPending = !sameCteFilters(cteDraft, cteSearchState.applied);
   const cteSource = useCteList(
-    cteRequest,
+    cteSearchState.applied,
+    cteSearchState.nonce,
     view === "ctes" && Boolean(user) && data.roles.length > 0 && ctes.length === 0,
   );
   const sourceCtes = ctes.length
@@ -287,7 +312,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     : linkInvoices(cteSource.result?.records ?? [], data.items, data.invoices).map((record) =>
         auditCte(record, data),
       );
+  const cteCarrierOptions = carrierFilterOptions(sourceCtes);
   const cteRecords = sourceCtes.filter((record) => {
+    const carrierFilter = filters["cte-carrier"] ?? "";
+    if (carrierFilter && carrierFilter !== "all" && carrierFilterKey(record) !== carrierFilter)
+      return false;
     const linkFilter = filters["cte-invoice-filter"] ?? "all";
     const invoiceFilter = filters["cte-invoice"] ?? "all";
     if (linkFilter === "with" && !record.invoice) return false;
@@ -334,6 +363,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       ...Object.fromEntries(regions.map((r) => [r.squareId, slotKey(r)])),
     });
     setEditingVersion(version?.id ?? null);
+    // A nova versão herda as listas TDA/TDE da versão de origem.
+    const feeLists = feeListsFromConfig(version?.configuration);
+    setTdaRows(tdaToRows(feeLists.tda));
+    setTdeRows(tdeToRows(feeLists.tde));
     setFilters((old) => ({ ...old, "rule-carrier": version?.carrier_id ?? "" }));
     setTab("commercial");
     setModal("modal-rule");
@@ -413,7 +446,14 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   };
   const addRegion = (id: string) => {
     if (!id || regionOrder.includes(id)) return;
-    const slots = allRegionSlots();
+    const slots: Record<string, RegionSlot> = allRegionSlots();
+    // A primeira praça recebe os valores que estavam na tela (não fica cópia no "Padrão":
+    // valores gerais só existem se o usuário preencher). As seguintes começam com uma cópia.
+    if (!regionOrder.length && activeRegion === "") {
+      const empty = { values: {}, bands: [{ weight: "", value: "" }] };
+      slots[""] = empty;
+      setSavedSlots((old) => ({ ...old, "": slotKey(empty) }));
+    }
     setRegionOrder((old) => [...old, id]);
     showRegion(id, { ...slots, [id]: copySlot({ values: commercialValues, bands }) });
   };
@@ -428,10 +468,15 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   /** Abas com valores alterados desde o último "Salvar valores" ("" = Padrão). */
   const unsavedRegions = () => {
     const slots = allRegionSlots();
-    return ["", ...regionOrder].filter(
+    return [...(showDefaultSlot() ? [""] : []), ...regionOrder].filter(
       (id) => savedSlots[id] !== slotKey(slots[id] ?? { values: {}, bands: [] }),
     );
   };
+  /** Aba "Padrão": tabela sem praças, ou valores gerais antigos que ainda estão na tabela. */
+  const showDefaultSlot = () =>
+    !regionOrder.length ||
+    activeRegion === "" ||
+    hasProvidedValues((regionSlots[""] ?? { values: {} }).values);
   const saveRegion = () => {
     setSavedSlots((old) => ({ ...old, [activeRegion]: slotKey({ values: commercialValues, bands }) }));
     const name = activeRegion
@@ -459,6 +504,15 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       if (id === "save-carrier") {
         await save({ kind: "carrier", value: { id: field("carrier-edit-id") || undefined, legal_name: field("carrier-legal"), cnpj: field("carrier-cnpj"), display_name: field("carrier-short"), active: field("carrier-active") !== "Inativa" && field("carrier-active") !== "Inativo" } });
       } else if (id === "save-rule") {
+        const tda = validateTda(tdaRows);
+        const tde = validateTde(tdeRows);
+        if (tda.errors.length || tde.errors.length) {
+          setTab(tda.errors.length ? "tda" : "tde");
+          setMessage(
+            `Tabela não salva. Corrija a lista ${tda.errors.length ? "TDA" : "TDE"}: ${(tda.errors.length ? tda.errors : tde.errors).slice(0, 3).join(" ")}`,
+          );
+          return;
+        }
         const pendingRegions = regionOrder.length ? unsavedRegions() : [];
         if (
           pendingRegions.length &&
@@ -476,7 +530,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           regionOrder.map((squareId) => ({ squareId, ...(slots[squareId] ?? { values: {}, bands: [] }) })),
         );
         const calculation_rules = rules.map((r) => ruleToRecord(r, base.values));
-        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente" }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
+        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente", tda_list: tda.entries, tde_list: tde.entries }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
       } else if (file) {
         const result = await importFile(file);
         setMessage(`${result.count} fatura(s) importada(s) com ${result.ctes} CT-e(s) localizados nos XMLs.`);
@@ -696,7 +750,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           </Button>
           <CteImportButton
             canWrite={canWrite}
-            onImported={() => setCteRequest((old) => ({ ...old, nonce: old.nonce + 1 }))}
+            onImported={cteSource.refresh}
           />
           <span className="filter-meta" id={id} role="status">
             {cteSource.loading
@@ -726,6 +780,25 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         </div>
       );
     }
+    if (id === "cte-carrier")
+      return (
+        <select
+          key={key}
+          id={id}
+          value={filters[id] ?? ""}
+          onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}
+        >
+          <option value="">Todas</option>
+          {cteCarrierOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          {filters[id] && !cteCarrierOptions.some((o) => o.value === filters[id]) && (
+            <option value={filters[id]}>Transportadora sem CT-e no resultado</option>
+          )}
+        </select>
+      );
     if (tag === "select" && (id.endsWith("-carrier") || id.endsWith("-branch") || id === "rule-square")) {
       const entries = id.endsWith("-carrier")
         ? data.carriers.map((c) => ({ id: c.id, name: c.legal_name }))
@@ -742,7 +815,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                 }`,
               }));
       const perSquare = id === "rule-square" && regionOrder.length > 0;
-      return <select key={key} id={id} required={Boolean(attrs["required"] !== undefined)} disabled={perSquare} title={perSquare ? "Tabela com valores por praça: atende todas as praças adicionadas nos componentes comerciais." : undefined} onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}><option value="">{perSquare ? "Valores por praça (ver componentes comerciais)" : id === "rule-square" ? "Todas as praças" : id.startsWith("rule-") ? "Selecionar" : "Todos"}</option>{entries.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;
+      return <select key={key} id={id} defaultValue={id.startsWith("cte-") ? filters[id] ?? "" : undefined} required={Boolean(attrs["required"] !== undefined)} disabled={perSquare} title={perSquare ? "Tabela com valores por praça: atende todas as praças adicionadas nos componentes comerciais." : undefined} onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}><option value="">{perSquare ? "Valores por praça (ver componentes comerciais)" : id === "rule-square" ? "Todas as praças" : id.startsWith("rule-") ? "Selecionar" : "Todos"}</option>{entries.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;
     }
     if (tag === "body")
       return (
@@ -873,6 +946,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             .filter((sq) => sq.carrier_id === filters["rule-carrier"] || regionOrder.includes(sq.id))
             .map((sq) => ({ id: sq.id, label: squareLabel(sq) }))}
           unsaved={unsavedRegions()}
+          showDefault={showDefaultSlot()}
           onSelect={selectRegion}
           onAdd={(squareId) => {
             addRegion(squareId);
@@ -1027,6 +1101,18 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       return (
         <div key={key} id={id} className={`editor-pane ${tab === "squares" ? "active" : ""}`}>
           <SquareEditor />
+        </div>
+      );
+    if (id === "editor-tda")
+      return (
+        <div key={key} id={id} className={`editor-pane ${tab === "tda" ? "active" : ""}`}>
+          <FeeListsEditor kind="tda" rows={tdaRows} onChange={setTdaRows} canWrite={canWrite} />
+        </div>
+      );
+    if (id === "editor-tde")
+      return (
+        <div key={key} id={id} className={`editor-pane ${tab === "tde" ? "active" : ""}`}>
+          <FeeListsEditor kind="tde" rows={tdeRows} onChange={setTdeRows} canWrite={canWrite} />
         </div>
       );
     if (id === "editor-calculation")
