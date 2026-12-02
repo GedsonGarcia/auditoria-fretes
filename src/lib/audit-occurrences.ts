@@ -32,7 +32,7 @@ export type DerivedOccurrence = {
 
 export type StoredOccurrence = DerivedOccurrence & {
   status: OccurrenceStatus;
-  updated_at?: string;
+  updated_at?: string | undefined;
 };
 
 export const occurrenceId = (cteKey: string, type: OccurrenceType) => `${cteKey}:${type}`;
@@ -121,5 +121,32 @@ export function filterOccurrences(
       (status === "all" || (status === "open" ? o.status !== "RESOLVIDO" : o.status === status)) &&
       (!filter.type || filter.type === "all" || o.type === filter.type) &&
       (!filter.carrier || filter.carrier === "all" || o.carrier === filter.carrier),
+  );
+}
+
+/**
+ * Lista da tela: as ocorrências gravadas (com o status do usuário) e as calculadas agora que
+ * ainda não foram gravadas (PENDENTE). Os dados da auditoria mais recente prevalecem.
+ */
+export function occurrencesForDisplay(
+  derived: DerivedOccurrence[],
+  stored: StoredOccurrence[],
+): StoredOccurrence[] {
+  const byId = new Map(stored.map((o) => [o.id, o]));
+  const seen = new Set<string>();
+  const list: StoredOccurrence[] = [];
+  for (const d of derived) {
+    if (seen.has(d.id)) continue;
+    seen.add(d.id);
+    const old = byId.get(d.id);
+    list.push({
+      ...d,
+      status: old?.status ?? "PENDENTE",
+      ...(old?.updated_at ? { updated_at: old.updated_at } : {}),
+    });
+  }
+  for (const o of stored) if (!seen.has(o.id)) list.push(o);
+  return list.sort(
+    (a, b) => (b.issued_on ?? "").localeCompare(a.issued_on ?? "") || a.id.localeCompare(b.id),
   );
 }
