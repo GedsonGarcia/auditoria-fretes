@@ -272,6 +272,9 @@ export function mapSilverCte(row: SilverCteRow): CteRecord {
       cfop: text(row, "cd_cfop"),
       invoiceKeys: splitSourceList(row["nr_chaves_acesso_notas"]),
       icmsRate: parseSourceDecimal(row["icms_aliquota"]),
+      recipientCep: /^\d{8}$/.test(text(row, "destinatario_cep"))
+        ? text(row, "destinatario_cep")
+        : null,
     },
   };
 }

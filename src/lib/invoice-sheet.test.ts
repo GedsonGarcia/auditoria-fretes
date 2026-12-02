@@ -50,6 +50,28 @@ describe("planilha simplificada de faturas", () => {
     expect(invoiceSheetSchema.safeParse({ file_name: "f.xlsx", invoices }).success).toBe(true);
   });
 
+  it("não confunde valor do CT-e, chave da NF-e ou CNPJ do tomador com as colunas certas", () => {
+    const [bill] = parseInvoiceSheet([
+      [
+        "CNPJ Tomador",
+        "CNPJ Transportadora",
+        "Fatura",
+        "Valor do CT-e",
+        "Data emissão CT-e",
+        "Nº CT-e",
+      ],
+      ["07523452000105", "82110818000121", "F-1", "150,00", "01/12/2026", "000733421"],
+      ["07523452000105", "82110818000121", "F-1", "90,00", "02/12/2026", "733422"],
+    ]);
+    expect(bill).toMatchObject({
+      cnpj: "82110818000121",
+      number: "F-1",
+      ctes: ["733421", "733422"],
+      declared_total: null,
+      issued_on: null,
+    });
+  });
+
   it("completa o CNPJ que o Excel gravou como número sem o zero à esquerda", () => {
     const [bill] = parseInvoiceSheet([header, ["7523452000105", "55", "10"]]);
     expect(bill?.cnpj).toBe("07523452000105");

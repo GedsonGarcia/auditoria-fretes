@@ -1,0 +1,333 @@
+import { z } from "zod";
+import { normalizeLocality } from "./square-localities";
+
+/**
+ * Listas específicas de TDA (por localidade, CEP ou faixa de CEP) e TDE (por destinatário)
+ * de uma versão da tabela de frete. Ficam em `configuration.tda_list` / `tde_list` da
+ * versão, então acompanham a transportadora, a filial, a vigência e as novas versões.
+ * Quando existe lista, ela substitui a regra genérica da Tabela Comercial (nunca somam).
+ */
+
+export type TdaEntry = { locality: string; cep_from: string; cep_to: string; value: number };
+export type TdeEntry = { name: string; cnpj: string; value: number };
+
+/** Linhas do formulário (texto, como digitado). */
+export type TdaRow = { locality: string; cepFrom: string; cepTo: string; value: string };
+export type TdeRow = { name: string; cnpj: string; value: string };
+
+export const MAX_FEE_LIST = 20_000;
+
+const cepText = z.string().regex(/^(\d{8})?$/);
+export const tdaEntrySchema = z.object({
+  locality: z.string().max(200),
+  cep_from: cepText,
+  cep_to: cepText,
+  value: z.number().nonnegative().max(1_000_000),
+});
+export const tdeEntrySchema = z.object({
+  name: z.string().max(200),
+  cnpj: z.string().regex(/^\d{14}$/),
+  value: z.number().nonnegative().max(1_000_000),
+});
+
+const norm = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/** CEP só com dígitos, completando zeros à esquerda (Excel grava 01310100 como 1310100). */
+export function normalizeCep(value: string): string | null {
+  const digits = value.replace(/\.0+$/, "").replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.length > 8 || digits.length < 5) return null;
+  return digits.padStart(8, "0");
+}
+
+export function parseMoneyBr(value: string): number | null {
+  const v = value.trim().replace(/^R\$\s*/i, "");
+  if (!v) return null;
+  const n = Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+
+export function validCnpj(value: string): boolean {
+  const d = value.replace(/\D/g, "");
+  if (!/^\d{14}$/.test(d) || /^(\d)\1{13}$/.test(d)) return false;
+  const calc = (len: number) => {
+    const weights =
+      len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const sum = weights.reduce((t, w, i) => t + w * Number(d[i]), 0);
+    const r = sum % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
+}
+
+const UFS = new Set(
+  "AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split(" "),
+);
+
+/** Cidade e UF opcional de uma localidade ("Curitiba", "Curitiba/PR", "Curitiba - PR"). */
+function splitLocality(text: string): { city: string; state: string } {
+  const m = /^(.*?)(?:\s*[/\-–]\s*|\s+)([A-Za-z]{2})$/.exec(text.trim());
+  if (m && m[1] && m[1].trim().length > 1 && UFS.has(m[2]!.toUpperCase()))
+    return { city: normalizeLocality(m[1]), state: m[2]!.toUpperCase() };
+  return { city: normalizeLocality(text), state: "" };
+}
+
+/** Valida as linhas da guia TDA. Devolve as entradas gravadas ou a lista de erros. */
+export function validateTda(rows: TdaRow[]): { entries: TdaEntry[]; errors: string[] } {
+  const entries: TdaEntry[] = [];
+  const errors: string[] = [];
+  rows.forEach((row, i) => {
+    const line = `Linha ${i + 1}`;
+    const blank =
+      !row.locality.trim() && !row.cepFrom.trim() && !row.cepTo.trim() && !row.value.trim();
+    if (blank) return;
+    const value = parseMoneyBr(row.value);
+    if (value === null) {
+      errors.push(`${line}: valor inválido.`);
+      return;
+    }
+    const hasCep = Boolean(row.cepFrom.trim() || row.cepTo.trim());
+    if (!hasCep) {
+      if (!row.locality.trim()) {
+        errors.push(`${line}: informe a localidade ou o CEP.`);
+        return;
+      }
+      entries.push({ locality: row.locality.trim(), cep_from: "", cep_to: "", value });
+      return;
+    }
+    const from = normalizeCep(row.cepFrom || row.cepTo);
+    const to = normalizeCep(row.cepTo || row.cepFrom);
+    if (!from || !to) {
+      errors.push(`${line}: CEP inválido (use 8 dígitos).`);
+      return;
+    }
+    if (from > to) {
+      errors.push(`${line}: o CEP inicial é maior que o final.`);
+      return;
+    }
+    entries.push({ locality: row.locality.trim(), cep_from: from, cep_to: to, value });
+  });
+  // Faixas sobrepostas com valores diferentes deixariam o CEP com duas cobranças possíveis.
+  const ceps = entries
+    .filter((e) => e.cep_from)
+    .sort((a, b) => a.cep_from.localeCompare(b.cep_from));
+  for (let i = 0; i < ceps.length; i++)
+    for (let j = i + 1; j < ceps.length && ceps[j]!.cep_from <= ceps[i]!.cep_to; j++)
+      if (ceps[j]!.value !== ceps[i]!.value)
+        errors.push(
+          `CEP ${ceps[i]!.cep_from}–${ceps[i]!.cep_to} e ${ceps[j]!.cep_from}–${ceps[j]!.cep_to} se sobrepõem com valores diferentes.`,
+        );
+  const byPlace = new Map<string, number>();
+  for (const e of entries.filter((x) => !x.cep_from)) {
+    const { city, state } = splitLocality(e.locality);
+    const key = `${city}|${state}`;
+    const seen = byPlace.get(key);
+    if (seen !== undefined && seen !== e.value)
+      errors.push(`Localidade "${e.locality}" aparece com valores diferentes.`);
+    byPlace.set(key, e.value);
+  }
+  return { entries, errors };
+}
+
+/** Valida as linhas da guia TDE (CNPJ obrigatório e válido, sem CNPJ repetido com outro valor). */
+export function validateTde(rows: TdeRow[]): { entries: TdeEntry[]; errors: string[] } {
+  const entries: TdeEntry[] = [];
+  const errors: string[] = [];
+  const byCnpj = new Map<string, number>();
+  rows.forEach((row, i) => {
+    const line = `Linha ${i + 1}`;
+    if (!row.name.trim() && !row.cnpj.trim() && !row.value.trim()) return;
+    const cnpj = row.cnpj.replace(/\.0+$/, "").replace(/\D/g, "").padStart(14, "0");
+    if (!validCnpj(cnpj)) {
+      errors.push(`${line}: CNPJ inválido.`);
+      return;
+    }
+    const value = parseMoneyBr(row.value);
+    if (value === null) {
+      errors.push(`${line}: valor inválido.`);
+      return;
+    }
+    const seen = byCnpj.get(cnpj);
+    if (seen !== undefined) {
+      if (seen !== value) errors.push(`${line}: CNPJ ${cnpj} repetido com outro valor.`);
+      return;
+    }
+    byCnpj.set(cnpj, value);
+    entries.push({ name: row.name.trim(), cnpj, value });
+  });
+  return { entries, errors };
+}
+
+/** Separa o texto colado do Excel em linhas e colunas (tabulação, ou ; como alternativa). */
+function pastedRows(text: string): string[][] {
+  return text
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) => (line.includes("\t") ? line.split("\t") : line.split(";")).map((c) => c.trim()))
+    .filter((cells) => cells.some(Boolean));
+}
+
+const looksHeader = (cells: string[], words: RegExp) => cells.some((c) => words.test(norm(c)));
+
+/**
+ * Lista TDA colada do Excel: 2 colunas (LOCALIDADE | VALOR) ou 3 colunas
+ * (CEP INICIAL | CEP FINAL | VALOR). Cabeçalho detectado. Tudo ou nada.
+ */
+export function parseTdaPaste(text: string): { rows: TdaRow[]; error?: string } {
+  const lines = pastedRows(text);
+  const format =
+    "Formato esperado: LOCALIDADE | VALOR (2 colunas) ou CEP INICIAL | CEP FINAL | VALOR (3 colunas).";
+  if (!lines.length) return { rows: [], error: `Nada para importar. ${format}` };
+  const body = looksHeader(lines[0]!, /localidade|cidade|municipio|cep|valor/)
+    ? lines.slice(1)
+    : lines;
+  if (!body.length) return { rows: [], error: `Só há cabeçalho. ${format}` };
+  const width = body[0]!.length;
+  if ((width !== 2 && width !== 3) || body.some((r) => r.length !== width))
+    return { rows: [], error: `Todas as linhas devem ter 2 ou 3 colunas. ${format}` };
+  const rows: TdaRow[] =
+    width === 2
+      ? body.map(([locality = "", value = ""]) => ({ locality, cepFrom: "", cepTo: "", value }))
+      : body.map(([cepFrom = "", cepTo = "", value = ""]) => ({
+          locality: "",
+          cepFrom,
+          cepTo,
+          value,
+        }));
+  const { errors } = validateTda(rows);
+  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
+  return { rows };
+}
+
+/** Lista TDE colada do Excel: NOME DO DESTINATÁRIO | CNPJ | VALOR. Tudo ou nada. */
+export function parseTdePaste(text: string): { rows: TdeRow[]; error?: string } {
+  const lines = pastedRows(text);
+  const format = "Formato esperado: NOME DO DESTINATÁRIO | CNPJ | VALOR (3 colunas).";
+  if (!lines.length) return { rows: [], error: `Nada para importar. ${format}` };
+  const body =
+    looksHeader(lines[0]!, /nome|destinatario|cnpj|valor/) && !/\d{11,}/.test(lines[0]!.join(""))
+      ? lines.slice(1)
+      : lines;
+  if (!body.length) return { rows: [], error: `Só há cabeçalho. ${format}` };
+  if (body.some((r) => r.length !== 3))
+    return { rows: [], error: `Todas as linhas devem ter 3 colunas. ${format}` };
+  const rows = body.map(([name = "", cnpj = "", value = ""]) => ({ name, cnpj, value }));
+  const { errors } = validateTde(rows);
+  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
+  return { rows };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Listas gravadas na versão (entradas inválidas são ignoradas). */
+export function feeListsFromConfig(configuration: unknown): { tda: TdaEntry[]; tde: TdeEntry[] } {
+  const c = isObject(configuration) ? configuration : {};
+  const pick = <T>(list: unknown, schema: z.ZodType<T>) =>
+    Array.isArray(list)
+      ? list.flatMap((item) => {
+          const r = schema.safeParse(item);
+          return r.success ? [r.data] : [];
+        })
+      : [];
+  return { tda: pick(c["tda_list"], tdaEntrySchema), tde: pick(c["tde_list"], tdeEntrySchema) };
+}
+
+export const tdaToRows = (list: TdaEntry[]): TdaRow[] =>
+  list.map((e) => ({
+    locality: e.locality,
+    cepFrom: e.cep_from,
+    cepTo: e.cep_to,
+    value: String(e.value),
+  }));
+export const tdeToRows = (list: TdeEntry[]): TdeRow[] =>
+  list.map((e) => ({ name: e.name, cnpj: e.cnpj, value: String(e.value) }));
+
+export type FeeMatch =
+  | { kind: "charge"; value: number; detail: string }
+  | { kind: "none"; detail: string }
+  | { kind: "pending"; reason: string };
+
+/**
+ * TDA do CT-e pela lista: localidade (cidade, e UF quando a linha traz), CEP exato ou faixa.
+ * CEP só é exigido se a cidade não estiver na lista e houver linhas por CEP.
+ */
+export function matchTda(
+  list: TdaEntry[],
+  place: { city: string; state: string; cep: string | null },
+): FeeMatch {
+  const city = normalizeLocality(place.city);
+  const state = place.state.trim().toUpperCase();
+  const byCity = list.filter((e) => {
+    if (e.cep_from || !e.locality) return false;
+    const loc = splitLocality(e.locality);
+    return loc.city === city && (!loc.state || loc.state === state);
+  });
+  if (byCity.length) {
+    const values = new Set(byCity.map((e) => e.value));
+    if (values.size > 1)
+      return { kind: "pending", reason: `lista TDA com valores diferentes para ${place.city}` };
+    return {
+      kind: "charge",
+      value: byCity[0]!.value,
+      detail: `lista TDA da tabela (localidade ${byCity[0]!.locality})`,
+    };
+  }
+  const cepRows = list.filter((e) => e.cep_from);
+  if (cepRows.length) {
+    const cep = place.cep ? normalizeCep(place.cep) : null;
+    if (!cep)
+      return {
+        kind: "pending",
+        reason: "lista TDA por CEP e o CT-e não traz o CEP do destinatário",
+      };
+    const hit = cepRows.find((e) => e.cep_from <= cep && cep <= e.cep_to);
+    if (hit)
+      return {
+        kind: "charge",
+        value: hit.value,
+        detail: `lista TDA da tabela (CEP ${cep}${hit.cep_from === hit.cep_to ? "" : ` na faixa ${hit.cep_from}–${hit.cep_to}`})`,
+      };
+  }
+  return { kind: "none", detail: `${place.city || "destino"} não está na lista TDA da tabela` };
+}
+
+/**
+ * TDE do CT-e pela lista de destinatários: o CNPJ exato decide. Pelo nome só quando o CT-e
+ * não traz o CNPJ do destinatário. Nome igual com CNPJ diferente não cobra e fica anotado.
+ */
+export function matchTde(list: TdeEntry[], recipient: { cnpj: string; name: string }): FeeMatch {
+  const cnpj = recipient.cnpj.replace(/\D/g, "");
+  const name = norm(recipient.name);
+  if (cnpj.length === 14) {
+    const hit = list.find((e) => e.cnpj === cnpj);
+    if (hit)
+      return {
+        kind: "charge",
+        value: hit.value,
+        detail: `lista TDE da tabela (destinatário ${hit.name || hit.cnpj})`,
+      };
+    const sameName = name && list.find((e) => norm(e.name) === name);
+    return {
+      kind: "none",
+      detail: sameName
+        ? `destinatário com o mesmo nome de ${sameName.name} na lista TDE, mas CNPJ diferente (${cnpj} × ${sameName.cnpj}): TDE não cobrada; revise o cadastro`
+        : "destinatário não está na lista TDE da tabela",
+    };
+  }
+  const byName = name ? list.filter((e) => norm(e.name) === name) : [];
+  if (byName.length === 1)
+    return {
+      kind: "charge",
+      value: byName[0]!.value,
+      detail: `lista TDE da tabela (pelo nome ${byName[0]!.name}; CT-e sem CNPJ do destinatário)`,
+    };
+  if (byName.length > 1)
+    return { kind: "pending", reason: "mais de um destinatário com o mesmo nome na lista TDE" };
+  return { kind: "none", detail: "destinatário não está na lista TDE da tabela" };
+}

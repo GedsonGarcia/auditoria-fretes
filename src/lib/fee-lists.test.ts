@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { versionSchema } from "./audit-schemas";
+import {
+  feeListsFromConfig,
+  matchTda,
+  matchTde,
+  normalizeCep,
+  parseMoneyBr,
+  parseTdaPaste,
+  parseTdePaste,
+  tdaToRows,
+  tdeToRows,
+  validCnpj,
+  validateTda,
+  validateTde,
+} from "./fee-lists";
+
+const CNPJ = "11222333000181";
+
+describe("CEP, valor e CNPJ", () => {
+  it("normaliza CEP com máscara e zeros perdidos pelo Excel", () => {
+    expect(normalizeCep("01310-100")).toBe("01310100");
+    expect(normalizeCep("1310100")).toBe("01310100");
+    expect(normalizeCep("1310100.0")).toBe("01310100");
+    expect(normalizeCep("123")).toBeNull();
+    expect(normalizeCep("")).toBeNull();
+  });
+
+  it("lê valores no formato brasileiro", () => {
+    expect(parseMoneyBr("R$ 1.234,56")).toBe(1234.56);
+    expect(parseMoneyBr("12,5")).toBe(12.5);
+    expect(parseMoneyBr("12.5")).toBe(12.5);
+    expect(parseMoneyBr("abc")).toBeNull();
+    expect(parseMoneyBr("-3")).toBeNull();
+  });
+
+  it("confere os dígitos do CNPJ", () => {
+    expect(validCnpj("11.222.333/0001-81")).toBe(true);
+    expect(validCnpj("11222333000182")).toBe(false);
+    expect(validCnpj("00000000000000")).toBe(false);
+  });
+});
+
+describe("Lista TDA", () => {
+  it("importa 2 colunas (localidade | valor) com cabeçalho", () => {
+    const r = parseTdaPaste("LOCALIDADE\tVALOR\nCariacica/ES\t12,50\nSerra\t10");
+    expect(r.error).toBeUndefined();
+    expect(r.rows).toEqual([
+      { locality: "Cariacica/ES", cepFrom: "", cepTo: "", value: "12,50" },
+      { locality: "Serra", cepFrom: "", cepTo: "", value: "10" },
+    ]);
+  });
+
+  it("importa 3 colunas (CEP inicial | CEP final | valor) sem cabeçalho", () => {
+    const r = parseTdaPaste("29100-000\t29149-999\t9,00\n29150000\t29150000\t4");
+    expect(r.rows).toHaveLength(2);
+    expect(validateTda(r.rows).entries[0]).toEqual({
+      locality: "",
+      cep_from: "29100000",
+      cep_to: "29149999",
+      value: 9,
+    });
+  });
+
+  it("tudo ou nada: uma linha inválida não importa nenhuma", () => {
+    const r = parseTdaPaste("Cariacica\t12\nSerra\tabc");
+    expect(r.rows).toEqual([]);
+    expect(r.error).toContain("Linha 2: valor inválido.");
+    expect(r.error).toContain("Formato esperado");
+  });
+
+  it("recusa colunas em número diferente", () => {
+    expect(parseTdaPaste("Cariacica\t12\n29100000\t29149999\t9").error).toContain("2 ou 3 colunas");
+  });
+
+  it("aponta faixas de CEP sobrepostas com valores diferentes", () => {
+    const { errors } = validateTda([
+      { locality: "", cepFrom: "29100000", cepTo: "29149999", value: "9" },
+      { locality: "", cepFrom: "29140000", cepTo: "29160000", value: "5" },
+    ]);
+    expect(errors[0]).toContain("se sobrepõem com valores diferentes");
+  });
+
+  it("aceita faixas sobrepostas com o mesmo valor e aponta CEP inicial maior que o final", () => {
+    expect(
+      validateTda([
+        { locality: "", cepFrom: "29100000", cepTo: "29149999", value: "9" },
+        { locality: "", cepFrom: "29140000", cepTo: "29160000", value: "9,00" },
+      ]).errors,
+    ).toEqual([]);
+    expect(
+      validateTda([{ locality: "", cepFrom: "29160000", cepTo: "29100000", value: "9" }]).errors[0],
+    ).toContain("CEP inicial é maior");
+  });
+
+  it("aponta a mesma localidade com valores diferentes e ignora linhas vazias", () => {
+    const { errors, entries } = validateTda([
+      { locality: "Serra/ES", cepFrom: "", cepTo: "", value: "10" },
+      { locality: "", cepFrom: "", cepTo: "", value: "" },
+      { locality: "SERRA - ES", cepFrom: "", cepTo: "", value: "11" },
+    ]);
+    expect(entries).toHaveLength(2);
+    expect(errors[0]).toContain("aparece com valores diferentes");
+  });
+});
+
+describe("Lista TDE", () => {
+  it("importa nome | CNPJ | valor com cabeçalho e CNPJ com máscara", () => {
+    const r = parseTdePaste(`NOME\tCNPJ\tVALOR\nCliente X\t11.222.333/0001-81\t15,00`);
+    expect(r.error).toBeUndefined();
+    expect(validateTde(r.rows).entries).toEqual([{ name: "Cliente X", cnpj: CNPJ, value: 15 }]);
+  });
+
+  it("recusa CNPJ inválido e CNPJ repetido com outro valor", () => {
+    expect(parseTdePaste("Cliente X\t11222333000182\t15").error).toContain("CNPJ inválido");
+    const { errors } = validateTde([
+      { name: "A", cnpj: CNPJ, value: "15" },
+      { name: "B", cnpj: CNPJ, value: "16" },
+    ]);
+    expect(errors[0]).toContain("repetido com outro valor");
+  });
+
+  it("casa pelo CNPJ e não cobra destinatário fora da lista", () => {
+    const list = [{ name: "Cliente X", cnpj: CNPJ, value: 15 }];
+    expect(matchTde(list, { cnpj: CNPJ, name: "outro nome" })).toMatchObject({
+      kind: "charge",
+      value: 15,
+    });
+    expect(matchTde(list, { cnpj: "07523452000105", name: "Fulano" }).kind).toBe("none");
+  });
+});
+
+describe("TDA na auditoria", () => {
+  it("cidade da lista vale antes do CEP; CEP fora das faixas não cobra", () => {
+    const list = validateTda([
+      { locality: "Cariacica/ES", cepFrom: "", cepTo: "", value: "12" },
+      { locality: "", cepFrom: "29100000", cepTo: "29149999", value: "9" },
+    ]).entries;
+    expect(matchTda(list, { city: "CARIACICA", state: "ES", cep: null })).toMatchObject({
+      kind: "charge",
+      value: 12,
+    });
+    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: "29120000" })).toMatchObject({
+      kind: "charge",
+      value: 9,
+    });
+    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: "29200000" }).kind).toBe("none");
+    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: null }).kind).toBe("pending");
+  });
+});
+
+describe("Gravação na versão da tabela", () => {
+  const base = {
+    carrier_id: "6f1f0f4e-1111-4a4a-8a8a-111111111111",
+    branch_id: "6f1f0f4e-2222-4a4a-8a8a-222222222222",
+    square_id: null,
+    destination: "",
+    valid_from: "2026-12-01",
+    valid_until: null,
+    commercial: {},
+    calculation_rules: [],
+    weight_bands: [],
+    regions: [],
+    notes: "",
+    previous_version_id: null,
+  };
+
+  it("o schema aceita as listas junto da configuração e recusa CNPJ fora do padrão", () => {
+    const tda_list = [{ locality: "Serra", cep_from: "", cep_to: "", value: 10 }];
+    const tde_list = [{ name: "X", cnpj: CNPJ, value: 15 }];
+    const ok = versionSchema.safeParse({
+      ...base,
+      configuration: { icms: "por_dentro", max_freight: false, tda_list, tde_list },
+    });
+    expect(ok.success).toBe(true);
+    const bad = versionSchema.safeParse({
+      ...base,
+      configuration: { tde_list: [{ name: "X", cnpj: "123", value: 1 }] },
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it("a nova versão herda as listas da versão anterior sem perder dados", () => {
+    const configuration = {
+      icms: "por_dentro",
+      tda_list: [{ locality: "Serra/ES", cep_from: "", cep_to: "", value: 10.5 }],
+      tde_list: [{ name: "X", cnpj: CNPJ, value: 15 }],
+    };
+    const lists = feeListsFromConfig(configuration);
+    const again = {
+      tda: validateTda(tdaToRows(lists.tda)).entries,
+      tde: validateTde(tdeToRows(lists.tde)).entries,
+    };
+    expect(again).toEqual({ tda: configuration.tda_list, tde: configuration.tde_list });
+  });
+
+  it("versão antiga sem listas abre com as guias vazias", () => {
+    expect(feeListsFromConfig({ icms: "por_dentro" })).toEqual({ tda: [], tde: [] });
+    expect(feeListsFromConfig(null)).toEqual({ tda: [], tde: [] });
+  });
+});

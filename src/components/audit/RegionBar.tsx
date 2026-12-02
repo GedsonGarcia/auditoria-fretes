@@ -15,6 +15,7 @@ export function RegionBar({
   squares,
   canWrite,
   unsaved,
+  showDefault = false,
   onSelect,
   onAdd,
   onRemove,
@@ -26,6 +27,8 @@ export function RegionBar({
   canWrite: boolean;
   /** Abas ("" = Padrão) com valores alterados e ainda não salvos. */
   unsaved: string[];
+  /** Mostra a aba "Padrão" mesmo com praças (só quando há valores gerais na tabela). */
+  showDefault?: boolean;
   onSelect: (squareId: string) => void;
   onAdd: (squareId: string) => void;
   onRemove: (squareId: string) => void;
@@ -41,16 +44,18 @@ export function RegionBar({
   return (
     <div className="region-bar">
       <div className="region-tabs" role="tablist" aria-label="Praças da tabela">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={active === ""}
-          className={`region-tab ${active === "" ? "active" : ""}`}
-          onClick={() => onSelect("")}
-        >
-          Padrão{regions.length ? " (demais localidades)" : ""}
-          {regions.length > 0 && pending("") && <UnsavedDot />}
-        </button>
+        {(regions.length === 0 || showDefault || active === "") && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={active === ""}
+            className={`region-tab ${active === "" ? "active" : ""}`}
+            onClick={() => onSelect("")}
+          >
+            {regions.length ? "Valores gerais (não usados)" : "Padrão"}
+            {regions.length > 0 && pending("") && <UnsavedDot />}
+          </button>
+        )}
         {regions.map((id) => (
           <span key={id} className={`region-tab ${active === id ? "active" : ""}`}>
             <button
@@ -112,9 +117,9 @@ export function RegionBar({
       )}
       <p className="region-hint">
         {active
-          ? `Valores da praça ${label(active)}: os componentes e as faixas de peso valem só para as localidades desta praça. A praça nova começa com uma cópia dos valores que estavam na tela.`
+          ? `Valores da praça ${label(active)}: os componentes e as faixas de peso valem só para as localidades desta praça. A primeira praça recebe os valores que estavam na tela; as seguintes começam com uma cópia.`
           : regions.length
-            ? "Valores padrão: valem para as localidades que não estão em nenhuma praça da lista. Deixe em branco se a tabela só atende essas praças."
+            ? "Tabela com valores por praça: CT-e de localidade fora das praças fica pendente na auditoria. Estes valores gerais não são usados no cálculo; apague-os para não confundir."
             : "Tabela única com valores diferentes por praça? Adicione cada praça e preencha os valores dela; tudo fica na mesma tabela da transportadora."}
       </p>
       {showSave && <RegionSaveRow name={activeName} pending={pending(active)} onSave={onSave} />}

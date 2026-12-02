@@ -61,6 +61,8 @@ export interface CteSourceDetails {
   cubedWeightKg?: number | null;
   /** Alíquota de ICMS informada no CT-e (%), usada nas tabelas com ICMS por dentro. */
   icmsRate?: number | null;
+  /** CEP do destinatário (8 dígitos), quando o banco guarda; usado na TDA por CEP. */
+  recipientCep?: string | null;
   nfWeight?: {
     total: number;
     withWeight: number;

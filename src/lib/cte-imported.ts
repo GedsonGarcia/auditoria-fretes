@@ -18,6 +18,8 @@ export type ImportedCteRow = {
   recipient_cnpj: string | null;
   recipient_city: string | null;
   recipient_state: string | null;
+  /** Presente quando o banco guarda o CEP do destinatário (coluna recipient_cep). */
+  recipient_cep?: string | null;
   payer_name: string | null;
   payer_cnpj: string | null;
   start_city: string | null;
@@ -71,6 +73,7 @@ export function importedToSilverRow(row: ImportedCteRow): SilverCteRow {
     nr_cnpj_cpf_destinatario: row.recipient_cnpj,
     destinatario_municipio: row.recipient_city,
     destinatario_uf: row.recipient_state,
+    destinatario_cep: row.recipient_cep ?? "",
     nm_municipio_inicio: row.start_city,
     sg_uf_inicio: row.start_state,
     nm_municipio_termino: row.end_city,

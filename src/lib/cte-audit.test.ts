@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { auditCte, findTableVersion, type AuditContext, type AuditVersion } from "./cte-audit";
+import {
+  auditCte,
+  findTableVersion,
+  tariffRoute,
+  type AuditContext,
+  type AuditVersion,
+} from "./cte-audit";
 import { mapSilverCte } from "./cte-mapping";
 import { GENERAL_LOCALITY } from "./square-localities";
 
@@ -290,7 +296,7 @@ describe("Tabela única com valores por região", () => {
     expect(audited.tableVersion).toContain("região Itajaí · SC");
   });
 
-  it("fora das regiões, usa os valores padrão da mesma tabela", () => {
+  it("fora das praças da tabela fica pendente, sem usar os valores gerais", () => {
     const audited = auditCte(
       mapSilverCte({
         ...row,
@@ -300,11 +306,12 @@ describe("Tabela única com valores por região", () => {
       }),
       context([regional]),
     );
-    expect(audited.audited).toEqual({ status: "informed", value: 68 });
-    expect(audited.tableVersion).toContain("valores padrão (fora das regiões)");
+    expect(audited.auditOutcome).toBe("pendente");
+    expect(audited.audited).toEqual({ status: "pending" });
+    expect(audited.status).toContain("nenhuma praça da tabela atende JOINVILLE / PR");
   });
 
-  it("tabela só com regiões fica pendente quando nenhuma atende a localidade", () => {
+  it("tabela só com praças fica pendente quando nenhuma atende a localidade", () => {
     const onlyRegions = { ...regional, commercial: {}, weight_bands: [] };
     const audited = auditCte(
       mapSilverCte({
@@ -316,7 +323,7 @@ describe("Tabela única com valores por região", () => {
       context([onlyRegions]),
     );
     expect(audited.auditOutcome).toBe("pendente");
-    expect(audited.status).toContain("nenhuma região da tabela atende JOINVILLE / PR");
+    expect(audited.status).toContain("nenhuma praça da tabela atende JOINVILLE / PR");
   });
 
   it("cidade listada vence a região geral da UF", () => {
@@ -333,5 +340,245 @@ describe("Tabela única com valores por região", () => {
     });
     expect(found.match?.region?.squareId).toBe("sq-itajai");
     expect(found.match?.level).toBe(3);
+  });
+});
+
+describe("Seleção da praça e da rota", () => {
+  const values = (gris: number) => ({
+    "FRETE VALOR (% SOBRE $ NF)": { value: 1, state: "provided" },
+    "GRIS (% SOBRE $ NF)": { value: gris, state: "provided" },
+    PEDÁGIO: { value: 5, state: "provided" },
+  });
+  const region = (squareId: string, gris = 1) => ({
+    square_id: squareId,
+    commercial: values(gris),
+    weight_bands: [{ weight: 100, value: 60 }],
+  });
+  const place = (city: string, state = "SC") => ({ city, state });
+
+  it("cidade cadastrada em praça específica usa os valores daquela praça", () => {
+    const v = version({ square_id: null, regions: [region("sq-sc", 0.5), region("sq-itajai", 1)] });
+    const found = findTableVersion(context([v]), "c1", "b1", "2026-11-20", place("ITAJAI"));
+    expect(found.match?.region?.squareId).toBe("sq-itajai");
+  });
+
+  it("cidade fora da praça específica, mas na praça Geral da UF, usa a Geral", () => {
+    const v = version({ square_id: null, regions: [region("sq-sc", 0.5), region("sq-itajai", 1)] });
+    const found = findTableVersion(context([v]), "c1", "b1", "2026-11-20", place("JOINVILLE"));
+    expect(found.match?.region?.squareId).toBe("sq-sc");
+    expect(found.match?.level).toBe(2);
+  });
+
+  it("tabela sem praça atende qualquer localidade com os valores da tabela", () => {
+    const found = findTableVersion(
+      context([version({ square_id: null })]),
+      "c1",
+      "b1",
+      "2026-11-20",
+      place("Qualquer", "MG"),
+    );
+    expect(found.match?.version.id).toBe("v1");
+    expect(found.match?.region).toBeUndefined();
+  });
+
+  it("cidade sem correspondência fica pendente", () => {
+    const found = findTableVersion(
+      context([version()]),
+      "c1",
+      "b1",
+      "2026-11-20",
+      place("Cuiabá", "MT"),
+    );
+    expect(found.reason).toContain("nenhuma praça da tabela atende Cuiabá / MT");
+  });
+
+  it("transportadoras diferentes com praças de cidades de mesmo nome não se misturam", () => {
+    const ctx = context([
+      version({ id: "c1-itajai", square_id: "sq-itajai" }),
+      version({ id: "c2-itajai", carrier_id: "c2", square_id: "sq-c2-itajai" }),
+    ]);
+    ctx.squares.push({ id: "sq-c2-itajai", name: "Itajaí (outra)", state: "SC" });
+    ctx.localities.push({ square_id: "sq-c2-itajai", name: "Itajaí" });
+    expect(findTableVersion(ctx, "c1", "b1", "2026-11-20", place("Itajaí")).match?.version.id).toBe(
+      "c1-itajai",
+    );
+    expect(findTableVersion(ctx, "c2", "b1", "2026-11-20", place("Itajaí")).match?.version.id).toBe(
+      "c2-itajai",
+    );
+  });
+
+  it("duas praças da tabela com a mesma cidade ficam pendentes, sem escolher", () => {
+    const ctx = context([
+      version({ square_id: null, regions: [region("sq-itajai"), region("sq-itajai-2")] }),
+    ]);
+    ctx.squares.push({ id: "sq-itajai-2", name: "Itajaí 2", state: "SC" });
+    ctx.localities.push({ square_id: "sq-itajai-2", name: "ITAJAI" });
+    const found = findTableVersion(ctx, "c1", "b1", "2026-11-20", place("Itajaí"));
+    expect(found.match).toBeUndefined();
+    expect(found.reason).toContain("mais de uma praça da tabela atende");
+  });
+
+  it("escolhe a versão cuja vigência cobre a data de emissão", () => {
+    const ctx = context([
+      version({ id: "antiga", valid_from: "2026-01-01", valid_until: "2026-10-31" }),
+      version({ id: "nova", valid_from: "2026-11-01" }),
+    ]);
+    expect(findTableVersion(ctx, "c1", "b1", "2026-11-20", place("Itajaí")).match?.version.id).toBe(
+      "nova",
+    );
+    expect(findTableVersion(ctx, "c1", "b1", "2026-10-15", place("Itajaí")).match?.version.id).toBe(
+      "antiga",
+    );
+  });
+
+  it("aponta praça com a cidade cadastrada em outra UF", () => {
+    const ctx = context([version({ square_id: null, regions: [region("sq-sp")] })]);
+    ctx.squares.push({ id: "sq-sp", name: "VELOSTER CAPITAL", state: "ES" });
+    ctx.localities.push({ square_id: "sq-sp", name: "SAO PAULO" });
+    const found = findTableVersion(ctx, "c1", "b1", "2026-11-20", place("São Paulo", "SP"));
+    expect(found.reason).toContain("cadastrada com UF ES, mas o CT-e é de SP");
+  });
+
+  it("filial remetente tarifa pelo destino; filial só destinatária, pela origem", () => {
+    const branches = [{ id: "b1", cnpj: BRANCH_CNPJ, name: "MG" }];
+    const base = {
+      originCity: "BELO HORIZONTE",
+      originState: "MG",
+      destinationCity: "ITAJAI",
+      destinationState: "SC",
+    };
+    const saida = tariffRoute(
+      { branches },
+      { ...base, payerCnpj: BRANCH_CNPJ, senderCnpj: BRANCH_CNPJ, recipientCnpj: "1" },
+    );
+    expect(saida).toMatchObject({ place: { city: "ITAJAI", state: "SC" }, leg: "saída" });
+    const entrada = tariffRoute(
+      { branches },
+      { ...base, payerCnpj: BRANCH_CNPJ, senderCnpj: "1", recipientCnpj: BRANCH_CNPJ },
+    );
+    expect(entrada).toMatchObject({
+      place: { city: "BELO HORIZONTE", state: "MG" },
+      leg: "entrada",
+    });
+  });
+
+  it("transferência entre filiais: a tomadora define a filial e o sentido", () => {
+    const branches = [
+      { id: "b-es", cnpj: "07523452000105", name: "ES" },
+      { id: "b-sc", cnpj: "07908936000164", name: "SC" },
+    ];
+    const route = tariffRoute(
+      { branches },
+      {
+        payerCnpj: "07523452000105",
+        senderCnpj: "07523452000105",
+        recipientCnpj: "07908936000164",
+        originCity: "CARIACICA",
+        originState: "ES",
+        destinationCity: "SAO JOSE",
+        destinationState: "SC",
+      },
+    );
+    expect(route.branch?.id).toBe("b-es");
+    expect(route).toMatchObject({ place: { city: "SAO JOSE", state: "SC" }, leg: "saída" });
+  });
+});
+
+describe("TDA e TDE na auditoria", () => {
+  // Base: 68 (frete peso 50 + frete valor 10 + GRIS 3 + pedágio 5) — CT-e chega em Cariacica/ES.
+  const withConfig = (
+    extra: Record<string, unknown>,
+    commercial: Record<string, unknown> = {},
+    over: Partial<AuditVersion> = {},
+  ) =>
+    context([
+      version({
+        configuration: {
+          ...(version().configuration as object),
+          ...extra,
+        } as AuditVersion["configuration"],
+        commercial: {
+          ...(version().commercial as object),
+          ...commercial,
+        } as AuditVersion["commercial"],
+        ...over,
+      }),
+    ]);
+  const audit = (ctx: AuditContext, over: Record<string, unknown> = {}) =>
+    auditCte(mapSilverCte({ ...row, vl_total_prestacao_servico: "80.00", ...over }), ctx);
+
+  it("TDA pela localidade de destino da lista da tabela", () => {
+    const a = audit(
+      withConfig({ tda_list: [{ locality: "Cariacica/ES", cep_from: "", cep_to: "", value: 12 }] }),
+    );
+    expect(a.audited).toEqual({ status: "informed", value: 80 });
+    expect(a.calculationMemory).toContain("lista TDA da tabela (localidade Cariacica/ES)");
+  });
+
+  it("TDA por CEP exato e por faixa de CEP", () => {
+    const list = [
+      { locality: "", cep_from: "29150000", cep_to: "29150000", value: 4 },
+      { locality: "", cep_from: "29100000", cep_to: "29149999", value: 9 },
+    ];
+    expect(audit(withConfig({ tda_list: list }), { destinatario_cep: "29150000" }).audited).toEqual(
+      { status: "informed", value: 72 },
+    );
+    expect(audit(withConfig({ tda_list: list }), { destinatario_cep: "29120500" }).audited).toEqual(
+      { status: "informed", value: 77 },
+    );
+  });
+
+  it("lista TDA por CEP e CT-e sem CEP: fica pendente, sem presumir a cobrança", () => {
+    const a = audit(
+      withConfig({
+        tda_list: [{ locality: "", cep_from: "29100000", cep_to: "29199999", value: 9 }],
+      }),
+    );
+    expect(a.auditOutcome).toBe("pendente");
+    expect(a.status).toContain("TDA: lista TDA por CEP e o CT-e não traz o CEP do destinatário");
+  });
+
+  it("TDE pelo CNPJ do destinatário; nome igual com CNPJ diferente não cobra", () => {
+    const list = (cnpj: string) => ({ tde_list: [{ name: "REDE ANCORA ES", cnpj, value: 15 }] });
+    expect(audit(withConfig(list(BRANCH_CNPJ))).audited).toEqual({ status: "informed", value: 83 });
+    const other = audit(withConfig(list("11222333000181")));
+    expect(other.audited).toEqual({ status: "informed", value: 68 });
+    expect(other.calculationMemory).toContain("mesmo nome");
+  });
+
+  it("TDE pelo nome quando o CT-e não traz o CNPJ do destinatário", () => {
+    // Saída da filial (tomadora e remetente) para um cliente sem CNPJ no CT-e; tabela sem praça.
+    const a = audit(
+      withConfig(
+        { tde_list: [{ name: "Cliente Final", cnpj: "11222333000181", value: 15 }] },
+        {},
+        { square_id: null },
+      ),
+      {
+        nr_cnpj_cpf_tomador: BRANCH_CNPJ,
+        nr_cnpj_cpf_remetente: BRANCH_CNPJ,
+        nr_cnpj_cpf_destinatario: "",
+        nm_destinatario: "CLIENTE FINAL",
+      },
+    );
+    expect(a.audited).toEqual({ status: "informed", value: 83 });
+  });
+
+  it("sem lista, usa a regra da Tabela Comercial; com lista, nunca soma a genérica", () => {
+    const generic = { TDE: { value: 7, state: "provided" }, TDA: { value: 3, state: "provided" } };
+    expect(audit(withConfig({}, generic)).audited).toEqual({ status: "informed", value: 78 });
+    // Lista TDE sem o destinatário: não cobra a TDE genérica (só a TDA genérica entra).
+    const listed = audit(
+      withConfig({ tde_list: [{ name: "X", cnpj: "11222333000181", value: 15 }] }, generic),
+    );
+    expect(listed.audited).toEqual({ status: "informed", value: 71 });
+    // Lista TDA com a localidade: vale o valor da lista, não 3 + lista.
+    const tdaList = audit(
+      withConfig(
+        { tda_list: [{ locality: "CARIACICA", cep_from: "", cep_to: "", value: 10 }] },
+        generic,
+      ),
+    );
+    expect(tdaList.audited).toEqual({ status: "informed", value: 85 });
   });
 });
