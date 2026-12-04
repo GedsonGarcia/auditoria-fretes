@@ -126,21 +126,35 @@ describe("montagem da fatura a partir dos CT-es importados", () => {
     ]);
   });
 
-  it("lista os CT-es não encontrados em vez de gravar a fatura incompleta", () => {
-    const { problems } = buildInvoices(sheet, catalog, [cte("733421")], { today: "2026-12-01" });
-    expect(problems).toEqual([
-      "Fatura F-10: CT-e(s) não encontrado(s) nos XMLs importados: 733422.",
-    ]);
+  it("CT-e não importado entra pendente e a fatura é montada mesmo assim", () => {
+    const { problems, invoices, missing } = buildInvoices(sheet, catalog, [cte("733421")], {
+      today: "2026-12-01",
+    });
+    expect(problems).toEqual([]);
+    expect(missing).toEqual([{ invoice: "F-10", numbers: ["733422"], all: false }]);
+    expect(invoices[0]?.items[1]).toMatchObject({
+      cte_number: "733422",
+      cte_key: null,
+      branch_id: null,
+      charged_total: null,
+    });
+  });
+
+  it("sem nenhum CT-e importado a fatura fica aguardando a importação", () => {
+    const { problems, invoices, missing } = buildInvoices(sheet, catalog, [], { today: "x" });
+    expect(problems).toEqual([]);
+    expect(invoices).toHaveLength(1);
+    expect(missing).toEqual([{ invoice: "F-10", numbers: ["733421", "733422"], all: true }]);
   });
 
   it("não usa CT-e de outra transportadora com o mesmo número", () => {
-    const { problems } = buildInvoices(
+    const { missing } = buildInvoices(
       sheet,
       catalog,
       [cte("733421"), cte("733422", { carrier_cnpj: "11111111000111" })],
       { today: "2026-12-01" },
     );
-    expect(problems[0]).toContain("733422");
+    expect(missing[0]?.numbers).toEqual(["733422"]);
   });
 
   it("aponta transportadora não cadastrada, fatura repetida e CT-e já faturado", () => {

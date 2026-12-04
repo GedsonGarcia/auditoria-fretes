@@ -26,6 +26,11 @@ function fakeDb(tables: Tables, rpc: { error?: { code: string } | null; data?: u
         preds.push((r) => values.includes(r[col]));
         return builder;
       },
+      is: (col: string, value: unknown) => {
+        filters.push(`is:${col}`);
+        preds.push((r) => (r[col] ?? null) === value);
+        return builder;
+      },
       like: (col: string, pattern: string) => {
         filters.push(`like:${col}`);
         const prefix = pattern.replace(/%$/, "");
@@ -83,7 +88,7 @@ describe("importação de faturas no servidor", () => {
       { file_name: "f.xlsx", invoices: sheet(["733421"]) },
       "2026-12-02",
     );
-    expect(result).toEqual({ count: 1, ctes: 1 });
+    expect(result).toEqual({ count: 1, ctes: 1, missing: [] });
     const call = rpcCalls.find((c) => c.name === "audit_import_invoices");
     const payload = (
       call?.args as { payload: { invoices: { items: unknown[]; issued_on: string }[] } }
@@ -105,15 +110,61 @@ describe("importação de faturas no servidor", () => {
         { file_name: "f.xlsx", invoices: sheet(["3".repeat(44)]) },
         "2026-12-02",
       ),
-    ).resolves.toEqual({ count: 1, ctes: 1 });
+    ).resolves.toEqual({ count: 1, ctes: 1, missing: [] });
   });
 
-  it("CT-e inexistente: nada é gravado e a pendência diz fatura e CT-e", async () => {
+  it("CT-e não importado: a fatura é gravada com o CT-e pendente e destacado", async () => {
     const { db, rpcCalls } = fakeDb(base);
+    const result = await importInvoiceSheet(
+      db,
+      { file_name: "f.xlsx", invoices: sheet(["733421", "999"]) },
+      "x",
+    );
+    expect(result).toEqual({
+      count: 1,
+      ctes: 1,
+      missing: [{ invoice: "F-10", numbers: ["999"], all: false }],
+    });
+    const call = rpcCalls.find((c) => c.name === "audit_import_invoices");
+    const items = (call?.args as { payload: { invoices: { items: unknown[] }[] } }).payload
+      .invoices[0]?.items;
+    expect(items?.[1]).toMatchObject({ branch_id: null, cte_key: null, cte_number: "999" });
+  });
+
+  it("nenhum CT-e importado: a fatura é gravada aguardando a importação dos CT-es", async () => {
+    const { db } = fakeDb(base);
+    const result = await importInvoiceSheet(
+      db,
+      { file_name: "f.xlsx", invoices: sheet(["998", "999"]) },
+      "x",
+    );
+    expect(result.missing).toEqual([{ invoice: "F-10", numbers: ["998", "999"], all: true }]);
+    expect(result.ctes).toBe(0);
+  });
+
+  it("CT-e que outra fatura já aguarda não entra de novo", async () => {
+    const { db } = fakeDb({
+      ...base,
+      invoices: [{ id: "i1", carrier_id: "c1", number: "F-01" }],
+      invoice_items: [
+        {
+          invoice_id: "i1",
+          cte_key: null,
+          cte_number: "999",
+          source_row: { cnpj_transportadora: "82110818002507", numero_cte: "999" },
+        },
+      ],
+    });
     await expect(
-      importInvoiceSheet(db, { file_name: "f.xlsx", invoices: sheet(["733421", "999"]) }, "x"),
-    ).rejects.toThrow("Fatura F-10: CT-e(s) não encontrado(s) nos XMLs importados: 999.");
-    expect(rpcCalls.some((c) => c.name === "audit_import_invoices")).toBe(false);
+      importInvoiceSheet(db, { file_name: "f", invoices: sheet(["999"]) }, "x"),
+    ).rejects.toThrow("o CT-e 999 já está na fatura F-01 (aguardando importação)");
+  });
+
+  it("banco sem suporte a CT-e pendente: avisa quais CT-es faltam", async () => {
+    const { db } = fakeDb(base, { error: { code: "23502" } });
+    await expect(
+      importInvoiceSheet(db, { file_name: "f", invoices: sheet(["733421", "999"]) }, "x"),
+    ).rejects.toThrow("Fatura F-10: 999.");
   });
 
   it("transportadora não cadastrada e fatura já importada são recusadas", async () => {
@@ -144,9 +195,7 @@ describe("importação de faturas no servidor", () => {
   it("consulta os CT-es em lotes", async () => {
     const numbers = Array.from({ length: 650 }, (_, i) => String(i + 1));
     const { db, queries } = fakeDb(base);
-    await expect(
-      importInvoiceSheet(db, { file_name: "f", invoices: sheet(numbers) }, "x"),
-    ).rejects.toThrow();
+    await importInvoiceSheet(db, { file_name: "f", invoices: sheet(numbers) }, "x");
     expect(queries.filter((q) => q.table === "imported_ctes").map((q) => q.filters)).toEqual([
       ["like:carrier_cnpj", "in:number:300"],
       ["like:carrier_cnpj", "in:number:300"],

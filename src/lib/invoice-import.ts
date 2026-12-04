@@ -1,25 +1,31 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { buildInvoices, type CteLookup, type SheetInvoice } from "./invoice-sheet";
+import { buildInvoices, type MissingCtes, type SheetInvoice } from "./invoice-sheet";
+import {
+  INVOICE_LOOKUP_BATCH,
+  lookupImportedCtes,
+  pendingItemRefs,
+  pendingRefIndex,
+} from "./invoice-pending";
 
-/** Tamanho dos lotes de consulta (o filtro `in` vai na URL do PostgREST). */
-export const INVOICE_LOOKUP_BATCH = 300;
+export { INVOICE_LOOKUP_BATCH };
 
 /**
  * Importa as faturas da planilha: confere permissão e cadastros, busca os CT-es citados nos
  * XMLs importados (em lotes), monta as faturas e grava tudo de uma vez pela função
- * `audit_import_invoices` (uma transação: ou grava tudo, ou nada).
+ * `audit_import_invoices` (uma transação: ou grava tudo, ou nada). CT-e ainda não importado
+ * não bloqueia: a fatura é gravada com ele pendente e o resultado lista os números faltantes.
  */
 export async function importInvoiceSheet(
   supabase: SupabaseClient<Database>,
   data: { file_name: string; invoices: SheetInvoice[] },
   today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }),
-): Promise<{ count: number; ctes: number }> {
+): Promise<InvoiceImportResult> {
   const permission = await supabase.rpc("audit_can_write");
   if (permission.error || !permission.data)
     throw new Error("Seu perfil não possui permissão para importar faturas.");
   const [carriers, branches, invoices] = await Promise.all([
-    supabase.from("carriers").select("id,cnpj").eq("active", true),
+    supabase.from("carriers").select("id,cnpj,active"),
     supabase.from("branches").select("id,cnpj").eq("active", true),
     supabase.from("invoices").select("id,carrier_id,number"),
   ]);
@@ -27,68 +33,43 @@ export async function importInvoiceSheet(
     throw new Error("Não foi possível conferir os cadastros.");
 
   // CT-es citados na planilha: por chave de 44 dígitos ou por número + raiz do CNPJ.
-  const keys = new Set<string>();
-  const numbersByRoot = new Map<string, Set<string>>();
-  for (const bill of data.invoices)
-    for (const ref of bill.ctes) {
-      if (ref.length === 44) keys.add(ref);
-      else {
-        const root = bill.cnpj.slice(0, 8);
-        numbersByRoot.set(root, (numbersByRoot.get(root) ?? new Set()).add(ref));
-      }
-    }
-  const columns = "access_key,number,carrier_cnpj,payer_cnpj,sender_cnpj,recipient_cnpj,receivable";
-  const chunks = <T>(list: T[]) =>
-    Array.from({ length: Math.ceil(list.length / INVOICE_LOOKUP_BATCH) }, (_, i) =>
-      list.slice(i * INVOICE_LOOKUP_BATCH, (i + 1) * INVOICE_LOOKUP_BATCH),
-    );
-  const queries = [
-    ...chunks([...keys]).map((part) =>
-      supabase.from("imported_ctes").select(columns).in("access_key", part),
-    ),
-    ...[...numbersByRoot].flatMap(([root, numbers]) =>
-      chunks([...numbers]).map((part) =>
-        supabase
-          .from("imported_ctes")
-          .select(columns)
-          .like("carrier_cnpj", `${root}%`)
-          .in("number", part),
-      ),
-    ),
-  ];
-  const found = await Promise.all(queries);
-  if (found.some((r) => r.error)) throw new Error("Não foi possível buscar os CT-es importados.");
-  const ctes = new Map<string, CteLookup>();
-  for (const r of found)
-    for (const row of r.data ?? [])
-      ctes.set(row.access_key, {
-        ...row,
-        receivable: row.receivable === null ? null : Number(row.receivable),
-      });
+  const ctes = await lookupImportedCtes(
+    supabase,
+    data.invoices.flatMap((bill) => bill.ctes.map((ref) => ({ cnpj: bill.cnpj, ref }))),
+  );
 
   const invoicedKeys = new Map<string, string>();
-  const foundKeys = [...ctes.keys()];
   const numberById = new Map(invoices.data.map((i) => [i.id, i.number]));
-  for (const part of chunks(foundKeys)) {
+  const foundKeys = ctes.map((c) => c.access_key);
+  for (let i = 0; i < foundKeys.length; i += INVOICE_LOOKUP_BATCH) {
     const items = await supabase
       .from("invoice_items")
       .select("cte_key,invoice_id")
-      .in("cte_key", part);
+      .in("cte_key", foundKeys.slice(i, i + INVOICE_LOOKUP_BATCH));
     if (items.error) throw new Error("Não foi possível conferir as faturas já importadas.");
     for (const item of items.data)
       if (item.cte_key)
         invoicedKeys.set(item.cte_key, numberById.get(item.invoice_id) ?? "já importada");
   }
+  // CT-es que outras faturas já aguardam (gravados sem chave até o XML chegar).
+  const pending = await supabase
+    .from("invoice_items")
+    .select("invoice_id,cte_key,cte_number,source_row")
+    .is("cte_key", null);
+  if (pending.error) throw new Error("Não foi possível conferir as faturas já importadas.");
+  const pendingRefs = pendingRefIndex(
+    pendingItemRefs(
+      pending.data.map((p) => ({ ...p, branch_id: null, charged_total: null })),
+      invoices.data,
+      carriers.data,
+    ),
+  );
 
   const built = buildInvoices(
     data.invoices,
-    { carriers: carriers.data, branches: branches.data },
-    [...ctes.values()],
-    {
-      today,
-      existingInvoices: invoices.data,
-      invoicedKeys,
-    },
+    { carriers: carriers.data.filter((c) => c.active), branches: branches.data },
+    ctes,
+    { today, existingInvoices: invoices.data, invoicedKeys, pendingRefs },
   );
   if (built.problems.length)
     throw new Error(
@@ -109,14 +90,41 @@ export async function importInvoiceSheet(
   const result = await supabase.rpc("audit_import_invoices", {
     payload: { file_name: data.file_name, content_hash, invoices: built.invoices },
   });
-  if (result.error)
-    throw new Error(
-      result.error.code === "23505"
-        ? "Esta planilha, fatura ou CT-e já foi importado. Nenhum registro foi duplicado."
-        : "Não foi possível importar. Nenhum registro desta planilha foi salvo.",
-    );
+  if (result.error) {
+    if (result.error.code === "23505")
+      throw new Error(
+        "Esta planilha, fatura ou CT-e já foi importado. Nenhum registro foi duplicado.",
+      );
+    // Banco ainda sem suporte a CT-e pendente (filial obrigatória no item da fatura).
+    if (result.error.code === "23502" && built.missing.length)
+      throw new Error(
+        [
+          "Nenhuma fatura foi importada: o banco ainda não aceita faturas com CT-e não importado.",
+          "Importe os XMLs destes CT-es e tente de novo, ou peça a atualização do banco ao administrador:",
+          ...built.missing
+            .slice(0, 15)
+            .map((m) => `Fatura ${m.invoice}: ${listNumbers(m.numbers)}.`),
+        ].join("\n"),
+      );
+    throw new Error("Não foi possível importar. Nenhum registro desta planilha foi salvo.");
+  }
+  const totalCtes = built.invoices.reduce((n, i) => n + i.items.length, 0);
+  const missingCount = built.missing.reduce((n, m) => n + m.numbers.length, 0);
   return {
     count: result.data,
-    ctes: built.invoices.reduce((n, i) => n + i.items.length, 0),
+    ctes: totalCtes - missingCount,
+    missing: built.missing,
   };
 }
+
+export type InvoiceImportResult = {
+  /** Faturas gravadas. */
+  count: number;
+  /** CT-es localizados nos XMLs importados. */
+  ctes: number;
+  /** CT-es não importados, por fatura (all = fatura aguardando a importação de CT-es). */
+  missing: MissingCtes[];
+};
+
+const listNumbers = (numbers: string[]) =>
+  `${numbers.slice(0, 20).join(", ")}${numbers.length > 20 ? ` e mais ${numbers.length - 20}` : ""}`;

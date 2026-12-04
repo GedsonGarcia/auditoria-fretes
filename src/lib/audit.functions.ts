@@ -8,6 +8,7 @@ import {
 } from "./audit-schemas";
 import { invoiceSheetSchema } from "./invoice-sheet";
 import { importInvoiceSheet } from "./invoice-import";
+import { lookupImportedCtes, pendingItemRefs, resolveInvoiceItems } from "./invoice-pending";
 
 export const readAuditData = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -44,6 +45,21 @@ export const readAuditData = createServerFn({ method: "POST" })
       )
     )
       throw new Error("Não foi possível carregar os registros. Tente novamente.");
+    // CT-es da fatura que ainda não estavam importados: liga aos XMLs que já chegaram.
+    // branch_id fica nulo enquanto o CT-e do item não foi importado.
+    type Item = NonNullable<typeof items.data>[number];
+    const itemRows = (items.data ?? []) as (Omit<Item, "branch_id"> & {
+      branch_id: string | null;
+    })[];
+    const invoiceRows = invoices.data ?? [];
+    const carrierRows = carriers.data ?? [];
+    const pending = pendingItemRefs(itemRows, invoiceRows, carrierRows);
+    const found = pending.length
+      ? await lookupImportedCtes(
+          supabase,
+          pending.map((p) => p.ref),
+        )
+      : [];
     return {
       roles,
       carriers: carriers.data ?? [],
@@ -51,7 +67,7 @@ export const readAuditData = createServerFn({ method: "POST" })
       squares: squares.data ?? [],
       versions: versions.data ?? [],
       invoices: invoices.data ?? [],
-      items: items.data ?? [],
+      items: resolveInvoiceItems(itemRows, invoiceRows, carrierRows, branches.data ?? [], found),
       access: access.data ?? [],
       localities: localities.data ?? [],
     };

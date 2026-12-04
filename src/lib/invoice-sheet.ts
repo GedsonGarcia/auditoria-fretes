@@ -213,8 +213,9 @@ export type BuiltInvoice = {
   due_on: string | null;
   declared_total: number | null;
   items: {
-    branch_id: string;
-    cte_key: string;
+    /** null enquanto o CT-e não foi importado (filial e chave vêm do XML). */
+    branch_id: string | null;
+    cte_key: string | null;
     cte_number: string;
     charged_total: number | null;
     weight_kg: null;
@@ -225,6 +226,23 @@ export type BuiltInvoice = {
 
 const root = (cnpj: string | null) => (cnpj ?? "").slice(0, 8);
 
+/** Texto mostrado no CT-e da fatura cujo XML ainda não foi importado. */
+export const CTE_NOT_IMPORTED = "CT-e não importado";
+/** Situação da fatura sem nenhum CT-e importado. */
+export const INVOICE_WAITING_CTES = "Aguardando importação de CT-es";
+
+/** Número do CT-e (sem zeros à esquerda) a partir da referência da planilha (número ou chave). */
+export function cteNumberFromRef(ref: string): string {
+  const digits = ref.length === 44 ? ref.slice(25, 34) : ref;
+  return digits.replace(/^0+(?=\d)/, "");
+}
+
+/** Identificação de um CT-e pendente: chave de 44 dígitos ou raiz do CNPJ + número. */
+export const pendingRefKey = (cnpj: string, ref: string) =>
+  ref.length === 44 ? ref : `${root(cnpj)}|${cteNumberFromRef(ref)}`;
+
+export type MissingCtes = { invoice: string; numbers: string[]; all: boolean };
+
 /** Transportadora cadastrada pelo CNPJ exato ou, se for outra filial, pela raiz (8 dígitos). */
 export function findCarrier(cnpj: string, carriers: Catalog["carriers"]) {
   const exact = carriers.find((c) => c.cnpj === cnpj);
@@ -234,8 +252,10 @@ export function findCarrier(cnpj: string, carriers: Catalog["carriers"]) {
 }
 
 /**
- * Monta as faturas a partir dos CT-es encontrados. Nada é gravado se faltar algum CT-e,
- * transportadora ou filial: devolve a lista de pendências para o usuário corrigir.
+ * Monta as faturas a partir dos CT-es encontrados. CT-e ainda não importado não impede a
+ * fatura: entra como pendente ("CT-e não importado") e é ligado quando o XML chegar; fatura
+ * sem nenhum CT-e importado fica aguardando a importação. Transportadora não cadastrada,
+ * fatura repetida, CT-e em outra fatura ou sem filial cadastrada bloqueiam a planilha.
  */
 export function buildInvoices(
   sheet: SheetInvoice[],
@@ -246,11 +266,15 @@ export function buildInvoices(
     existingInvoices?: { carrier_id: string; number: string }[];
     /** Chave do CT-e -> número da fatura em que ele já está. */
     invoicedKeys?: Map<string, string>;
+    /** CT-e pendente (pendingRefKey) -> número da fatura que já o aguarda. */
+    pendingRefs?: Map<string, string>;
   },
-): { invoices: BuiltInvoice[]; problems: string[] } {
+): { invoices: BuiltInvoice[]; problems: string[]; missing: MissingCtes[] } {
   const problems: string[] = [];
   const usedKeys = new Map<string, string>();
+  const usedPending = new Map<string, string>();
   const invoices: BuiltInvoice[] = [];
+  const missingList: MissingCtes[] = [];
   for (const bill of sheet) {
     const carrier = findCarrier(bill.cnpj, catalog.carriers);
     if (!carrier) {
@@ -274,7 +298,29 @@ export function buildInvoices(
           : c.number.replace(/^0+(?=\d)/, "") === ref && root(c.carrier_cnpj) === root(bill.cnpj),
       );
       if (!matches.length) {
+        const refKey = pendingRefKey(bill.cnpj, ref);
+        const elsewhere = usedPending.get(refKey) ?? options.pendingRefs?.get(refKey);
+        if (elsewhere) {
+          problems.push(
+            `Fatura ${bill.number}: o CT-e ${cteNumberFromRef(ref)} já está na fatura ${elsewhere} (aguardando importação).`,
+          );
+          continue;
+        }
+        usedPending.set(refKey, bill.number);
         missing.push(ref);
+        items.push({
+          branch_id: null,
+          cte_key: null,
+          cte_number: cteNumberFromRef(ref),
+          charged_total: null,
+          weight_kg: null,
+          charged_components: {},
+          source_row: {
+            cnpj_transportadora: bill.cnpj,
+            numero_fatura: bill.number,
+            numero_cte: ref,
+          },
+        });
         continue;
       }
       if (matches.length > 1) {
@@ -284,7 +330,11 @@ export function buildInvoices(
         continue;
       }
       const cte = matches[0]!;
-      const elsewhere = usedKeys.get(cte.access_key) ?? options.invoicedKeys?.get(cte.access_key);
+      const elsewhere =
+        usedKeys.get(cte.access_key) ??
+        options.invoicedKeys?.get(cte.access_key) ??
+        options.pendingRefs?.get(cte.access_key) ??
+        options.pendingRefs?.get(pendingRefKey(cte.carrier_cnpj ?? bill.cnpj, cte.number));
       if (elsewhere) {
         problems.push(
           `Fatura ${bill.number}: o CT-e ${cte.number} já está na fatura ${elsewhere}.`,
@@ -312,9 +362,11 @@ export function buildInvoices(
       });
     }
     if (missing.length)
-      problems.push(
-        `Fatura ${bill.number}: CT-e(s) não encontrado(s) nos XMLs importados: ${missing.slice(0, 20).join(", ")}${missing.length > 20 ? ` e mais ${missing.length - 20}` : ""}.`,
-      );
+      missingList.push({
+        invoice: bill.number,
+        numbers: missing.map(cteNumberFromRef),
+        all: missing.length === items.length,
+      });
     invoices.push({
       carrier_id: carrier.id,
       number: bill.number,
@@ -324,5 +376,5 @@ export function buildInvoices(
       items,
     });
   }
-  return { invoices, problems };
+  return { invoices, problems, missing: missingList };
 }

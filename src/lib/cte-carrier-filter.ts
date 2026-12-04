@@ -17,8 +17,14 @@ export function carrierFilterKey(record: CarrierLike): string {
   return name ? `nome:${name}` : "nome:SEM IDENTIFICACAO";
 }
 
-/** Transportadoras presentes nos CT-es consultados (cadastradas ou não), em ordem de nome. */
-export function carrierFilterOptions(records: CarrierLike[]): { value: string; label: string }[] {
+/**
+ * Transportadoras do filtro, em ordem de nome: as presentes nos CT-es consultados (cadastradas
+ * ou não) e as cadastradas, para filtrar o banco inteiro mesmo sem CT-e na tela.
+ */
+export function carrierFilterOptions(
+  records: CarrierLike[],
+  registered: { legal_name: string; cnpj: string }[] = [],
+): { value: string; label: string }[] {
   const byKey = new Map<string, { name: string; cnpj: string }>();
   for (const record of records) {
     const key = carrierFilterKey(record);
@@ -28,6 +34,11 @@ export function carrierFilterOptions(records: CarrierLike[]): { value: string; l
       cnpj: key.startsWith("cnpj:") ? key.slice(5) : "",
     });
   }
+  for (const carrier of registered) {
+    const cnpj = carrier.cnpj.replace(/\D/g, "");
+    if ((cnpj.length === 14 || cnpj.length === 11) && !byKey.has(`cnpj:${cnpj}`))
+      byKey.set(`cnpj:${cnpj}`, { name: carrier.legal_name.trim(), cnpj });
+  }
   return [...byKey]
     .map(([value, { name, cnpj }]) => ({
       value,
@@ -35,3 +46,7 @@ export function carrierFilterOptions(records: CarrierLike[]): { value: string; l
     }))
     .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 }
+
+/** CNPJ da opção do filtro (consultado no banco); vazio para transportadora sem CNPJ no XML. */
+export const carrierFilterCnpj = (value: string | undefined) =>
+  value?.startsWith("cnpj:") ? value.slice(5) : undefined;
