@@ -4371,3 +4371,91 @@ tr.square-editing td {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Faturas com CT-es não importados */
+.invoice-cte-count {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cte-missing-note {
+  color: var(--red);
+  font-weight: 700;
+  font-size: 10px;
+}
+.invoice-situation {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+tr.invoice-waiting td:first-child,
+tr.invoice-has-missing td:first-child {
+  box-shadow: inset 3px 0 0 var(--red);
+}
+tr.invoice-waiting td:first-child {
+  box-shadow: inset 3px 0 0 var(--approved-35);
+}
+.invoice-ctes-alert {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--softred);
+  color: var(--approved-49);
+  font-size: 12px;
+}
+.invoice-ctes-alert.waiting {
+  background: var(--softamber);
+  color: var(--approved-50);
+}
+tr.cte-not-imported td {
+  background: var(--softred);
+}
+tr.cte-not-imported td:first-child b {
+  color: var(--red);
+}
+.invoice-ctes-dialog .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  word-break: break-all;
+}
+.invoice-ctes-dialog .actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.invoice-import-summary {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+}
+.invoice-import-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.invoice-import-group {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.invoice-missing-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.cte-missing-chip {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--softred);
+  color: var(--approved-49);
+  border: 1px solid var(--red);
+  font-weight: 800;
+  font-size: 11px;
+}

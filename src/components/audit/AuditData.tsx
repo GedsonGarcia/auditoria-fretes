@@ -10,6 +10,7 @@ import {
   deleteSquare,
 } from "@/lib/audit.functions";
 import { parseInvoiceSheet } from "@/lib/invoice-sheet";
+import type { InvoiceImportResult } from "@/lib/invoice-import";
 import { readSpreadsheetRows } from "@/lib/xlsx";
 import {
   mutationSchema,
@@ -42,7 +43,7 @@ const DataContext = createContext<{
   saveSquare: (value: unknown) => Promise<void>;
   updateSquare: (value: unknown) => Promise<void>;
   deleteSquare: (id: string) => Promise<void>;
-  importFile: (file: File) => Promise<{ count: number; ctes: number }>;
+  importFile: (file: File) => Promise<InvoiceImportResult>;
 } | null>(null);
 export function AuditDataProvider({ children }: { children: ReactNode }) {
   const { user } = useAuditSession();

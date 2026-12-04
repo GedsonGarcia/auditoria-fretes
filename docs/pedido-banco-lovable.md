@@ -39,3 +39,19 @@ Tabela `public.audit_occurrences`:
 - Função `public.audit_upsert_occurrences(rows jsonb)` (security invoker, uma transação): para cada item, `insert … on conflict (id) do update` só de `cte_number, carrier, branch, issued_on, description, amount, updated_at`. **Nunca altera `status`** de uma linha existente (ocorrência RESOLVIDA não volta a PENDENTE ao reauditar). Linha nova entra com `status = 'PENDENTE'`. Recusa se `audit_can_write()` for falso.
 - Função `public.audit_set_occurrence_status(p_id text, p_status text)` (security invoker): valida o status, exige `audit_can_write()`, grava `status`, `status_changed_by = auth.uid()`, `status_changed_at = now()`, `updated_at = now()`; erro se o id não existir.
 - Regenerar `src/integrations/supabase/types.ts`.
+
+## 3. Fatura com CT-e ainda não importado
+
+A importação de faturas passa a aceitar CT-es que ainda não foram importados por XML. Esses
+CT-es entram na fatura sem filial e sem chave (`branch_id` e `cte_key` nulos) e são ligados ao
+XML automaticamente na leitura, quando ele chega. Hoje o item exige filial, então a importação
+com CT-e faltante é recusada (o app avisa e não grava nada).
+
+- Tabela `public.invoice_items`: `alter column branch_id drop not null`.
+- Check novo: `cte_key is null or branch_id is not null` (CT-e ligado sempre tem filial).
+- Índice único parcial `invoice_items_pending_unique on (invoice_id, cte_number) where cte_key is null`
+  (o único atual `(invoice_id, branch_id, cte_number)` não impede repetição com filial nula).
+- Função `public.audit_import_invoices`: sem mudança de lógica; só confirmar que aceita
+  `branch_id` e `cte_key` nulos vindos do JSON (o cast `(line->>'branch_id')::uuid` já devolve null).
+- Não alterar RLS, grants nem a coluna `invoices.status`.
+- Regenerar `src/integrations/supabase/types.ts` (`branch_id: string | null` em `invoice_items`).

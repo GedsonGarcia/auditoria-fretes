@@ -1,8 +1,8 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listCtes, type CteListResult } from "@/lib/cte-source.functions";
-import type { CteListInput } from "@/lib/cte-list-schema";
+import type { CteListInput, CteSearchRequest } from "@/lib/cte-list-schema";
 import { errorMessage } from "@/lib/audit-schemas";
 
 export type CteListState = {
@@ -24,9 +24,16 @@ export function defaultCtePeriod(now = new Date()): { from: string; to: string }
 }
 
 /** Compara filtros ignorando campos vazios (para avisar que há filtros não aplicados). */
-export function sameCteFilters(a: CteListInput, b: CteListInput): boolean {
-  const norm = (v: CteListInput) =>
-    JSON.stringify([v.from, v.to, v.search?.trim() || "", v.carrierCnpj || "", v.branchCnpj || ""]);
+export function sameCteFilters(a: CteSearchRequest, b: CteSearchRequest): boolean {
+  const norm = (v: CteSearchRequest) =>
+    JSON.stringify([
+      v.from,
+      v.to,
+      v.search?.trim() || "",
+      v.carrierCnpj || "",
+      v.branchCnpj || "",
+      v.invoice || "",
+    ]);
   return norm(a) === norm(b);
 }
 
@@ -41,7 +48,7 @@ export type CteSearchState = {
   /** Filtros da relação (transportadora, filial, faturas), pelo id do campo. */
   filters: Record<string, string>;
   /** Último pedido aplicado (Buscar) e um contador que força nova consulta (ex.: importação). */
-  applied: CteListInput;
+  applied: CteSearchRequest;
   nonce: number;
 };
 
@@ -111,24 +118,66 @@ export function useCteSearchState() {
   return [current, update] as const;
 }
 
+/** Faturas por chave de CT-e (só itens já ligados a um CT-e importado). */
+export type InvoiceKeyIndex = { key: string; invoice: string }[];
+
+/**
+ * Monta a consulta do servidor a partir do pedido aplicado: o filtro de fatura vira a lista
+ * de chaves (com fatura / fatura específica) ou de chaves a excluir (sem fatura).
+ */
+export function buildCteRequest(applied: CteSearchRequest, index: InvoiceKeyIndex): CteListInput {
+  const { invoice, ...request } = applied;
+  if (!invoice) return request;
+  if (invoice === "without")
+    return { ...request, excludeKeys: [...new Set(index.map((i) => i.key))] };
+  const keys = index
+    .filter((i) => invoice === "with" || `n:${i.invoice}` === invoice)
+    .map((i) => i.key);
+  return { ...request, onlyKeys: [...new Set(keys)] };
+}
+
+/** Identifica a lista de chaves na chave do cache sem guardar milhares de chaves nela. */
+function keysSignature(request: CteListInput) {
+  const keys = request.onlyKeys ?? request.excludeKeys;
+  if (!keys) return "";
+  return `${request.onlyKeys ? "only" : "except"}:${keys.length}:${hash(keys)}`;
+}
+function hash(keys: string[]) {
+  let h = 0;
+  for (const key of [...keys].sort())
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return h.toString(36);
+}
+
 export const cteListKey = (input: CteListInput, nonce: number) =>
-  ["cte-list", input.from, input.to, input.search ?? "", input.branchCnpj ?? "", nonce] as const;
+  [
+    "cte-list",
+    input.from,
+    input.to,
+    input.search ?? "",
+    input.carrierCnpj ?? "",
+    input.branchCnpj ?? "",
+    keysSignature(input),
+    nonce,
+  ] as const;
 
 /**
  * Consulta os CT-es do pedido aplicado. O resultado fica no cache do TanStack Query pela
  * chave dos filtros aplicados: voltar à aba reaproveita o resultado sem consultar de novo.
- * Nova consulta só com novo pedido (Buscar) ou `refresh` (fim de uma importação).
+ * Nova consulta só com novo pedido (Buscar, troca de filtro) ou `refresh` (fim de uma importação).
  */
 export function useCteList(
-  applied: CteListInput,
+  applied: CteSearchRequest,
   nonce: number,
   enabled: boolean,
+  invoiceIndex: InvoiceKeyIndex = [],
 ): CteListState & { refresh: () => void } {
   const fetchCtes = useServerFn(listCtes);
   const client = useQueryClient();
+  const request = useMemo(() => buildCteRequest(applied, invoiceIndex), [applied, invoiceIndex]);
   const query = useQuery({
-    queryKey: cteListKey(applied, nonce),
-    queryFn: () => fetchCtes({ data: applied }),
+    queryKey: cteListKey(request, nonce),
+    queryFn: () => fetchCtes({ data: request }),
     enabled,
     staleTime: Infinity,
     gcTime: 60 * 60 * 1000,
@@ -140,6 +189,8 @@ export function useCteList(
   });
   const refresh = useCallback(() => {
     void client.invalidateQueries({ queryKey: ["cte-list"] });
+    // CT-es novos podem completar faturas que aguardavam a importação.
+    void client.invalidateQueries({ queryKey: ["audit-data"] });
   }, [client]);
   return {
     loading: query.isFetching,
