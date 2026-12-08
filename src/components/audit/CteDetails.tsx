@@ -3,7 +3,7 @@ import { FileText, Scale, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatCnpj } from "@/lib/cte-mapping";
-import { formatFreight, getDacteUrl, type CteRecord } from "./cte-detail-data";
+import { cteHasAlert, formatFreight, getDacteUrl, type CteRecord } from "./cte-detail-data";
 
 export function CteDetails({ record, onClose }: { record: CteRecord | null; onClose: () => void }) {
   const dacte = getDacteUrl(record?.dacteUrl);
@@ -168,7 +168,7 @@ export function CteRows({
         records.map((record) => (
           <tr
             key={record.id}
-            className="clickrow"
+            className={cteHasAlert(record) ? "clickrow cte-alert" : "clickrow"}
             tabIndex={0}
             aria-label={`Detalhar CT-e ${record.number}`}
             onClick={() => onSelect(record)}

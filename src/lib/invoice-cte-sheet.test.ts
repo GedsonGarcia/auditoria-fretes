@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import type { CteRecord } from "@/components/audit/cte-detail-data";
+import { buildInvoiceCteRows, invoiceCteSheet } from "./invoice-cte-sheet";
+import { buildXlsx } from "./xlsx";
+
+const key = (n: number) => String(n).padStart(44, "3");
+const record = (n: number, extra: Partial<CteRecord> = {}) =>
+  ({
+    key: key(n),
+    number: String(n),
+    issuedAt: "05/11/2026",
+    recipient: "AUTO PECAS X",
+    merchandise: { status: "informed", value: 1000 },
+    freight: { status: "informed", value: 110 },
+    audited: { status: "informed", value: 100 },
+    weight: "12,00",
+    auditOutcome: "conforme",
+    status: "Conforme a tabela",
+    source: {
+      destinationState: "MG",
+      destinationCity: "Uberaba",
+      cteWeights: { realKg: 10, baseKg: 12 },
+    },
+    ...extra,
+  }) as CteRecord;
+const item = (n: number, linked = true) => ({
+  id: `i${n}`,
+  cte_key: linked ? key(n) : null,
+  cte_number: String(n),
+  charged_total: 110,
+});
+
+describe("planilha dos CT-es da fatura", () => {
+  const audited = new Map([
+    [key(1), record(1)],
+    [key(2), record(2, { auditOutcome: "acima", status: "Cobrado R$ 10,00 acima da tabela" })],
+  ]);
+  const rows = buildInvoiceCteRows([item(1), item(2), item(3, false)], audited);
+
+  it("traz os dados do CT-e e põe os CT-es com alerta primeiro", () => {
+    expect(rows.map((r) => [r.number, r.alert])).toEqual([
+      ["2", "Cobrado R$ 10,00 acima da tabela"],
+      ["3", "CT-e não importado: importe o XML na Auditoria de CT-es."],
+      ["1", ""],
+    ]);
+    expect(rows[2]).toMatchObject({ state: "MG", city: "Uberaba", weight: "12,00 kg" });
+    expect(rows[2]?.audited).toMatch(/R\$\s100,00/);
+  });
+
+  it("exporta em Excel com as linhas de alerta em vermelho", () => {
+    const { table, red } = invoiceCteSheet(rows);
+    expect(table[0]?.[0]).toBe("Nº CT-e");
+    expect([...red]).toEqual([1, 2]);
+    expect(buildXlsx("CT-es", table, [], red).length).toBeGreaterThan(500);
+  });
+});
