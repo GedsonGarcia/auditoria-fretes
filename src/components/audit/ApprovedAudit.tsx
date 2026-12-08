@@ -50,13 +50,16 @@ import { getCteSearchState, sameCteFilters, useCteList, useCteSearchState, type 
 import { carrierFilterCnpj, carrierFilterKey, carrierFilterOptions } from "@/lib/cte-carrier-filter";
 import type { CteSearchRequest } from "@/lib/cte-list-schema";
 import type { InvoiceImportResult } from "@/lib/invoice-import";
-import { summarizeInvoiceCtes } from "@/lib/invoice-pending";
+import { auditInvoice } from "@/lib/invoice-audit";
+import { useInvoiceCteAudit } from "./useInvoiceAudit";
 import {
   INVOICE_CTE_FILTERS,
   InvoiceCteCount,
   InvoiceCtesDialog,
   InvoiceImportSummary,
   InvoiceSituation,
+  AuditedValue,
+  DivergentValue,
   matchesInvoiceCteFilter,
 } from "./InvoiceCtes";
 import { linkInvoices } from "@/lib/cte-mapping";
@@ -347,6 +350,20 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       return item.cte_key && invoice ? [{ key: item.cte_key, invoice }] : [];
     });
   }, [data.items, data.invoices]);
+  // CT-es das faturas auditados pela tabela vigente (colunas Valor auditado e divergente).
+  const invoiceKeys = useMemo(() => invoiceIndex.map((i) => i.key), [invoiceIndex]);
+  const invoiceCtes = useInvoiceCteAudit(
+    invoiceKeys,
+    data,
+    (view === "invoices" || view === "upload") && Boolean(user) && data.roles.length > 0,
+  );
+  const auditOf = (invoice: { id: string; declared_total: number | null }) =>
+    auditInvoice(
+      invoice,
+      data.items.filter((i) => i.invoice_id === invoice.id),
+      invoiceCtes.byKey,
+    );
+  const filteredInvoices = data.invoices.filter((v) => v.number.toLowerCase().includes(invoiceFilter.toLowerCase()) && (!filters["inv-from"] || v.issued_on >= filters["inv-from"]) && (!filters["inv-to"] || v.issued_on <= filters["inv-to"]) && (!filters["inv-carrier"] || v.carrier_id === filters["inv-carrier"]) && (!filters["inv-branch"] || data.items.some((i) => i.invoice_id === v.id && i.branch_id === filters["inv-branch"])) && matchesInvoiceCteFilter(auditOf(v), filters["inv-status"] ?? ""));
   const cteSource = useCteList(
     cteSearchState.applied,
     cteSearchState.nonce,
@@ -592,10 +609,6 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     } catch (error) { setMessage(errorMessage(error)); }
     finally { setBusy(false); }
   }
-  const sumCharged = (invoiceId: string) => {
-    const values = data.items.filter((i) => i.invoice_id === invoiceId).map((i) => i.charged_total);
-    return values.length && values.every((n) => n !== null) ? values.reduce<number>((t, n) => t + Number(n), 0) : null;
-  };
   const money = (value: number | null) => value === null ? "Não informado" : value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const emptyRow = (columns: number, text?: string) => <tr><td colSpan={columns} className="empty">{loading ? "Carregando registros…" : error || text || (user ? data.roles.length ? "Nenhum registro cadastrado." : "Acesso pendente de autorização do administrador." : "Entre para consultar os registros.")}</td></tr>;
   const todayBr = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -720,13 +733,13 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         );
       }
       const itemsOf = (invoiceId: string) => data.items.filter((i) => i.invoice_id === invoiceId);
-      const bills = data.invoices.filter((v) => v.number.toLowerCase().includes(invoiceFilter.toLowerCase()) && (!filters["inv-from"] || v.issued_on >= filters["inv-from"]) && (!filters["inv-to"] || v.issued_on <= filters["inv-to"]) && (!filters["inv-carrier"] || v.carrier_id === filters["inv-carrier"]) && (!filters["inv-branch"] || data.items.some((i) => i.invoice_id === v.id && i.branch_id === filters["inv-branch"])) && matchesInvoiceCteFilter(summarizeInvoiceCtes(itemsOf(v.id)), filters["inv-status"] ?? ""));
+      const bills = filteredInvoices;
       return (
         <tbody key={key}>
           {bills.length
             ? bills.map((v) => {
                 const items = itemsOf(v.id);
-                const summary = summarizeInvoiceCtes(items);
+                const summary = auditOf(v);
                 const carrier = data.carriers.find((c) => c.id === v.carrier_id)?.legal_name;
                 const branches = [...new Set(items.map((i) => data.branches.find((b) => b.id === i.branch_id)?.name).filter(Boolean))].join(", ") || (summary.waiting ? "Aguardando CT-es" : "—");
                 const cells = id === "upload-history" ? [v.number, carrier, branches, dateBr(v.issued_on)] : [v.number, dateBr(v.issued_on), carrier, branches];
@@ -734,13 +747,18 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                   <tr key={v.id} className={summary.waiting ? "invoice-waiting" : summary.missing.length + summary.ambiguous.length ? "invoice-has-missing" : undefined}>
                     {cells.map((text, index) => <td key={index}>{text}</td>)}
                     <td><InvoiceCteCount summary={summary} /></td>
-                    <td>{money(v.declared_total ?? sumCharged(v.id))}</td>
-                    <td><InvoiceSituation summary={summary} status={v.status} /></td>
+                    <td>
+                      {summary.invoiceValue === null ? "Não informado" : money(summary.invoiceValue)}
+                      {summary.invoiceValuePartial && summary.invoiceValue !== null && <small className="muted-note invoice-block-note">soma dos CT-es localizados</small>}
+                    </td>
+                    {id === "invoice-list" && <td><AuditedValue audit={summary} /></td>}
+                    {id === "invoice-list" && <td><DivergentValue audit={summary} /></td>}
+                    <td><InvoiceSituation audit={summary} /></td>
                     <td><Button type="button" variant="outline" size="sm" onClick={() => setOpenInvoiceId(v.id)}>Ver CT-es</Button></td>
                   </tr>
                 );
               })
-            : emptyRow(8, filters["inv-status"] ? "Nenhuma fatura nesta situação." : undefined)}
+            : emptyRow(id === "invoice-list" ? 10 : 8, filters["inv-status"] ? "Nenhuma fatura nesta situação." : undefined)}
         </tbody>
       );
     }
@@ -834,6 +852,22 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           </span>
         </span>
       );
+    if (["inv-count", "inv-ok", "inv-issues", "inv-value"].includes(id)) {
+      const audits = filteredInvoices.map(auditOf);
+      const value =
+        id === "inv-count"
+          ? audits.length.toLocaleString("pt-BR")
+          : id === "inv-ok"
+            ? audits.filter((a) => a.correct).length.toLocaleString("pt-BR")
+            : id === "inv-issues"
+              ? audits.filter((a) => a.alerts > 0).length.toLocaleString("pt-BR")
+              : money(audits.reduce((t, a) => t + (a.invoiceValue ?? 0), 0));
+      return (
+        <div key={key} className="kpi-val" id={id}>
+          {data.invoices.length || !loading ? value : "—"}
+        </div>
+      );
+    }
     if (["cte-kpi-total", "cte-kpi-linked", "cte-kpi-open", "cte-kpi-alert"].includes(id)) {
       const value = !cteSource.result && !ctes.length
         ? "—"
@@ -892,14 +926,16 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       return (
         <div key={key} className={`app ${dark ? "theme-dark" : ""}`} onKeyDown={onEnterNext}>
           {children.map((c, i) => render(c, `${key}-${i}`))}
-          <CteDetails record={selectedCte} onClose={() => setSelectedCte(null)} />
           <InvoiceCtesDialog
             invoice={data.invoices.find((v) => v.id === openInvoiceId) ?? null}
             items={data.items.filter((i) => i.invoice_id === openInvoiceId)}
             carrier={data.carriers.find((c) => c.id === data.invoices.find((v) => v.id === openInvoiceId)?.carrier_id)?.legal_name ?? ""}
             branchName={(branchId) => data.branches.find((b) => b.id === branchId)?.name ?? "Filial não cadastrada"}
+            auditedByKey={invoiceCtes.byKey}
+            onOpenCte={setSelectedCte}
             onClose={() => setOpenInvoiceId(null)}
           />
+          <CteDetails record={selectedCte} onClose={() => setSelectedCte(null)} />
           {message && (
             <div role="status" className="audit-status" onClick={() => setMessage("")}>
               {message}
