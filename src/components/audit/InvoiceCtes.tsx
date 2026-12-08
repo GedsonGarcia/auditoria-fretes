@@ -6,6 +6,8 @@ import {
   type InvoiceCteSituation,
   type InvoiceCteSummary,
 } from "@/lib/invoice-pending";
+import type { InvoiceAudit } from "@/lib/invoice-audit";
+import { formatFreight, type CteRecord } from "./cte-detail-data";
 
 /** Item da fatura como a tela recebe (pendentes já ligados aos XMLs que chegaram). */
 export type InvoiceItemView = {
@@ -24,10 +26,14 @@ export const INVOICE_CTE_FILTERS = [
   { value: "waiting", label: INVOICE_WAITING_CTES },
   { value: "missing", label: "Com CT-e não importado" },
   { value: "complete", label: "Todos os CT-es importados" },
+  { value: "correct", label: "Fatura correta" },
+  { value: "alerts", label: "Com alertas" },
 ] as const;
 
-export function matchesInvoiceCteFilter(summary: InvoiceCteSummary, filter: string) {
+export function matchesInvoiceCteFilter(summary: InvoiceAudit, filter: string) {
   const pending = summary.missing.length + summary.ambiguous.length;
+  if (filter === "correct") return summary.correct;
+  if (filter === "alerts") return summary.alerts > 0;
   if (filter === "waiting") return summary.waiting;
   if (filter === "missing") return pending > 0 && !summary.waiting;
   if (filter === "complete") return pending === 0;
@@ -54,29 +60,90 @@ export function InvoiceCteCount({ summary }: { summary: InvoiceCteSummary }) {
   );
 }
 
-/** Situação da fatura: aguardando CT-es, com CT-e faltante ou o status gravado. */
-export function InvoiceSituation({
-  summary,
-  status,
-}: {
-  summary: InvoiceCteSummary;
-  status: string;
-}) {
-  if (summary.waiting)
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Resultado da fatura: aguardando CT-es; CT-es associados ou não importados; e o resultado
+ * da auditoria (FATURA CORRETA ou a quantidade de alertas).
+ */
+export function InvoiceSituation({ audit }: { audit: InvoiceAudit }) {
+  if (audit.waiting)
     return (
       <span className="tag amber" title="Nenhum CT-e desta fatura foi importado ainda.">
         {INVOICE_WAITING_CTES}
       </span>
     );
-  const pending = summary.missing.length + summary.ambiguous.length;
+  const pending = audit.missing.length + audit.ambiguous.length;
   return (
     <span className="invoice-situation">
-      <span>{status}</span>
-      {pending > 0 && (
+      {pending > 0 ? (
         <span className="tag red">
-          {pending} {pending === 1 ? "CT-e não importado" : "CT-es não importados"}
+          {plural(pending, "CT-e não importado", "CT-es não importados")}
         </span>
+      ) : (
+        <span className="invoice-situation-note">CT-es associados</span>
       )}
+      {audit.loading ? (
+        <span className="tag gray">Auditando…</span>
+      ) : audit.correct ? (
+        <span
+          className="tag green"
+          title="Todos os CT-es conferem com a tabela e com o valor da fatura."
+        >
+          FATURA CORRETA
+        </span>
+      ) : audit.alerts > 0 ? (
+        <span
+          className="tag red"
+          title={
+            audit.cteAlerts
+              ? "CT-es com valor diferente da tabela ou sem auditoria. Abra Ver CT-es para os detalhes."
+              : "O valor da fatura difere do valor auditado dos CT-es."
+          }
+        >
+          {plural(audit.alerts, "ALERTA", "ALERTAS")}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Célula de valor auditado: total dos CT-es auditados, com aviso quando incompleto. */
+export function AuditedValue({ audit }: { audit: InvoiceAudit }) {
+  if (audit.loading) return <span className="muted-note">Auditando…</span>;
+  if (audit.auditedValue === null) return <span className="muted-note">—</span>;
+  const pending = audit.total - audit.imported + audit.notAudited;
+  return (
+    <span className="invoice-cte-count">
+      <b>{money(audit.auditedValue)}</b>
+      {!audit.auditComplete && pending > 0 && (
+        <small className="muted-note">
+          parcial · {plural(pending, "CT-e sem valor auditado", "CT-es sem valor auditado")}
+        </small>
+      )}
+    </span>
+  );
+}
+
+/** Célula de valor divergente: valor da fatura − valor auditado. */
+export function DivergentValue({ audit }: { audit: InvoiceAudit }) {
+  if (audit.loading) return <span className="muted-note">Auditando…</span>;
+  if (audit.divergence === null)
+    return (
+      <span
+        className="muted-note"
+        title="Calculado quando todos os CT-es da fatura forem auditados."
+      >
+        —
+      </span>
+    );
+  const diff = audit.divergence;
+  if (Math.abs(diff) <= 0.01) return <span className="divergence ok">{money(0)}</span>;
+  return (
+    <span className={`divergence ${diff > 0 ? "over" : "under"}`}>
+      {diff > 0 ? "+" : "−"}
+      {money(Math.abs(diff))}
+      <small>{diff > 0 ? "cobrado acima" : "cobrado abaixo"}</small>
     </span>
   );
 }
@@ -87,12 +154,16 @@ export function InvoiceCtesDialog({
   items,
   carrier,
   branchName,
+  auditedByKey,
+  onOpenCte,
   onClose,
 }: {
   invoice: { number: string; status: string } | null;
   items: InvoiceItemView[];
   carrier: string;
   branchName: (id: string | null) => string;
+  auditedByKey: Map<string, CteRecord> | null;
+  onOpenCte: (record: CteRecord) => void;
   onClose: () => void;
 }) {
   const summary = summarizeInvoiceCtes(items);
@@ -142,6 +213,8 @@ export function InvoiceCtesDialog({
                 <th>Filial</th>
                 <th>Chave de acesso</th>
                 <th>Valor do CT-e</th>
+                <th>Valor auditado</th>
+                <th>Resultado da auditoria</th>
               </tr>
             </thead>
             <tbody>
@@ -149,6 +222,13 @@ export function InvoiceCtesDialog({
                 sorted.map((item) => {
                   const situation =
                     item.cte_situation ?? (item.cte_key ? "importado" : "nao_importado");
+                  const record = item.cte_key ? auditedByKey?.get(item.cte_key) : undefined;
+                  const tone =
+                    record?.auditOutcome === "conforme"
+                      ? "green"
+                      : record?.auditOutcome === "pendente"
+                        ? "amber"
+                        : "red";
                   return (
                     <tr
                       key={item.id}
@@ -174,12 +254,33 @@ export function InvoiceCtesDialog({
                       <td>{situation === "importado" ? branchName(item.branch_id) : "—"}</td>
                       <td className="mono">{item.cte_key ?? "—"}</td>
                       <td>{money(item.charged_total)}</td>
+                      <td>{record ? formatFreight(record.audited) : "—"}</td>
+                      <td>
+                        {record ? (
+                          <button
+                            type="button"
+                            className={`tag ${tone} tag-button`}
+                            title="Abrir a auditoria do CT-e"
+                            onClick={() => onOpenCte(record)}
+                          >
+                            {record.status || "Sem resultado"}
+                          </button>
+                        ) : situation === "importado" ? (
+                          auditedByKey ? (
+                            "—"
+                          ) : (
+                            "Auditando…"
+                          )
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={7} className="empty">
                     Nenhum CT-e nesta fatura.
                   </td>
                 </tr>

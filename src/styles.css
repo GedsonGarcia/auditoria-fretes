@@ -4459,3 +4459,42 @@ tr.cte-not-imported td:first-child b {
   font-weight: 800;
   font-size: 11px;
 }
+
+/* Auditoria da fatura: valor auditado, divergência e resultado */
+.muted-note {
+  color: var(--muted);
+  font-size: 10px;
+}
+.invoice-block-note {
+  display: block;
+}
+.invoice-situation-note {
+  color: var(--muted);
+  font-size: 11px;
+}
+.divergence {
+  display: inline-flex;
+  flex-direction: column;
+  font-weight: 800;
+}
+.divergence small {
+  font-weight: 600;
+  font-size: 10px;
+}
+.divergence.ok {
+  color: var(--approved-48);
+}
+.divergence.over {
+  color: var(--red);
+}
+.divergence.under {
+  color: var(--approved-50);
+}
+.tag-button {
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.tag-button:hover {
+  text-decoration: underline;
+}

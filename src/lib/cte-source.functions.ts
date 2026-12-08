@@ -223,3 +223,26 @@ export const cteImportStatus = createServerFn({ method: "POST" })
     if (count.error || last.error) throw new Error("Não foi possível consultar as importações.");
     return { total: count.count ?? 0, lastImportedAt: last.data?.[0]?.updated_at ?? null };
   });
+
+const keysSchema = z.object({
+  keys: z
+    .array(z.string().regex(/^\d{44}$/))
+    .max(20_000)
+    .transform((keys) => [...new Set(keys)]),
+});
+
+/**
+ * CT-es importados pelas chaves de acesso, sem limite de período: usados para auditar os
+ * CT-es das faturas (a fatura pode reunir CT-es de meses diferentes).
+ */
+export const listCtesByKeys = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value: unknown) => keysSchema.parse(value))
+  .handler(async ({ context, data }): Promise<CteRecord[]> => {
+    const parts = await inBatches(chunk(data.keys, KEY_BATCH), (part) =>
+      context.supabase.from("imported_ctes").select("*").in("access_key", part),
+    );
+    const error = parts.find((r) => r.error)?.error;
+    if (error) failure(error);
+    return parts.flatMap((r) => (r.data ?? []) as unknown as ImportedCteRow[]).map(mapImportedCte);
+  });
