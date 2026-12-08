@@ -7,7 +7,15 @@ import {
   type InvoiceCteSummary,
 } from "@/lib/invoice-pending";
 import type { InvoiceAudit } from "@/lib/invoice-audit";
-import { formatFreight, type CteRecord } from "./cte-detail-data";
+import type { CteRecord } from "./cte-detail-data";
+import { FileSpreadsheet } from "lucide-react";
+import { buildXlsx } from "@/lib/xlsx";
+import {
+  buildInvoiceCteRows,
+  INVOICE_CTE_COLUMNS,
+  invoiceCteSheet,
+  type InvoiceCteRow,
+} from "@/lib/invoice-cte-sheet";
 
 /** Item da fatura como a tela recebe (pendentes já ligados aos XMLs que chegaram). */
 export type InvoiceItemView = {
@@ -148,12 +156,30 @@ export function DivergentValue({ audit }: { audit: InvoiceAudit }) {
   );
 }
 
-/** Lista dos CT-es da fatura, com os não importados em destaque. */
+/** Baixa a planilha dos CT-es da fatura em Excel, com as linhas de alerta em vermelho. */
+function exportInvoiceCtes(invoiceNumber: string, rows: InvoiceCteRow[]) {
+  const { table, red } = invoiceCteSheet(rows);
+  const bytes = buildXlsx("CT-es da fatura", table, [12, 14, 36, 8, 24, 18, 14, 16, 16, 60], red);
+  const url = URL.createObjectURL(
+    new Blob([bytes as BlobPart], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `fatura_${invoiceNumber.replace(/[^\w.-]+/g, "_")}_ctes.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Planilha dos CT-es da fatura (Ver CT-es): CT-es com alerta primeiro e em vermelho; clicar na
+ * linha abre o detalhe e a decomposição do frete, como na Auditoria de CT-es.
+ */
 export function InvoiceCtesDialog({
   invoice,
   items,
   carrier,
-  branchName,
   auditedByKey,
   onOpenCte,
   onClose,
@@ -161,126 +187,99 @@ export function InvoiceCtesDialog({
   invoice: { number: string; status: string } | null;
   items: InvoiceItemView[];
   carrier: string;
-  branchName: (id: string | null) => string;
   auditedByKey: Map<string, CteRecord> | null;
   onOpenCte: (record: CteRecord) => void;
   onClose: () => void;
 }) {
   const summary = summarizeInvoiceCtes(items);
-  const pending = summary.missing.length + summary.ambiguous.length;
-  // Não importados primeiro, para ficarem à vista.
-  const order = { nao_importado: 0, ambiguo: 1, importado: 2 } as const;
-  const sorted = [...items].sort(
-    (a, b) =>
-      order[a.cte_situation ?? (a.cte_key ? "importado" : "nao_importado")] -
-      order[b.cte_situation ?? (b.cte_key ? "importado" : "nao_importado")],
-  );
+  const rows = buildInvoiceCteRows(items, auditedByKey);
+  const alerts = rows.filter((r) => r.alert).length;
+  const open = (row: InvoiceCteRow) => {
+    if (row.record) onOpenCte(row.record);
+  };
   return (
     <Dialog
       open={invoice !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose();
       }}
     >
       <DialogContent className="cte-dialog invoice-ctes-dialog">
-        <div className="detail-heading">
-          <div className="eyebrow">CT-ES DA FATURA</div>
-          <DialogTitle>Fatura {invoice?.number}</DialogTitle>
-          <DialogDescription>
-            {carrier} · {summary.imported} de {summary.total} CT-e(s) importado(s)
-          </DialogDescription>
+        <div className="invoice-sheet-head">
+          <div className="detail-heading">
+            <div className="eyebrow">CT-ES DA FATURA</div>
+            <DialogTitle>Fatura {invoice?.number}</DialogTitle>
+            <DialogDescription>
+              {carrier} · {summary.imported} de {summary.total} CT-e(s) importado(s) ·{" "}
+              {auditedByKey === null
+                ? "auditando…"
+                : alerts
+                  ? plural(alerts, "CT-e com alerta", "CT-es com alerta")
+                  : "nenhum alerta"}
+            </DialogDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!rows.length}
+            onClick={() => invoice && exportInvoiceCtes(invoice.number, rows)}
+          >
+            <FileSpreadsheet aria-hidden="true" />
+            Exportar Excel
+          </Button>
         </div>
-        {summary.waiting ? (
+        {summary.waiting && (
           <div className="invoice-ctes-alert waiting" role="status">
             <b>{INVOICE_WAITING_CTES}.</b> Nenhum CT-e desta fatura foi importado. Importe os XMLs
             na Auditoria de CT-es: cada CT-e é ligado a esta fatura automaticamente.
           </div>
-        ) : pending > 0 ? (
-          <div className="invoice-ctes-alert" role="status">
-            <b>
-              {pending} {pending === 1 ? "CT-e não importado" : "CT-es não importados"}.
-            </b>{" "}
-            A fatura já está registrada; quando o XML for importado na Auditoria de CT-es, o CT-e é
-            ligado a ela automaticamente.
-          </div>
-        ) : null}
-        <div className="table-wrap">
-          <table>
+        )}
+        <p className="small-note">
+          CT-es com alerta aparecem primeiro, em vermelho. Clique em um CT-e para ver os dados e a
+          decomposição do frete.
+        </p>
+        <div className="table-wrap invoice-sheet-wrap">
+          <table className="invoice-sheet">
             <thead>
               <tr>
-                <th>Nº do CT-e</th>
-                <th>Situação</th>
-                <th>Filial</th>
-                <th>Chave de acesso</th>
-                <th>Valor do CT-e</th>
-                <th>Valor auditado</th>
-                <th>Resultado da auditoria</th>
+                {INVOICE_CTE_COLUMNS.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {sorted.length ? (
-                sorted.map((item) => {
-                  const situation =
-                    item.cte_situation ?? (item.cte_key ? "importado" : "nao_importado");
-                  const record = item.cte_key ? auditedByKey?.get(item.cte_key) : undefined;
-                  const tone =
-                    record?.auditOutcome === "conforme"
-                      ? "green"
-                      : record?.auditOutcome === "pendente"
-                        ? "amber"
-                        : "red";
-                  return (
-                    <tr
-                      key={item.id}
-                      className={situation === "importado" ? undefined : "cte-not-imported"}
-                    >
-                      <td>
-                        <b>{item.cte_number}</b>
-                      </td>
-                      <td>
-                        {situation === "importado" ? (
-                          <span className="tag green">Importado</span>
-                        ) : situation === "ambiguo" ? (
-                          <span
-                            className="tag amber"
-                            title="Há mais de um CT-e importado com este número para a transportadora."
-                          >
-                            Número repetido · informe a chave
-                          </span>
-                        ) : (
-                          <span className="tag red">{CTE_NOT_IMPORTED}</span>
-                        )}
-                      </td>
-                      <td>{situation === "importado" ? branchName(item.branch_id) : "—"}</td>
-                      <td className="mono">{item.cte_key ?? "—"}</td>
-                      <td>{money(item.charged_total)}</td>
-                      <td>{record ? formatFreight(record.audited) : "—"}</td>
-                      <td>
-                        {record ? (
-                          <button
-                            type="button"
-                            className={`tag ${tone} tag-button`}
-                            title="Abrir a auditoria do CT-e"
-                            onClick={() => onOpenCte(record)}
-                          >
-                            {record.status || "Sem resultado"}
-                          </button>
-                        ) : situation === "importado" ? (
-                          auditedByKey ? (
-                            "—"
-                          ) : (
-                            "Auditando…"
-                          )
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
+              {rows.length ? (
+                rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className={`${row.alert ? "cte-alert" : ""} ${row.record ? "clickrow" : ""}`}
+                    tabIndex={row.record ? 0 : undefined}
+                    aria-label={row.record ? `Detalhar CT-e ${row.number}` : undefined}
+                    onClick={() => open(row)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        open(row);
+                      }
+                    }}
+                  >
+                    <td>
+                      <b>{row.number}</b>
+                    </td>
+                    <td>{row.issuedAt || "—"}</td>
+                    <td>{row.recipient || "—"}</td>
+                    <td>{row.state || "—"}</td>
+                    <td>{row.city || "—"}</td>
+                    <td>{row.merchandise || "—"}</td>
+                    <td>{row.weight || "—"}</td>
+                    <td>{row.freight}</td>
+                    <td>{row.audited}</td>
+                    <td className="invoice-sheet-alert">{row.alert || "—"}</td>
+                  </tr>
+                ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="empty">
+                  <td colSpan={INVOICE_CTE_COLUMNS.length} className="empty">
                     Nenhum CT-e nesta fatura.
                   </td>
                 </tr>

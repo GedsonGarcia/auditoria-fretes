@@ -364,6 +364,7 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     components,
     auditOutcome: outcome,
     auditPreliminary: preliminary,
+    auditWeightKg: result.pesoConsiderado,
     status: preliminary ? `${statusText} (preliminar)` : statusText,
     tableVersion: `Tabela ${carrier.display_name || carrier.legal_name} · ${branch.name} · ${placeLabel} · v${versionNumber(ctx.versions, version.id)} · vigência ${validity}`,
     calculationMemory: memory,

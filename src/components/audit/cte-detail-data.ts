@@ -28,6 +28,8 @@ export interface CteRecord {
   auditOutcome?: CteAuditOutcome;
   /** true quando a auditoria usou dados aproximados (ex.: peso das NF-es, sem cubagem). */
   auditPreliminary?: boolean;
+  /** Peso considerado pela auditoria (maior entre real e cubado), em kg. */
+  auditWeightKg?: number;
 }
 
 export interface CteSourceDetails {
@@ -97,4 +99,9 @@ export function getDacteUrl(url?: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** CT-e com divergência em relação à tabela ou auditoria pendente (aparece em vermelho). */
+export function cteHasAlert(record: Pick<CteRecord, "auditOutcome">): boolean {
+  return Boolean(record.auditOutcome && record.auditOutcome !== "conforme");
 }

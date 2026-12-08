@@ -222,8 +222,16 @@ const esc = (s: string) =>
 const colName = (i: number): string =>
   (i >= 26 ? colName(Math.floor(i / 26) - 1) : "") + String.fromCharCode(65 + (i % 26));
 
-/** Planilha .xlsx de uma aba, com todas as células como texto (mantém zeros à esquerda). */
-export function buildXlsx(sheetName: string, rows: string[][], widths: number[] = []): Uint8Array {
+/**
+ * Planilha .xlsx de uma aba, com todas as células como texto (mantém zeros à esquerda).
+ * `redRows`: índices das linhas (0 = cabeçalho) escritas em vermelho.
+ */
+export function buildXlsx(
+  sheetName: string,
+  rows: string[][],
+  widths: number[] = [],
+  redRows: ReadonlySet<number> = new Set(),
+): Uint8Array {
   const xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
   const cols = widths.length
@@ -235,7 +243,7 @@ export function buildXlsx(sheetName: string, rows: string[][], widths: number[] 
         `<row r="${r + 1}">${row
           .map(
             (v, c) =>
-              `<c r="${colName(c)}${r + 1}" t="inlineStr" s="${r === 0 ? 1 : 2}"><is><t>${esc(v)}</t></is></c>`,
+              `<c r="${colName(c)}${r + 1}" t="inlineStr" s="${r === 0 ? 1 : redRows.has(r) ? 3 : 2}"><is><t>${esc(v)}</t></is></c>`,
           )
           .join("")}</row>`,
     )
@@ -259,7 +267,7 @@ export function buildXlsx(sheetName: string, rows: string[][], widths: number[] 
     },
     {
       name: "xl/styles.xml",
-      text: `${xmlHead}<styleSheet ${ns}><numFmts count="0"/><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1" numFmtId="49" applyNumberFormat="1"/><xf numFmtId="49" applyNumberFormat="1"/></cellXfs></styleSheet>`,
+      text: `${xmlHead}<styleSheet ${ns}><numFmts count="0"/><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FFC00000"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1" numFmtId="49" applyNumberFormat="1"/><xf numFmtId="49" applyNumberFormat="1"/><xf fontId="2" applyFont="1" numFmtId="49" applyNumberFormat="1"/></cellXfs></styleSheet>`,
     },
     {
       name: "xl/worksheets/sheet1.xml",

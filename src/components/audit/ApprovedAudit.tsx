@@ -930,7 +930,6 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             invoice={data.invoices.find((v) => v.id === openInvoiceId) ?? null}
             items={data.items.filter((i) => i.invoice_id === openInvoiceId)}
             carrier={data.carriers.find((c) => c.id === data.invoices.find((v) => v.id === openInvoiceId)?.carrier_id)?.legal_name ?? ""}
-            branchName={(branchId) => data.branches.find((b) => b.id === branchId)?.name ?? "Filial não cadastrada"}
             auditedByKey={invoiceCtes.byKey}
             onOpenCte={setSelectedCte}
             onClose={() => setOpenInvoiceId(null)}

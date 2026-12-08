@@ -4498,3 +4498,41 @@ tr.cte-not-imported td:first-child b {
 .tag-button:hover {
   text-decoration: underline;
 }
+
+/* CT-es com divergência ou alerta: dados em vermelho */
+tr.cte-alert td,
+tr.cte-alert td strong,
+tr.cte-alert td b,
+tr.cte-alert td small,
+tr.cte-alert td button {
+  color: var(--red);
+}
+.invoice-ctes-dialog {
+  max-width: min(1280px, calc(100vw - 32px));
+}
+.invoice-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.invoice-sheet-wrap {
+  max-height: 60dvh;
+  overflow: auto;
+}
+.invoice-sheet th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--white);
+  white-space: nowrap;
+}
+.invoice-sheet td {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.invoice-sheet td.invoice-sheet-alert {
+  white-space: normal;
+  min-width: 260px;
+}
