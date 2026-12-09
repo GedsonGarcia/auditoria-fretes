@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Download, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuditData } from "./AuditData";
+import { DualScroll } from "./DualScroll";
 import { useAuditSession } from "./AuditSession";
 import type { CteRecord } from "./cte-detail-data";
 import { auditCte } from "@/lib/cte-audit";
@@ -315,7 +316,7 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
             )}
           </div>
         )}
-        <div className="table-wrap">
+        <DualScroll className="table-wrap alert-table-wrap">
           <table>
             <thead>
               <tr>
@@ -385,7 +386,7 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
               )}
             </tbody>
           </table>
-        </div>
+        </DualScroll>
       </div>
     </>
   );

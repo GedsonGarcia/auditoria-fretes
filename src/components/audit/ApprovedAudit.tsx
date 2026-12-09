@@ -34,6 +34,7 @@ import { AuditSettings } from "./AuditSettings";
 import { CteDetails, CteRows } from "./CteDetails";
 import { CteImportButton } from "./CteImportButton";
 import { DualScroll } from "./DualScroll";
+import { Overview } from "./Overview";
 import { TacCommercialCard } from "./TacCommercialCard";
 import { RegionBar } from "./RegionBar";
 import {
@@ -943,6 +944,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         </div>
       );
     if (cls.split(" ").includes("view") && id !== `view-${view}`) return null;
+    if (id === "view-overview")
+      return (
+        <section key={key} className="view active" id={id}>
+          <Overview onOpenCte={setSelectedCte} />
+        </section>
+      );
     if (id === "view-alerts")
       return (
         <section key={key} className="view active" id={id}>

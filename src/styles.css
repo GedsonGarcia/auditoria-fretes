@@ -4536,3 +4536,21 @@ tr.cte-alert td button {
   white-space: normal;
   min-width: 260px;
 }
+
+/* Central de Alertas: tabela larga como a da Auditoria de CT-es, com rolagem pelas laterais */
+.alert-table-wrap table {
+  min-width: 1170px;
+}
+.alert-table-wrap td {
+  white-space: nowrap;
+}
+.alert-table-wrap td.alert-desc {
+  white-space: normal;
+}
+/* Visão Geral */
+.month-count {
+  display: block;
+  text-align: center;
+  font-size: 9px;
+  color: var(--blue);
+}
