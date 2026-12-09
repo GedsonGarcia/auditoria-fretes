@@ -246,3 +246,35 @@ export const listCtesByKeys = createServerFn({ method: "POST" })
     if (error) failure(error);
     return parts.flatMap((r) => (r.data ?? []) as unknown as ImportedCteRow[]).map(mapImportedCte);
   });
+
+/** Teto de CT-es lidos para a Visão Geral (o portal guarda 6 meses). */
+export const OVERVIEW_CTE_LIMIT = 20_000;
+
+const overviewSchema = cteListSchema.innerType().innerType().pick({
+  from: true,
+  to: true,
+  carrierCnpj: true,
+  branchCnpj: true,
+});
+
+/**
+ * CT-es do período (com transportadora e filial) para os indicadores da Visão Geral: lê todos,
+ * em páginas, até o teto. A auditoria de cada CT-e é feita na tela, com as tabelas vigentes.
+ */
+export const listOverviewCtes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value: unknown) => cteListSchema.parse(overviewSchema.parse(value)))
+  .handler(async ({ context, data }): Promise<{ records: CteRecord[]; truncated: boolean }> => {
+    const rows: ImportedCteRow[] = [];
+    for (let from = 0; from < OVERVIEW_CTE_LIMIT; from += PAGE) {
+      const page = await filtered(context.supabase, data, "*")
+        .order("issued_at", { ascending: false })
+        .order("access_key")
+        .range(from, from + PAGE - 1);
+      if (page.error) failure(page.error);
+      const list = (page.data ?? []) as unknown as ImportedCteRow[];
+      rows.push(...list);
+      if (list.length < PAGE) return { records: rows.map(mapImportedCte), truncated: false };
+    }
+    return { records: rows.map(mapImportedCte), truncated: true };
+  });
