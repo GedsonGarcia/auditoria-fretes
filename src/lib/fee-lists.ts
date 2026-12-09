@@ -134,6 +134,25 @@ export function validateTda(rows: TdaRow[]): { entries: TdaEntry[]; errors: stri
   return { entries, errors };
 }
 
+/**
+ * Por que o CNPJ da lista TDE foi recusado, com o valor como veio da planilha, para o usuário
+ * saber o que corrigir (notação científica do Excel, CPF, letras, dígitos a mais ou dígito
+ * verificador que não confere).
+ */
+export function cnpjProblem(raw: string): string {
+  const value = raw.trim();
+  const digits = value.replace(/\.0+$/, "").replace(/\D/g, "");
+  if (!value) return "CNPJ vazio.";
+  if (/^\d+([.,]\d+)?E\+?\d+$/i.test(value))
+    return `CNPJ "${value}" veio em notação científica do Excel e perdeu dígitos. Formate a coluna CNPJ como Texto (ou Número sem casas decimais) e copie de novo.`;
+  if (/[a-z]/i.test(value)) return `CNPJ "${value}" tem letras. Informe só os 14 dígitos do CNPJ.`;
+  if (digits.length === 11)
+    return `"${value}" tem 11 dígitos (parece CPF). A lista TDE aceita só CNPJ de 14 dígitos.`;
+  if (digits.length > 14) return `CNPJ "${value}" tem ${digits.length} dígitos (o CNPJ tem 14).`;
+  if (digits.length < 12) return `CNPJ "${value}" tem só ${digits.length} dígitos (o CNPJ tem 14).`;
+  return `CNPJ "${value}" não existe: os dígitos verificadores não conferem. Confira se algum número foi digitado errado.`;
+}
+
 /** Valida as linhas da guia TDE (CNPJ obrigatório e válido, sem CNPJ repetido com outro valor). */
 export function validateTde(rows: TdeRow[]): { entries: TdeEntry[]; errors: string[] } {
   const entries: TdeEntry[] = [];
@@ -144,7 +163,7 @@ export function validateTde(rows: TdeRow[]): { entries: TdeEntry[]; errors: stri
     if (!row.name.trim() && !row.cnpj.trim() && !row.value.trim()) return;
     const cnpj = row.cnpj.replace(/\.0+$/, "").replace(/\D/g, "").padStart(14, "0");
     if (!validCnpj(cnpj)) {
-      errors.push(`${line}: CNPJ inválido.`);
+      errors.push(`${line}: ${cnpjProblem(row.cnpj)}`);
       return;
     }
     const value = parseMoneyBr(row.value);
@@ -218,7 +237,16 @@ export function parseTdePaste(text: string): { rows: TdeRow[]; error?: string } 
     return { rows: [], error: `Todas as linhas devem ter 3 colunas. ${format}` };
   const rows = body.map(([name = "", cnpj = "", value = ""]) => ({ name, cnpj, value }));
   const { errors } = validateTde(rows);
-  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
+  if (errors.length)
+    return {
+      rows: [],
+      error: [
+        `${errors.length} linha(s) com problema:`,
+        ...errors.slice(0, 10),
+        ...(errors.length > 10 ? [`… e mais ${errors.length - 10}.`] : []),
+        `Formato do CNPJ: 14 dígitos, com ou sem pontuação (12.345.678/0001-95 ou 12345678000195). ${format}`,
+      ].join("\n"),
+    };
   return { rows };
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { versionSchema } from "./audit-schemas";
 import {
+  cnpjProblem,
   feeListsFromConfig,
   matchTda,
   matchTde,
@@ -111,8 +112,16 @@ describe("Lista TDE", () => {
     expect(validateTde(r.rows).entries).toEqual([{ name: "Cliente X", cnpj: CNPJ, value: 15 }]);
   });
 
+  it("explica por que o CNPJ foi recusado", () => {
+    expect(cnpjProblem("1,12223E+13")).toContain("notação científica");
+    expect(cnpjProblem("123.456.789-09")).toContain("parece CPF");
+    expect(cnpjProblem("12.ABC.345/01DE-35")).toContain("letras");
+    expect(cnpjProblem("1122233300018")).toContain("dígitos verificadores");
+    expect(cnpjProblem("123")).toContain("só 3 dígitos");
+  });
+
   it("recusa CNPJ inválido e CNPJ repetido com outro valor", () => {
-    expect(parseTdePaste("Cliente X\t11222333000182\t15").error).toContain("CNPJ inválido");
+    expect(parseTdePaste("Cliente X\t11222333000182\t15").error).toContain("dígitos verificadores");
     const { errors } = validateTde([
       { name: "A", cnpj: CNPJ, value: "15" },
       { name: "B", cnpj: CNPJ, value: "16" },
