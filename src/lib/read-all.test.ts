@@ -24,4 +24,13 @@ describe("Leitura de todas as linhas em páginas", () => {
     );
     expect(result).toEqual({ data: null, error: { code: "x" } });
   });
+
+  it("acima do limite falha em vez de cortar a lista sem avisar", async () => {
+    const result = await readAllPages(
+      async () => ({ data: new Array(READ_PAGE).fill(0), error: null }),
+      2 * READ_PAGE,
+    );
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ code: "too_many_rows" });
+  });
 });

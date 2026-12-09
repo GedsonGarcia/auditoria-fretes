@@ -61,7 +61,7 @@ export const readAuditData = createServerFn({ method: "POST" })
             .from("audit_access_grants")
             .select("*")
             .order("name")
-            .order("id")
+            .order("email")
             .range(from, to),
         ),
         readAllPages((from, to) =>

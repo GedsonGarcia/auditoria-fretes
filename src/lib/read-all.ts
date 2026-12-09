@@ -12,12 +12,13 @@ export async function readAllPages<T>(
   limit = 200_000,
 ): Promise<Page<T>> {
   const rows: T[] = [];
-  for (let from = 0; from < limit; from += READ_PAGE) {
+  for (let from = 0; ; from += READ_PAGE) {
+    // Acima do limite, falha em vez de devolver a lista cortada sem avisar.
+    if (from >= limit) return { data: null, error: { code: "too_many_rows", limit } };
     const result = await page(from, from + READ_PAGE - 1);
     if (result.error) return { data: null, error: result.error };
     const data = result.data ?? [];
     rows.push(...data);
-    if (data.length < READ_PAGE) break;
+    if (data.length < READ_PAGE) return { data: rows, error: null };
   }
-  return { data: rows, error: null };
 }
