@@ -1,6 +1,7 @@
-import { useMemo, useState, type ClipboardEvent } from "react";
+import { useEffect, useMemo, useState, type ClipboardEvent } from "react";
 import {
   ClipboardPaste,
+  Plus,
   ChevronDown,
   ChevronUp,
   MapPin,
@@ -24,7 +25,17 @@ const UFS =
   "AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split(" ");
 type Notice = { tone: "ok" | "error"; text: string } | null;
 
-export function SquareEditor() {
+type Props = {
+  /** Transportadora da tabela aberta: a guia mostra só as praças dela. */
+  carrierId?: string;
+  /** Praças usadas pela tabela aberta (praça da tabela ou regiões). */
+  tableSquareIds?: string[];
+};
+
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
+
+export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
   const { data, canWrite, saveSquare, updateSquare, deleteSquare } = useAuditData();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -36,6 +47,16 @@ export function SquareEditor() {
   const [pasteBox, setPasteBox] = useState(false);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  /** Localidades da praça em edição, com as inclusões e exclusões ainda não salvas. */
+  const [draft, setDraft] = useState<string[]>([]);
+  const [addText, setAddText] = useState("");
+  const [draftFilter, setDraftFilter] = useState("");
+
+  // Nova praça cadastrada dentro de uma tabela já vem com a transportadora da tabela.
+  useEffect(() => {
+    if (!editingId && carrierId) setCarrier(carrierId);
+  }, [carrierId, editingId]);
 
   const carrierName = (id: string | null | undefined) => {
     const found = data.carriers.find((c) => c.id === id);
@@ -50,14 +71,22 @@ export function SquareEditor() {
     }
     return map;
   }, [data.localities]);
-  const rows = data.squares.filter((s) => {
-    const term = normalizeLocality(search);
-    if (!term) return true;
-    const haystack = [s.name, s.state, carrierName(s.carrier_id), ...(bySquare.get(s.id) ?? [])]
-      .map(normalizeLocality)
-      .join(" | ");
-    return haystack.includes(term);
-  });
+  const inTable = new Set(tableSquareIds.filter(Boolean));
+  const onlyCarrier = Boolean(carrierId) && !showAll;
+  const ofCarrier = data.squares.filter(
+    (s) => !onlyCarrier || s.carrier_id === carrierId || inTable.has(s.id),
+  );
+  const rows = ofCarrier
+    .filter((s) => {
+      const term = normalizeLocality(search);
+      if (!term) return true;
+      const haystack = [s.name, s.state, carrierName(s.carrier_id), ...(bySquare.get(s.id) ?? [])]
+        .map(normalizeLocality)
+        .join(" | ");
+      return haystack.includes(term);
+    })
+    // Praças desta tabela primeiro.
+    .sort((a, b) => Number(inTable.has(b.id)) - Number(inTable.has(a.id)));
 
   function missingField() {
     if (!name.trim()) return "Informe o nome da praça.";
@@ -84,6 +113,36 @@ export function SquareEditor() {
     setName("");
     setGeral(false);
     setPasteBox(false);
+    setDraft([]);
+    setAddText("");
+    setDraftFilter("");
+  }
+
+  /** Inclui na lista em edição as localidades digitadas ou coladas (sem repetir). */
+  function addLocalities(text: string) {
+    const parsed = parseLocalities(text);
+    if (!parsed.length) {
+      setNotice({
+        tone: "error",
+        text: "Nenhuma localidade para incluir. Digite ou cole uma localidade por linha.",
+      });
+      return;
+    }
+    const known = new Set(draft.map(normalizeLocality));
+    const fresh = parsed.filter((item) => !known.has(normalizeLocality(item)));
+    if (draft.length + fresh.length > MAX_LOCALITIES) {
+      setNotice({ tone: "error", text: "A lista passa do limite de 5.000 localidades." });
+      return;
+    }
+    setDraft([...draft, ...fresh]);
+    setAddText("");
+    const repeated = parsed.length - fresh.length;
+    setNotice({
+      tone: "ok",
+      text: `${fresh.length} localidade(s) incluída(s)${
+        repeated ? `; ${repeated} já estava(m) na praça` : ""
+      }. Clique em Salvar edição para gravar.`,
+    });
   }
 
   const duplicateOf = (excludeId: string | null) =>
@@ -109,13 +168,25 @@ export function SquareEditor() {
       return;
     }
     const wasGeneral = isGeneral(editingId);
-    if (!geral && wasGeneral) {
+    const saved = wasGeneral ? [] : (bySquare.get(editingId) ?? []);
+    if (!geral && !draft.length) {
       setNotice({
         tone: "error",
-        text: "Para trocar Geral por uma lista, copie as localidades na planilha e clique em Substituir localidades.",
+        text: "A praça precisa de pelo menos uma localidade. Inclua as localidades ou marque Geral.",
       });
       return;
     }
+    const localities = geral
+      ? wasGeneral
+        ? null
+        : [GENERAL_LOCALITY]
+      : wasGeneral || !sameList(draft, saved)
+        ? draft
+        : null;
+    const savedKeys = new Set(saved.map(normalizeLocality));
+    const draftKeys = new Set(draft.map(normalizeLocality));
+    const added = draft.filter((l) => !savedKeys.has(normalizeLocality(l))).length;
+    const removed = saved.filter((l) => !draftKeys.has(normalizeLocality(l))).length;
     setBusy(true);
     try {
       await updateSquare({
@@ -123,9 +194,17 @@ export function SquareEditor() {
         name: name.trim(),
         state: uf,
         carrier_id: carrier,
-        ...(geral && !wasGeneral ? { localities: [GENERAL_LOCALITY] } : {}),
+        ...(localities ? { localities } : {}),
       });
-      setNotice({ tone: "ok", text: `Edição da praça "${name.trim()}" salva.` });
+      const changes =
+        localities && !geral
+          ? ` ${draft.length} localidade(s)${
+              added || removed ? ` (${added} incluída(s), ${removed} removida(s))` : ""
+            }.`
+          : geral && !wasGeneral
+            ? " Agora abrange todas as localidades da UF."
+            : "";
+      setNotice({ tone: "ok", text: `Edição da praça "${name.trim()}" salva.${changes}` });
       resetForm();
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
@@ -174,6 +253,14 @@ export function SquareEditor() {
 
   async function importText(text: string) {
     await saveList(parseLocalities(text));
+  }
+
+  function onAddPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    // Colar várias linhas (do Excel) já inclui na lista; uma palavra só segue para o campo.
+    const text = event.clipboardData.getData("text");
+    if (!/\n/.test(text.trim())) return;
+    event.preventDefault();
+    addLocalities(text);
   }
 
   async function saveList(localities: string[]) {
@@ -288,11 +375,12 @@ export function SquareEditor() {
     setGeral(isGeneral(id));
     setEditingId(id);
     setPasteBox(false);
+    setDraft(isGeneral(id) ? [] : [...(bySquare.get(id) ?? [])]);
+    setAddText("");
+    setDraftFilter("");
     setNotice({
       tone: "ok",
-      text: isGeneral(id)
-        ? `Editando "${square.name}" (Geral). Altere nome, UF ou transportadora e clique em Salvar edição.`
-        : `Editando "${square.name}". Altere nome, UF ou transportadora e clique em Salvar edição. Para trocar a lista, copie as localidades na planilha e clique em Substituir localidades.`,
+      text: `Editando "${square.name}". Altere os dados, inclua ou remova localidades e clique em Salvar edição.`,
     });
   }
 
@@ -378,18 +466,6 @@ export function SquareEditor() {
                 <Save />
                 {busy ? "Salvando…" : "Salvar edição"}
               </Button>
-              {!geral && (
-                <Button
-                  variant="approved"
-                  size="approved"
-                  type="button"
-                  disabled={busy || !canWrite}
-                  onClick={() => void importFromClipboard()}
-                >
-                  <ClipboardPaste />
-                  Substituir localidades
-                </Button>
-              )}
               <Button
                 variant="approved"
                 size="approved"
@@ -419,6 +495,84 @@ export function SquareEditor() {
             </Button>
           )}
         </div>
+        {editingId && !geral && (
+          <div className="square-localities-edit">
+            <div className="square-localities-head">
+              <b>Localidades da praça ({draft.length})</b>
+              {draft.length > 0 && (
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={busy || !canWrite}
+                  onClick={() => {
+                    if (window.confirm("Remover todas as localidades da lista em edição?"))
+                      setDraft([]);
+                  }}
+                >
+                  Remover todas
+                </button>
+              )}
+            </div>
+            <div className="square-add">
+              <textarea
+                aria-label="Localidades para incluir"
+                placeholder="Digite ou cole as localidades para incluir, uma por linha (ex.: Serra)"
+                value={addText}
+                disabled={busy || !canWrite}
+                onChange={(e) => setAddText(e.target.value)}
+                onPaste={onAddPaste}
+              />
+              <Button
+                variant="approved"
+                size="approved"
+                type="button"
+                disabled={busy || !canWrite || !addText.trim()}
+                onClick={() => addLocalities(addText)}
+              >
+                <Plus />
+                Incluir na lista
+              </Button>
+            </div>
+            {draft.length > 30 && (
+              <label className="search-field square-search">
+                <Search />
+                <input
+                  aria-label="Filtrar localidades da praça"
+                  placeholder="Filtrar localidades"
+                  value={draftFilter}
+                  onChange={(e) => setDraftFilter(e.target.value)}
+                />
+              </label>
+            )}
+            <div className="square-chips editable">
+              {draft
+                .filter(
+                  (item) =>
+                    !draftFilter.trim() ||
+                    normalizeLocality(item).includes(normalizeLocality(draftFilter)),
+                )
+                .map((item) => {
+                  const isNew = !(bySquare.get(editingId) ?? []).some(
+                    (old) => normalizeLocality(old) === normalizeLocality(item),
+                  );
+                  return (
+                    <span key={item} className={isNew ? "new" : undefined}>
+                      {item}
+                      <button
+                        type="button"
+                        aria-label={`Remover ${item}`}
+                        disabled={busy || !canWrite}
+                        onClick={() => setDraft(draft.filter((d) => d !== item))}
+                      >
+                        <X />
+                      </button>
+                    </span>
+                  );
+                })}
+              {!draft.length && <em>Nenhuma localidade. Inclua acima ou marque Geral.</em>}
+            </div>
+          </div>
+        )}
         {pasteBox && (
           <div className="square-paste">
             <p>
@@ -461,11 +615,13 @@ export function SquareEditor() {
             <div>
               <div className="panel-title">Praças cadastradas</div>
               <div className="panel-sub">
-                Cada praça reúne as localidades de uma UF atendidas por uma transportadora.
+                {onlyCarrier
+                  ? `Praças de ${carrierName(carrierId)}, a transportadora desta tabela. As praças usadas na tabela aparecem primeiro.`
+                  : "Cada praça reúne as localidades de uma UF atendidas por uma transportadora."}
               </div>
             </div>
           </div>
-          <span className="badge-count">{data.squares.length} praça(s)</span>
+          <span className="badge-count">{ofCarrier.length} praça(s)</span>
         </div>
         <div className="panel-body">
           <label className="search-field square-search">
@@ -477,6 +633,16 @@ export function SquareEditor() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
+          {carrierId && (
+            <label className="square-show-all">
+              <input
+                type="checkbox"
+                checked={showAll}
+                onChange={(e) => setShowAll(e.target.checked)}
+              />
+              Mostrar praças de outras transportadoras
+            </label>
+          )}
           <div className="table-wrap">
             <table>
               <thead>
@@ -497,6 +663,9 @@ export function SquareEditor() {
                       <tr key={s.id} className={editingId === s.id ? "square-editing" : undefined}>
                         <td>
                           <b>{s.name}</b>
+                          {inTable.has(s.id) && (
+                            <span className="calc-chip green square-in-table">Nesta tabela</span>
+                          )}
                         </td>
                         <td>{s.state}</td>
                         <td>{carrierName(s.carrier_id)}</td>
@@ -560,7 +729,9 @@ export function SquareEditor() {
                     <td colSpan={5} className="empty">
                       {search
                         ? "Nenhuma praça encontrada para a pesquisa."
-                        : "Nenhuma praça cadastrada."}
+                        : onlyCarrier
+                          ? "Nenhuma praça desta transportadora. Cadastre acima."
+                          : "Nenhuma praça cadastrada."}
                     </td>
                   </tr>
                 )}
