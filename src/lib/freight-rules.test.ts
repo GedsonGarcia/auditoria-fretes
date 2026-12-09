@@ -8,6 +8,7 @@ import {
   TAC_PERCENT_FIELD,
   simulate,
   type CommercialValues,
+  type FeeRule,
 } from "./freight-rules";
 
 const values: CommercialValues = {
@@ -144,3 +145,58 @@ describe("TAC — adicional de frete", () => {
     expect(missingFields(tac, values)).toEqual([]);
   });
 });
+
+describe("Não cobrar quando", () => {
+  const withSkip = (key: string, skipWhen: FeeRule["skipWhen"]) =>
+    DEFAULT_RULES.map((r) => (r.key === key ? { ...r, skipWhen } : r));
+  const small = { nf: 1000, pesoReal: 20, m3: 0, condicionais: false, aliquotaIcms: 0 };
+  const big = { nf: 10000, pesoReal: 120, m3: 0.5, condicionais: false, aliquotaIcms: 0 };
+
+  it("não cobra o despacho quando o frete mínimo é aplicado sobre o frete base", () => {
+    const rules = withSkip("despacho", "minimo");
+    const r = simulate(small, values, bands, rules, DEFAULT_CONFIG);
+    const normal = simulate(small, values, bands, DEFAULT_RULES, DEFAULT_CONFIG);
+    expect(r.minimoAplicado).toBe(true);
+    expect(r.lines.find((l) => l.key === "despacho")).toBeUndefined();
+    expect(r.skipped).toEqual([expect.objectContaining({ key: "despacho", value: 12 })]);
+    expect(r.total).toBe(round(normal.total - 12));
+  });
+
+  it("cobra o despacho quando o frete base passa do mínimo", () => {
+    const r = simulate(big, values, bands, withSkip("despacho", "minimo"), DEFAULT_CONFIG);
+    expect(r.lines.find((l) => l.key === "despacho")?.value).toBe(12);
+    expect(r.skipped).toEqual([]);
+  });
+
+  it("com o mínimo sobre o total, tira a taxa da decomposição e mantém o mínimo", () => {
+    const config = { ...DEFAULT_CONFIG, minimoSobre: "total" as const };
+    const rich = { ...values, "FRETE MÍNIMO": { value: "200", na: false } };
+    const r = simulate(small, rich, bands, withSkip("despacho", "minimo"), config);
+    expect(r.minimoAplicado).toBe(true);
+    expect(r.subtotal).toBe(200);
+    expect(r.lines.find((l) => l.key === "despacho")).toBeUndefined();
+    expect(r.skipped.map((l) => l.key)).toEqual(["despacho"]);
+  });
+
+  it("não cobra uma taxa quando outra é cobrada", () => {
+    const r = simulate(big, values, bands, withSkip("pedagio", "fee:despacho"), DEFAULT_CONFIG);
+    expect(r.lines.find((l) => l.key === "pedagio")).toBeUndefined();
+    expect(r.skipped[0]?.reason).toBe("não cobrada quando Despacho / Coleta é cobrada");
+    expect(r.total).toBe(196 - 9);
+  });
+
+  it("em exclusão mútua, cobra só uma das duas", () => {
+    const rules = DEFAULT_RULES.map((r) =>
+      r.key === "pedagio"
+        ? { ...r, skipWhen: "fee:despacho" as const }
+        : r.key === "despacho"
+          ? { ...r, skipWhen: "fee:pedagio" as const }
+          : r,
+    );
+    const r = simulate(big, values, bands, rules, DEFAULT_CONFIG);
+    const charged = ["pedagio", "despacho"].filter((k) => r.lines.some((l) => l.key === k));
+    expect(charged).toHaveLength(1);
+  });
+});
+
+const round = (n: number) => Math.round(n * 100) / 100;

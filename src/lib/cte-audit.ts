@@ -76,6 +76,52 @@ function trtNote(m: FeeMatch | "rule" | null, lines: { key: string }[]): string 
   return null; // cobrada com o valor da lista: aparece nas linhas acima
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Frete peso e frete valor que de fato entram no frete, conforme a composição da tabela:
+ * soma dos dois, o maior deles, só o peso ou só o valor. O que não entra fica com zero.
+ */
+export function freightBaseParts(
+  result: { fretePeso: number; freteValor: number },
+  composicao: "soma" | "maior" | "so_peso" | "so_valor",
+): { peso: number; valor: number; text: string } {
+  const p = result.fretePeso;
+  const v = result.freteValor;
+  switch (composicao) {
+    case "soma":
+      return {
+        peso: p,
+        valor: v,
+        text: `Frete peso ${brl(p)} + frete valor ${brl(v)} = ${brl(p + v)}.`,
+      };
+    case "maior":
+      return p >= v
+        ? {
+            peso: p,
+            valor: 0,
+            text: `Maior entre frete peso ${brl(p)} e frete valor ${brl(v)}: vale o frete peso (o frete valor não entra).`,
+          }
+        : {
+            peso: 0,
+            valor: v,
+            text: `Maior entre frete peso ${brl(p)} e frete valor ${brl(v)}: vale o frete valor (o frete peso não entra).`,
+          };
+    case "so_peso":
+      return {
+        peso: p,
+        valor: 0,
+        text: `Só frete peso: ${brl(p)} (a tabela não cobra frete valor).`,
+      };
+    case "so_valor":
+      return {
+        peso: 0,
+        valor: v,
+        text: `Só frete valor: ${brl(v)} (a tabela não cobra frete peso).`,
+      };
+  }
+}
+
 function pending(record: CteRecord, reason: string): CteRecord {
   return {
     ...record,
@@ -316,10 +362,26 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     Math.abs(diff) <= AUDIT_TOLERANCE ? "conforme" : diff > 0 ? "acima" : "abaixo";
   const preliminary = src.realWeightSource === "nfe" || missingCubage;
 
+  // Frete peso e frete valor entram na decomposição como a tabela manda compor o frete
+  // (soma, maior ou só um deles); frete mínimo e ICMS por dentro viram linhas próprias,
+  // para a soma dos componentes auditados fechar com o total.
+  const base = freightBaseParts(result, form.config.composicao);
+  const linesTotal = result.lines.reduce((t, l) => t + l.value, 0);
+  const minimumAdjust = round2(
+    result.total - base.peso - base.valor - linesTotal - (icmsInside ? result.icms : 0),
+  );
   const auditedByKey = new Map<string, { label: string; value: number }>([
-    ["frete_peso", { label: "Frete Peso", value: result.fretePeso }],
-    ["frete_valor", { label: "Frete Valor", value: result.freteValor }],
+    ["frete_peso", { label: "Frete Peso", value: base.peso }],
+    ["frete_valor", { label: "Frete Valor", value: base.valor }],
     ...result.lines.map((l) => [l.key, { label: l.label, value: l.value }] as const),
+    // Taxa retirada por "não cobrar quando": auditada como zero (o transportador não deve cobrá-la).
+    ...result.skipped.map((l) => [l.key, { label: l.label, value: 0 }] as const),
+    ...(result.minimoAplicado && minimumAdjust > 0
+      ? [["frete_minimo", { label: "Frete mínimo (ajuste)", value: minimumAdjust }] as const]
+      : []),
+    ...(icmsInside && result.icms > 0
+      ? [["icms", { label: "ICMS (por dentro)", value: result.icms }] as const]
+      : []),
   ]);
   const used = new Set<string>();
   const components: CteRecord["components"] = record.components.map((c) => {
@@ -360,8 +422,14 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
           : `Peso cubado: ${kg(result.pesoCubado)} (fator ${cubageFactor}).`
       : null,
     `Peso considerado: ${kg(result.pesoConsiderado)}. Valor da mercadoria: ${brl(record.merchandise.value)}.`,
-    `Frete peso ${brl(result.fretePeso)} + frete valor ${brl(result.freteValor)} → frete base ${brl(result.freteBase)}${result.minimoAplicado ? " (frete mínimo aplicado)" : ""}.`,
+    base.text,
+    result.minimoAplicado
+      ? `Frete mínimo aplicado: ${brl(minimumAdjust)} somados para chegar ao mínimo da tabela.`
+      : null,
     ...result.lines.map((l) => `${l.label}: ${brl(l.value)} — ${l.detail}.`),
+    ...result.skipped.map(
+      (l) => `${l.label} não cobrado (seria ${brl(l.value)}): taxa ${l.reason}.`,
+    ),
     icmsInside
       ? `ICMS por dentro: ${brl(result.icms)} (alíquota de ${String(src.icmsRate).replace(".", ",")}% informada no CT-e, sobre ${brl(result.subtotal)}).`
       : null,

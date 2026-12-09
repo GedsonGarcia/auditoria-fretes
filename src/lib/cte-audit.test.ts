@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   auditCte,
   findTableVersion,
+  freightBaseParts,
   tariffRoute,
   type AuditContext,
   type AuditVersion,
@@ -636,5 +637,48 @@ describe("TDA e TDE na auditoria", () => {
       ),
     );
     expect(tdaList.audited).toEqual({ status: "informed", value: 85 });
+  });
+});
+
+describe("Composição do frete base na decomposição", () => {
+  const base = mapSilverCte(row);
+  const audited = (record: ReturnType<typeof auditCte>) =>
+    record.components.reduce(
+      (t, c) => t + (c.audited.status === "informed" ? c.audited.value : 0),
+      0,
+    );
+
+  it("maior entre peso e valor: o menor entra com zero e os componentes fecham o total", () => {
+    const withConfig = (composicao: string, minimo?: number) =>
+      context([
+        version({
+          configuration: { ...(version().configuration as object), composicao },
+          commercial: {
+            ...(version().commercial as object),
+            ...(minimo ? { "FRETE MÍNIMO": { value: minimo, state: "provided" } } : {}),
+          } as AuditVersion["commercial"],
+        }),
+      ]);
+    for (const composicao of ["soma", "maior", "so_peso", "so_valor"]) {
+      const a = auditCte(base, withConfig(composicao));
+      expect(a.audited.status).toBe("informed");
+      if (a.audited.status === "informed")
+        expect(Math.round(audited(a) * 100) / 100).toBe(a.audited.value);
+    }
+    const maior = auditCte(base, withConfig("maior"));
+    expect(maior.calculationMemory).toContain("Maior entre frete peso");
+    expect(maior.calculationMemory).not.toContain("+ frete valor");
+  });
+
+  it("escolhe a parte certa em cada composição", () => {
+    const r = { fretePeso: 50, freteValor: 80 };
+    expect(freightBaseParts(r, "soma")).toMatchObject({ peso: 50, valor: 80 });
+    expect(freightBaseParts(r, "maior")).toMatchObject({ peso: 0, valor: 80 });
+    expect(freightBaseParts({ fretePeso: 90, freteValor: 80 }, "maior")).toMatchObject({
+      peso: 90,
+      valor: 0,
+    });
+    expect(freightBaseParts(r, "so_peso")).toMatchObject({ peso: 50, valor: 0 });
+    expect(freightBaseParts(r, "so_valor")).toMatchObject({ peso: 0, valor: 80 });
   });
 });
