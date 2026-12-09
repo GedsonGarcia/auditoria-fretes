@@ -4,7 +4,7 @@ import { GENERAL_LOCALITY, normalizeLocality } from "./square-localities";
 import { currentVersions, versionNumber, versionToForm, type VersionLike } from "./table-versions";
 import { describeWeightGap } from "./cte-mapping";
 import { regionsFromVersion, type RegionForm } from "./table-regions";
-import { feeListsFromConfig, matchTda, matchTde, type FeeMatch } from "./fee-lists";
+import { feeListsFromConfig, matchTda, matchTde, matchTrt, type FeeMatch } from "./fee-lists";
 
 /** Diferença até a qual o frete cobrado é considerado igual ao da tabela (arredondamento). */
 export const AUDIT_TOLERANCE = 0.01;
@@ -61,6 +61,19 @@ function feeNote(name: string, m: FeeMatch | null, lines: { key: string }[]): st
   return charged
     ? null
     : `${name}: sem lista específica na tabela e sem valor na Tabela Comercial — não cobrada.`;
+}
+
+/** Linha da memória de cálculo para TRT (só cobrada onde a lista da tabela indica). */
+function trtNote(m: FeeMatch | "rule" | null, lines: { key: string }[]): string | null {
+  const charged = lines.some((l) => l.key === "trt");
+  if (m === null)
+    return charged ? null : "TRT não aplicada: a tabela não tem lista TRT (localidades ou CEPs).";
+  if (m === "rule")
+    return charged
+      ? "TRT: destino na lista TRT sem valor próprio; usado o TRT percentual e o TRT mínimo da Tabela Comercial."
+      : "TRT: destino na lista TRT sem valor próprio, mas a Tabela Comercial não tem TRT percentual nem TRT mínimo — não cobrada.";
+  if (m.kind === "none") return `TRT não cobrada: ${m.detail}.`;
+  return null; // cobrada com o valor da lista: aparece nas linhas acima
 }
 
 function pending(record: CteRecord, reason: string): CteRecord {
@@ -207,8 +220,9 @@ export function tariffRoute(
  * Só calcula com dados reais: peso do CT-e (base de cálculo quando maior que o real, ou o
  * único informado) ou soma do peso bruto de todas as NF-es,
  * valor da mercadoria e uma única tabela vigente. Sem isso, fica pendente com o motivo.
- * Taxas condicionais (TDE, TDA, TRT, EMEX, TRF) não são aplicadas: a origem não informa
- * se o destino as exige.
+ * TDA, TDE e TRT seguem as listas da tabela (TDA e TDE sem lista: regra da Tabela Comercial;
+ * TRT sem lista: não cobrada). EMEX e TRF não são aplicadas: a origem não informa se o
+ * destino as exige.
  */
 export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   const src = record.source;
@@ -246,7 +260,18 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   const tde: FeeMatch | null = lists.tde.length
     ? matchTde(lists.tde, { cnpj: src.recipientCnpj, name: record.recipient })
     : null;
+  // TRT só onde a lista da tabela indica (localidade ou faixa de CEP do destino): com valor,
+  // cobra o valor; sem valor, TRT percentual e TRT mínimo da Tabela Comercial.
+  const trt = lists.trt.length
+    ? matchTrt(lists.trt, {
+        city: src.destinationCity ?? "",
+        state: src.destinationState ?? "",
+        cep: src.recipientCep ?? null,
+      })
+    : null;
   if (tda?.kind === "pending") return pending(record, `TDA: ${tda.reason}`);
+  if (trt !== null && trt !== "rule" && trt.kind === "pending")
+    return pending(record, `TRT: ${trt.reason}`);
   if (tde?.kind === "pending") return pending(record, `TDE: ${tde.reason}`);
   const decision = (m: FeeMatch | null) =>
     !m
@@ -271,7 +296,12 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
       m3,
       condicionais: false,
       aliquotaIcms: icmsInside ? (src.icmsRate ?? 0) : 0,
-      conditional: { tda: decision(tda), tde: decision(tde) },
+      conditional: {
+        tda: decision(tda),
+        tde: decision(tde),
+        // Sem lista, a TRT segue a regra de cálculo como antes (condicional: não cobrada).
+        ...(trt === null ? {} : { trt: trt === "rule" ? ("rule" as const) : decision(trt) }),
+      },
     },
     form.values,
     form.bands,
@@ -338,7 +368,8 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     `Rota: ${leg === "entrada" ? "entrada na filial, praça pela origem" : "saída da filial, praça pelo destino"} (${place.city || "?"} / ${place.state || "?"}).`,
     feeNote("TDA", tda, result.lines),
     feeNote("TDE", tde, result.lines),
-    "Taxas condicionais TRT, EMEX e TRF não aplicadas: a origem não informa se o destino as exige.",
+    trtNote(trt, result.lines),
+    "Taxas condicionais EMEX e TRF não aplicadas: a origem não informa se o destino as exige.",
     `Total pela tabela: ${brl(result.total)}. Cobrado no CT-e: ${brl(charged)}. Diferença: ${brl(diff)}.`,
     preliminary ? "Resultado preliminar: confira o peso taxado e a cubagem no DACTE." : null,
   ]

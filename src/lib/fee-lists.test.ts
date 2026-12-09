@@ -5,6 +5,9 @@ import {
   feeListsFromConfig,
   matchTda,
   matchTde,
+  matchTrt,
+  parseTrtPaste,
+  validateTrt,
   normalizeCep,
   parseMoneyBr,
   parseTdaPaste,
@@ -12,6 +15,7 @@ import {
   tdaToRows,
   tdeDocument,
   tdeToRows,
+  trtToRows,
   validCnpj,
   validateTda,
   validateTde,
@@ -204,9 +208,10 @@ describe("Gravação na versão da tabela", () => {
   it("o schema aceita as listas junto da configuração e recusa CNPJ fora do padrão", () => {
     const tda_list = [{ locality: "Serra", cep_from: "", cep_to: "", value: 10 }];
     const tde_list = [{ name: "X", cnpj: CNPJ, value: 15 }];
+    const trt_list = [{ locality: "Serra", cep_from: "", cep_to: "", value: null }];
     const ok = versionSchema.safeParse({
       ...base,
-      configuration: { icms: "por_dentro", max_freight: false, tda_list, tde_list },
+      configuration: { icms: "por_dentro", max_freight: false, tda_list, tde_list, trt_list },
     });
     expect(ok.success).toBe(true);
     const bad = versionSchema.safeParse({
@@ -221,17 +226,75 @@ describe("Gravação na versão da tabela", () => {
       icms: "por_dentro",
       tda_list: [{ locality: "Serra/ES", cep_from: "", cep_to: "", value: 10.5 }],
       tde_list: [{ name: "X", cnpj: CNPJ, value: 15 }],
+      trt_list: [
+        { locality: "Serra/ES", cep_from: "", cep_to: "", value: null },
+        { locality: "", cep_from: "29100000", cep_to: "29149999", value: 8 },
+      ],
     };
     const lists = feeListsFromConfig(configuration);
     const again = {
       tda: validateTda(tdaToRows(lists.tda)).entries,
       tde: validateTde(tdeToRows(lists.tde)).entries,
+      trt: validateTrt(trtToRows(lists.trt)).entries,
     };
-    expect(again).toEqual({ tda: configuration.tda_list, tde: configuration.tde_list });
+    expect(again).toEqual({
+      tda: configuration.tda_list,
+      tde: configuration.tde_list,
+      trt: configuration.trt_list,
+    });
   });
 
   it("versão antiga sem listas abre com as guias vazias", () => {
-    expect(feeListsFromConfig({ icms: "por_dentro" })).toEqual({ tda: [], tde: [] });
-    expect(feeListsFromConfig(null)).toEqual({ tda: [], tde: [] });
+    expect(feeListsFromConfig({ icms: "por_dentro" })).toEqual({ tda: [], tde: [], trt: [] });
+    expect(feeListsFromConfig(null)).toEqual({ tda: [], tde: [], trt: [] });
+  });
+});
+
+describe("Lista TRT", () => {
+  it("importa localidade com ou sem valor, faixa de CEP e as 4 colunas", () => {
+    const r = parseTrtPaste(
+      [
+        "LOCALIDADE\tVALOR",
+        "Cariacica/ES\t12,50",
+        "Serra\t",
+        "Vitória",
+        "29100-000\t29149-999",
+        "29150000\t29150000\t4",
+        "Vila Velha\t29100000\t29109999\t",
+      ].join("\n"),
+    );
+    expect(r.error).toBeUndefined();
+    const { entries, errors } = validateTrt(r.rows);
+    expect(errors).toEqual([]);
+    expect(entries.map((e) => [e.locality, e.cep_from, e.cep_to, e.value])).toEqual([
+      ["Cariacica/ES", "", "", 12.5],
+      ["Serra", "", "", null],
+      ["Vitória", "", "", null],
+      ["", "29100000", "29149999", null],
+      ["", "29150000", "29150000", 4],
+      ["Vila Velha", "29100000", "29109999", null],
+    ]);
+  });
+
+  it("recusa valor inválido (vazio é aceito)", () => {
+    expect(parseTrtPaste("Serra\tabc").error).toContain("valor inválido");
+  });
+
+  it("localidade vale antes do CEP; sem valor usa a regra; fora da lista não cobra", () => {
+    const { entries } = validateTrt([
+      { locality: "Vila Velha/ES", cepFrom: "29100000", cepTo: "29109999", value: "" },
+      { locality: "", cepFrom: "29150000", cepTo: "29159999", value: "7" },
+    ]);
+    expect(matchTrt(entries, { city: "VILA VELHA", state: "ES", cep: null })).toBe("rule");
+    expect(matchTrt(entries, { city: "Cariacica", state: "ES", cep: "29150100" })).toMatchObject({
+      kind: "charge",
+      value: 7,
+    });
+    expect(matchTrt(entries, { city: "Serra", state: "ES", cep: "29160000" })).toMatchObject({
+      kind: "none",
+    });
+    expect(matchTrt(entries, { city: "Serra", state: "ES", cep: null })).toMatchObject({
+      kind: "pending",
+    });
   });
 });

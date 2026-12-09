@@ -10,10 +10,16 @@ import { normalizeLocality } from "./square-localities";
 
 export type TdaEntry = { locality: string; cep_from: string; cep_to: string; value: number };
 export type TdeEntry = { name: string; cnpj: string; value: number };
+/**
+ * Lista TRT: onde a restrição de trânsito vale (localidade ou faixa de CEP). Valor null =
+ * cobra pelo TRT percentual e TRT mínimo da Tabela Comercial; com valor, cobra esse valor.
+ */
+export type TrtEntry = { locality: string; cep_from: string; cep_to: string; value: number | null };
 
 /** Linhas do formulário (texto, como digitado). */
 export type TdaRow = { locality: string; cepFrom: string; cepTo: string; value: string };
 export type TdeRow = { name: string; cnpj: string; value: string };
+export type TrtRow = TdaRow;
 
 export const MAX_FEE_LIST = 20_000;
 
@@ -23,6 +29,12 @@ export const tdaEntrySchema = z.object({
   cep_from: cepText,
   cep_to: cepText,
   value: z.number().nonnegative().max(1_000_000),
+});
+export const trtEntrySchema = z.object({
+  locality: z.string().max(200),
+  cep_from: cepText,
+  cep_to: cepText,
+  value: z.number().nonnegative().max(1_000_000).nullable(),
 });
 export const tdeEntrySchema = z.object({
   name: z.string().max(200),
@@ -112,20 +124,30 @@ function splitLocality(text: string): { city: string; state: string } {
   return { city: normalizeLocality(text), state: "" };
 }
 
-/** Valida as linhas da guia TDA. Devolve as entradas gravadas ou a lista de erros. */
-export function validateTda(rows: TdaRow[]): { entries: TdaEntry[]; errors: string[] } {
-  const entries: TdaEntry[] = [];
+type PlaceEntry<V> = { locality: string; cep_from: string; cep_to: string; value: V };
+
+/**
+ * Valida linhas por localidade, CEP ou faixa de CEP (guias TDA e TRT). Com `optionalValue`,
+ * a linha sem valor é aceita (null).
+ */
+function validatePlaces<V extends number | null>(
+  rows: TdaRow[],
+  optionalValue: boolean,
+  localityFirst = false,
+): { entries: PlaceEntry<V>[]; errors: string[] } {
+  const entries: PlaceEntry<V>[] = [];
   const errors: string[] = [];
   rows.forEach((row, i) => {
     const line = `Linha ${i + 1}`;
     const blank =
       !row.locality.trim() && !row.cepFrom.trim() && !row.cepTo.trim() && !row.value.trim();
     if (blank) return;
-    const value = parseMoneyBr(row.value);
-    if (value === null) {
+    const parsed = parseMoneyBr(row.value);
+    if (parsed === null && (!optionalValue || row.value.trim())) {
       errors.push(`${line}: valor inválido.`);
       return;
     }
+    const value = parsed as V;
     const hasCep = Boolean(row.cepFrom.trim() || row.cepTo.trim());
     if (!hasCep) {
       if (!row.locality.trim()) {
@@ -149,7 +171,7 @@ export function validateTda(rows: TdaRow[]): { entries: TdaEntry[]; errors: stri
   });
   // Faixas sobrepostas com valores diferentes deixariam o CEP com duas cobranças possíveis.
   const ceps = entries
-    .filter((e) => e.cep_from)
+    .filter((e) => e.cep_from && !(localityFirst && e.locality))
     .sort((a, b) => a.cep_from.localeCompare(b.cep_from));
   for (let i = 0; i < ceps.length; i++)
     for (let j = i + 1; j < ceps.length && ceps[j]!.cep_from <= ceps[i]!.cep_to; j++)
@@ -157,17 +179,25 @@ export function validateTda(rows: TdaRow[]): { entries: TdaEntry[]; errors: stri
         errors.push(
           `CEP ${ceps[i]!.cep_from}–${ceps[i]!.cep_to} e ${ceps[j]!.cep_from}–${ceps[j]!.cep_to} se sobrepõem com valores diferentes.`,
         );
-  const byPlace = new Map<string, number>();
-  for (const e of entries.filter((x) => !x.cep_from)) {
+  const byPlace = new Map<string, V>();
+  for (const e of entries.filter((x) => x.locality && (localityFirst || !x.cep_from))) {
     const { city, state } = splitLocality(e.locality);
     const key = `${city}|${state}`;
     const seen = byPlace.get(key);
-    if (seen !== undefined && seen !== e.value)
+    if (byPlace.has(key) && seen !== e.value)
       errors.push(`Localidade "${e.locality}" aparece com valores diferentes.`);
     byPlace.set(key, e.value);
   }
   return { entries, errors };
 }
+
+/** Valida as linhas da guia TDA. Devolve as entradas gravadas ou a lista de erros. */
+export const validateTda = (rows: TdaRow[]): { entries: TdaEntry[]; errors: string[] } =>
+  validatePlaces<number>(rows, false);
+
+/** Valida as linhas da guia TRT (valor opcional: vazio usa o TRT da Tabela Comercial). */
+export const validateTrt = (rows: TrtRow[]): { entries: TrtEntry[]; errors: string[] } =>
+  validatePlaces<number | null>(rows, true, true);
 
 /**
  * Por que o CNPJ da lista TDE foi recusado, com o valor como veio da planilha, para o usuário
@@ -263,6 +293,59 @@ export function parseTdaPaste(text: string): { rows: TdaRow[]; error?: string } 
   return { rows };
 }
 
+const cepLike = (cell: string) => {
+  const d = cell.replace(/\.0+$/, "").replace(/\D/g, "");
+  return /^[\d.\-\s]+$/.test(cell) && d.length >= 5 && d.length <= 8;
+};
+
+/**
+ * Lista TRT colada do Excel. Cada linha pode ser: LOCALIDADE | VALOR, só LOCALIDADE,
+ * CEP INICIAL | CEP FINAL | VALOR, CEP | VALOR ou LOCALIDADE | CEP INICIAL | CEP FINAL | VALOR.
+ * O valor pode ficar vazio (usa o TRT da Tabela Comercial). Cabeçalho detectado. Tudo ou nada.
+ */
+export function parseTrtPaste(text: string): { rows: TrtRow[]; error?: string } {
+  const lines = pastedRows(text);
+  const format =
+    "Formato esperado: LOCALIDADE | VALOR, CEP INICIAL | CEP FINAL | VALOR ou LOCALIDADE | CEP INICIAL | CEP FINAL | VALOR. O valor pode ficar vazio: aí vale o TRT percentual e o TRT mínimo da Tabela Comercial.";
+  if (!lines.length) return { rows: [], error: `Nada para importar. ${format}` };
+  const body = looksHeader(lines[0]!, /localidade|cidade|municipio|cep|valor|trt/)
+    ? lines.slice(1)
+    : lines;
+  if (!body.length) return { rows: [], error: `Só há cabeçalho. ${format}` };
+  const rows: TrtRow[] = [];
+  for (const [i, cells] of body.entries()) {
+    // Colunas vazias no fim (valor em branco) não mudam o formato da linha.
+    const c = [...cells];
+    while (c.length > 1 && !c[c.length - 1]) c.pop();
+    const [a = "", b = "", d = "", e = ""] = c;
+    if (c.length === 1)
+      rows.push(
+        cepLike(a)
+          ? { locality: "", cepFrom: a, cepTo: a, value: "" }
+          : { locality: a, cepFrom: "", cepTo: "", value: "" },
+      );
+    else if (c.length === 2)
+      rows.push(
+        cepLike(a) && cepLike(b)
+          ? { locality: "", cepFrom: a, cepTo: b, value: "" }
+          : cepLike(a)
+            ? { locality: "", cepFrom: a, cepTo: a, value: b }
+            : { locality: a, cepFrom: "", cepTo: "", value: b },
+      );
+    else if (c.length === 3)
+      rows.push(
+        cepLike(a)
+          ? { locality: "", cepFrom: a, cepTo: b, value: d }
+          : { locality: a, cepFrom: b, cepTo: d, value: "" },
+      );
+    else if (c.length === 4) rows.push({ locality: a, cepFrom: b, cepTo: d, value: e });
+    else return { rows: [], error: `Linha ${i + 1}: ${c.length} colunas é demais. ${format}` };
+  }
+  const { errors } = validateTrt(rows);
+  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
+  return { rows };
+}
+
 /** Lista TDE colada do Excel: NOME DO DESTINATÁRIO | CNPJ | VALOR. Tudo ou nada. */
 export function parseTdePaste(text: string): { rows: TdeRow[]; error?: string } {
   const lines = pastedRows(text);
@@ -294,7 +377,11 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Listas gravadas na versão (entradas inválidas são ignoradas). */
-export function feeListsFromConfig(configuration: unknown): { tda: TdaEntry[]; tde: TdeEntry[] } {
+export function feeListsFromConfig(configuration: unknown): {
+  tda: TdaEntry[];
+  tde: TdeEntry[];
+  trt: TrtEntry[];
+} {
   const c = isObject(configuration) ? configuration : {};
   const pick = <T>(list: unknown, schema: z.ZodType<T>) =>
     Array.isArray(list)
@@ -303,7 +390,11 @@ export function feeListsFromConfig(configuration: unknown): { tda: TdaEntry[]; t
           return r.success ? [r.data] : [];
         })
       : [];
-  return { tda: pick(c["tda_list"], tdaEntrySchema), tde: pick(c["tde_list"], tdeEntrySchema) };
+  return {
+    tda: pick(c["tda_list"], tdaEntrySchema),
+    tde: pick(c["tde_list"], tdeEntrySchema),
+    trt: pick(c["trt_list"], trtEntrySchema),
+  };
 }
 
 export const tdaToRows = (list: TdaEntry[]): TdaRow[] =>
@@ -312,6 +403,13 @@ export const tdaToRows = (list: TdaEntry[]): TdaRow[] =>
     cepFrom: e.cep_from,
     cepTo: e.cep_to,
     value: String(e.value),
+  }));
+export const trtToRows = (list: TrtEntry[]): TrtRow[] =>
+  list.map((e) => ({
+    locality: e.locality,
+    cepFrom: e.cep_from,
+    cepTo: e.cep_to,
+    value: e.value === null ? "" : String(e.value),
   }));
 export const tdeToRows = (list: TdeEntry[]): TdeRow[] =>
   list.map((e) => ({ name: e.name, cnpj: e.cnpj, value: String(e.value) }));
@@ -329,40 +427,68 @@ export function matchTda(
   list: TdaEntry[],
   place: { city: string; state: string; cep: string | null },
 ): FeeMatch {
+  return matchPlace(list, place, "TDA", false);
+}
+
+/**
+ * TRT do CT-e pela lista: localidade (quando a linha traz) ou faixa de CEP. Na lista com
+ * valor, cobra o valor; na lista sem valor, "rule" (TRT percentual e mínimo da Tabela
+ * Comercial); fora da lista, não cobra.
+ */
+export function matchTrt(
+  list: TrtEntry[],
+  place: { city: string; state: string; cep: string | null },
+): FeeMatch | "rule" {
+  return matchPlace(list, place, "TRT", true);
+}
+
+function matchPlace<V extends number | null>(
+  list: PlaceEntry<V>[],
+  place: { city: string; state: string; cep: string | null },
+  fee: string,
+  localityFirst: boolean,
+): FeeMatch | (V extends number ? never : "rule") {
+  type Out = FeeMatch | (V extends number ? never : "rule");
+  const found = (value: V, detail: string): Out =>
+    (value === null
+      ? "rule"
+      : {
+          kind: "charge",
+          value: value as number,
+          detail: `lista ${fee} da tabela (${detail})`,
+        }) as Out;
   const city = normalizeLocality(place.city);
   const state = place.state.trim().toUpperCase();
+  // TRT: linha com localidade casa pela localidade; sem localidade, pela faixa de CEP.
+  // TDA: linha com CEP casa pelo CEP (a localidade é só o nome da faixa).
+  const byLocality = (e: PlaceEntry<V>) => Boolean(e.locality) && (localityFirst || !e.cep_from);
   const byCity = list.filter((e) => {
-    if (e.cep_from || !e.locality) return false;
+    if (!byLocality(e)) return false;
     const loc = splitLocality(e.locality);
     return loc.city === city && (!loc.state || loc.state === state);
   });
   if (byCity.length) {
     const values = new Set(byCity.map((e) => e.value));
     if (values.size > 1)
-      return { kind: "pending", reason: `lista TDA com valores diferentes para ${place.city}` };
-    return {
-      kind: "charge",
-      value: byCity[0]!.value,
-      detail: `lista TDA da tabela (localidade ${byCity[0]!.locality})`,
-    };
+      return { kind: "pending", reason: `lista ${fee} com valores diferentes para ${place.city}` };
+    return found(byCity[0]!.value, `localidade ${byCity[0]!.locality}`);
   }
-  const cepRows = list.filter((e) => e.cep_from);
+  const cepRows = list.filter((e) => e.cep_from && !byLocality(e));
   if (cepRows.length) {
     const cep = place.cep ? normalizeCep(place.cep) : null;
     if (!cep)
       return {
         kind: "pending",
-        reason: "lista TDA por CEP e o CT-e não traz o CEP do destinatário",
+        reason: `lista ${fee} por CEP e o CT-e não traz o CEP do destinatário`,
       };
     const hit = cepRows.find((e) => e.cep_from <= cep && cep <= e.cep_to);
     if (hit)
-      return {
-        kind: "charge",
-        value: hit.value,
-        detail: `lista TDA da tabela (CEP ${cep}${hit.cep_from === hit.cep_to ? "" : ` na faixa ${hit.cep_from}–${hit.cep_to}`})`,
-      };
+      return found(
+        hit.value,
+        `CEP ${cep}${hit.cep_from === hit.cep_to ? "" : ` na faixa ${hit.cep_from}–${hit.cep_to}`}`,
+      );
   }
-  return { kind: "none", detail: `${place.city || "destino"} não está na lista TDA da tabela` };
+  return { kind: "none", detail: `${place.city || "destino"} não está na lista ${fee} da tabela` };
 }
 
 /**

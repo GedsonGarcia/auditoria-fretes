@@ -564,6 +564,62 @@ describe("TDA e TDE na auditoria", () => {
     expect(a.audited).toEqual({ status: "informed", value: 83 });
   });
 
+  it("TRT: lista com valor cobra o valor; sem valor, TRT % e mínimo da Tabela Comercial", () => {
+    // Frete peso 50: TRT 20% = 10; TRT mínimo 8 → 10.
+    const trt = {
+      TRT: { value: 20, state: "provided" },
+      "TRT MÍNIMO": { value: 8, state: "provided" },
+    };
+    const at = (value: number | null) =>
+      withConfig(
+        { trt_list: [{ locality: "Cariacica/ES", cep_from: "", cep_to: "", value }] },
+        trt,
+      );
+    const fixed = audit(at(25));
+    expect(fixed.audited).toEqual({ status: "informed", value: 93 });
+    expect(fixed.calculationMemory).toContain("lista TRT da tabela (localidade Cariacica/ES)");
+    const rule = audit(at(null));
+    expect(rule.audited).toEqual({ status: "informed", value: 78 });
+    expect(rule.calculationMemory).toContain("TRT percentual e o TRT mínimo");
+    // Mínimo maior que o percentual: vale o mínimo.
+    const minimum = { ...trt, "TRT MÍNIMO": { value: 12, state: "provided" } };
+    const withMin = audit(
+      withConfig(
+        { trt_list: [{ locality: "CARIACICA", cep_from: "", cep_to: "", value: null }] },
+        minimum,
+      ),
+    );
+    expect(withMin.audited).toEqual({ status: "informed", value: 80 });
+  });
+
+  it("TRT: fora da lista não cobra; sem lista segue sem TRT", () => {
+    const trt = { TRT: { value: 20, state: "provided" } };
+    const out = audit(
+      withConfig(
+        { trt_list: [{ locality: "Serra/ES", cep_from: "", cep_to: "", value: null }] },
+        trt,
+      ),
+    );
+    expect(out.audited).toEqual({ status: "informed", value: 68 });
+    expect(out.calculationMemory).toContain("não está na lista TRT da tabela");
+    expect(audit(withConfig({}, trt)).audited).toEqual({ status: "informed", value: 68 });
+  });
+
+  it("TRT pela faixa de CEP quando a linha não tem localidade", () => {
+    const trt = { TRT: { value: 20, state: "provided" } };
+    const list = {
+      trt_list: [{ locality: "", cep_from: "29100000", cep_to: "29149999", value: null }],
+    };
+    expect(audit(withConfig(list, trt), { destinatario_cep: "29120500" }).audited).toEqual({
+      status: "informed",
+      value: 78,
+    });
+    expect(audit(withConfig(list, trt), { destinatario_cep: "29300000" }).audited).toEqual({
+      status: "informed",
+      value: 68,
+    });
+  });
+
   it("sem lista, usa a regra da Tabela Comercial; com lista, nunca soma a genérica", () => {
     const generic = { TDE: { value: 7, state: "provided" }, TDA: { value: 3, state: "provided" } };
     expect(audit(withConfig({}, generic)).audited).toEqual({ status: "informed", value: 78 });

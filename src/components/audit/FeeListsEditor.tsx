@@ -4,8 +4,10 @@ import { Button } from "@/components/ui/button";
 import {
   parseTdaPaste,
   parseTdePaste,
+  parseTrtPaste,
   validateTda,
   validateTde,
+  validateTrt,
   type TdaRow,
   type TdeRow,
 } from "@/lib/fee-lists";
@@ -13,7 +15,12 @@ import {
 type Notice = { tone: "ok" | "error"; text: string } | null;
 
 type Props =
-  | { kind: "tda"; rows: TdaRow[]; onChange: (rows: TdaRow[]) => void; canWrite: boolean }
+  | {
+      kind: "tda" | "trt";
+      rows: TdaRow[];
+      onChange: (rows: TdaRow[]) => void;
+      canWrite: boolean;
+    }
   | { kind: "tde"; rows: TdeRow[]; onChange: (rows: TdeRow[]) => void; canWrite: boolean };
 
 const COPY = {
@@ -24,6 +31,14 @@ const COPY = {
     help: "Copie do Excel 2 colunas (LOCALIDADE | VALOR) ou 3 colunas (CEP INICIAL | CEP FINAL | VALOR), com ou sem cabeçalho. A localidade pode trazer a UF (ex.: Cariacica/ES). Se alguma linha estiver errada, nada é importado.",
     empty: "Nenhuma localidade na lista. Sem lista, vale a regra de TDA da Tabela Comercial.",
   },
+  trt: {
+    title: "TRT por localidade / CEP",
+    sub: "Onde esta transportadora cobra TRT (restrição de trânsito), por localidade ou faixa de CEP do destino. Com valor, a auditoria cobra esse valor; com o valor em branco, usa o TRT percentual e o TRT mínimo da Tabela Comercial. Destino fora da lista não paga TRT.",
+    button: "Importar lista TRT",
+    help: "Copie do Excel: LOCALIDADE | VALOR, CEP INICIAL | CEP FINAL | VALOR ou LOCALIDADE | CEP INICIAL | CEP FINAL | VALOR, com ou sem cabeçalho. O valor pode ficar em branco. Linha com localidade vale pela localidade; sem localidade, pela faixa de CEP. Se alguma linha estiver errada, nada é importado.",
+    empty:
+      "Nenhuma localidade na lista. Sem lista, a TRT segue a Regra de Cálculo (condicional: não cobrada na auditoria).",
+  },
   tde: {
     title: "TDE por destinatário",
     sub: "Valores de TDE por destinatário (pelo CNPJ ou CPF). Quando há lista, ela substitui a TDE genérica da Tabela Comercial (nunca somam).",
@@ -33,17 +48,27 @@ const COPY = {
   },
 } as const;
 
-/** Guias 5 (TDA) e 6 (TDE) da tabela de frete: lista editável e importação colada do Excel. */
+/** Guias 5 (TDA), 6 (TDE) e 7 (TRT) da tabela de frete: lista editável e importação colada do Excel. */
 export function FeeListsEditor(props: Props) {
   const { kind, canWrite } = props;
   const copy = COPY[kind];
   const [notice, setNotice] = useState<Notice>(null);
   const [pasteBox, setPasteBox] = useState(false);
   const errors =
-    props.kind === "tda" ? validateTda(props.rows).errors : validateTde(props.rows).errors;
+    props.kind === "tde"
+      ? validateTde(props.rows).errors
+      : props.kind === "trt"
+        ? validateTrt(props.rows).errors
+        : validateTda(props.rows).errors;
+  const byPlace = props.kind !== "tde";
 
   const importText = (text: string) => {
-    const parsed = kind === "tda" ? parseTdaPaste(text) : parseTdePaste(text);
+    const parsed =
+      kind === "tda"
+        ? parseTdaPaste(text)
+        : kind === "trt"
+          ? parseTrtPaste(text)
+          : parseTdePaste(text);
     if (parsed.error) {
       setNotice({ tone: "error", text: `Nada foi importado. ${parsed.error}` });
       return;
@@ -55,7 +80,7 @@ export function FeeListsEditor(props: Props) {
       )
     )
       return;
-    if (props.kind === "tda") props.onChange(parsed.rows as TdaRow[]);
+    if (props.kind !== "tde") props.onChange(parsed.rows as TdaRow[]);
     else props.onChange(parsed.rows as TdeRow[]);
     setPasteBox(false);
     setNotice({
@@ -79,16 +104,16 @@ export function FeeListsEditor(props: Props) {
   };
 
   const addRow = () => {
-    if (props.kind === "tda")
+    if (props.kind !== "tde")
       props.onChange([...props.rows, { locality: "", cepFrom: "", cepTo: "", value: "" }]);
     else props.onChange([...props.rows, { name: "", cnpj: "", value: "" }]);
   };
   const removeRow = (index: number) => {
-    if (props.kind === "tda") props.onChange(props.rows.filter((_, i) => i !== index));
+    if (props.kind !== "tde") props.onChange(props.rows.filter((_, i) => i !== index));
     else props.onChange(props.rows.filter((_, i) => i !== index));
   };
   const cell = (index: number, field: string, value: string) => {
-    if (props.kind === "tda")
+    if (props.kind !== "tde")
       props.onChange(props.rows.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
     else props.onChange(props.rows.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
   };
@@ -177,7 +202,7 @@ export function FeeListsEditor(props: Props) {
         <div className="table-wrap">
           <table>
             <thead>
-              {props.kind === "tda" ? (
+              {byPlace ? (
                 <tr>
                   <th>Localidade</th>
                   <th>CEP inicial</th>
@@ -197,17 +222,25 @@ export function FeeListsEditor(props: Props) {
             <tbody>
               {props.rows.length === 0 ? (
                 <tr>
-                  <td colSpan={kind === "tda" ? 5 : 4} className="empty">
+                  <td colSpan={byPlace ? 5 : 4} className="empty">
                     {copy.empty}
                   </td>
                 </tr>
-              ) : props.kind === "tda" ? (
+              ) : props.kind !== "tde" ? (
                 props.rows.map((r, i) => (
                   <tr key={i}>
                     <td>{input(i, "locality", r.locality, "Localidade", "Cidade ou Cidade/UF")}</td>
                     <td>{input(i, "cepFrom", r.cepFrom, "CEP inicial", "00000-000")}</td>
                     <td>{input(i, "cepTo", r.cepTo, "CEP final", "00000-000")}</td>
-                    <td>{input(i, "value", r.value, "Valor", "0,00")}</td>
+                    <td>
+                      {input(
+                        i,
+                        "value",
+                        r.value,
+                        "Valor",
+                        kind === "trt" ? "Em branco: Tabela Comercial" : "0,00",
+                      )}
+                    </td>
                     <td>
                       <button
                         type="button"
