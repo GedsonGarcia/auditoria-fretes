@@ -28,6 +28,7 @@ import {
   Truck,
   MapPin,
   Scale,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { AuditSettings } from "./AuditSettings";
@@ -264,7 +265,21 @@ function Options({ values }: { values: string[] }) {
 }
 const dateBrIso = (value: string) => value.split("-").reverse().join("/");
 export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: CteRecord[] }) {
-  const { data, canWrite, save, importFile, error, loading } = useAuditData();
+  const { data, canWrite, save, importFile, error, loading, deleteVersion } = useAuditData();
+  const [historyNotice, setHistoryNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
+  const removeVersion = async (v: { id: string; valid_from: string; valid_until: string | null }, label: string) => {
+    if (!window.confirm(`Excluir a ${label} da tabela (vigência ${dateBr(v.valid_from)} a ${v.valid_until ? dateBr(v.valid_until) : "sem término"})? Esta ação não pode ser desfeita.`)) return;
+    setDeletingVersion(v.id);
+    try {
+      await deleteVersion(v.id);
+      setHistoryNotice({ tone: "ok", text: `${label} excluída. As demais versões foram renumeradas.` });
+    } catch (err) {
+      setHistoryNotice({ tone: "error", text: errorMessage(err) });
+    } finally {
+      setDeletingVersion(null);
+    }
+  };
   const { user } = useAuditSession();
   const [busy, setBusy] = useState(false);
   const [invoiceFilter, setInvoiceFilter] = useState("");
@@ -435,6 +450,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     setTrtRows(trtToRows(feeLists.trt));
     setFilters((old) => ({ ...old, "rule-carrier": version?.carrier_id ?? "", "rule-square": version?.square_id ?? "" }));
     setTab("commercial");
+    setHistoryNotice(null);
     setModal("modal-rule");
     const config =
       version && typeof version.configuration === "object" && !Array.isArray(version.configuration)
@@ -716,6 +732,13 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         const chain = editingVersion ? versionChain(data.versions, editingVersion) : [];
         return (
           <tbody key={key}>
+            {historyNotice && (
+              <tr>
+                <td colSpan={6}>
+                  <p className={`square-notice ${historyNotice.tone} history-notice`} role={historyNotice.tone === "error" ? "alert" : "status"}>{historyNotice.text}</p>
+                </td>
+              </tr>
+            )}
             {chain.length
               ? chain.map((v, i) => (
                   <tr key={v.id}>
@@ -731,9 +754,24 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                           ? tableStatus(v, todayBr(), squareNameOf).label
                           : `Substituída pela v${chain.length - i + 1}`)}
                     </td>
+                    <td className="history-actions">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        className="square-delete"
+                        disabled={!canWrite || i === 0 || deletingVersion !== null}
+                        title={i === 0 ? "Versão atual da tabela (a que está aberta): só as versões antigas podem ser excluídas." : `Excluir a v${chain.length - i}`}
+                        aria-label={`Excluir versão v${chain.length - i}`}
+                        onClick={() => void removeVersion(v, `v${chain.length - i}`)}
+                      >
+                        <Trash2 />
+                        {deletingVersion === v.id ? "Excluindo…" : "Excluir"}
+                      </Button>
+                    </td>
                   </tr>
                 ))
-              : emptyRow(5, "Tabela nova: ainda não há versões anteriores.")}
+              : emptyRow(6, "Tabela nova: ainda não há versões anteriores.")}
           </tbody>
         );
       }

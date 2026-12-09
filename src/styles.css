@@ -4655,3 +4655,14 @@ tr.cte-alert td button {
   border-color: #3e3f41;
   color: #fff;
 }
+.square-notice.square-list-notice,
+.square-notice.history-notice {
+  margin: 0 0 12px;
+  white-space: pre-line;
+}
+.history-actions {
+  text-align: right;
+}
+.history-actions button {
+  gap: 6px;
+}

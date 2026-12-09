@@ -9,6 +9,7 @@ const S2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const S3 = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 const updateSquare = vi.fn(async (_value: unknown) => {});
+const deleteSquare = vi.fn(async (_id: string) => {});
 const data = {
   carriers: [
     { id: C1, legal_name: "Transp Um", display_name: "UM", active: true },
@@ -25,7 +26,19 @@ const data = {
     { square_id: S2, name: "Linhares" },
     { square_id: S3, name: "Cachoeiro" },
   ],
-  versions: [],
+  branches: [{ id: "b1", name: "Rede ANCORA-ES" }],
+  versions: [
+    {
+      id: "v1",
+      carrier_id: C1,
+      branch_id: "b1",
+      square_id: S1,
+      regions: [],
+      valid_from: "2026-01-01",
+      valid_until: null,
+      previous_version_id: null,
+    },
+  ],
 };
 vi.mock("./AuditData", () => ({
   useAuditData: () => ({
@@ -33,11 +46,14 @@ vi.mock("./AuditData", () => ({
     canWrite: true,
     saveSquare: vi.fn(),
     updateSquare,
-    deleteSquare: vi.fn(),
+    deleteSquare,
   }),
 }));
 
-beforeEach(() => updateSquare.mockClear());
+beforeEach(() => {
+  updateSquare.mockClear();
+  deleteSquare.mockClear();
+});
 
 describe("Guia Praças da tabela de frete", () => {
   it("mostra só as praças da transportadora da tabela, as da tabela primeiro", () => {
@@ -88,5 +104,26 @@ describe("Guia Praças da tabela de frete", () => {
       state: "ES",
       carrier_id: C1,
     });
+  });
+
+  it("praça usada em tabela: explica junto da lista quais versões impedem a exclusão", async () => {
+    render(<SquareEditor carrierId={C1} />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Excluir praça Grande Vitória"));
+    });
+    expect(deleteSquare).not.toHaveBeenCalled();
+    const alert = screen.getByRole("alert").textContent ?? "";
+    expect(alert).toContain("UM · Rede ANCORA-ES · v1 (vigência 01/01/2026 a sem término)");
+    expect(alert).toContain("Vigência e Histórico");
+  });
+
+  it("praça sem tabela é excluída depois da confirmação", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<SquareEditor carrierId={C1} />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Excluir praça Norte"));
+    });
+    expect(deleteSquare).toHaveBeenCalledWith(S2);
+    expect(screen.getByRole("status").textContent).toContain('Praça "Norte" excluída.');
   });
 });

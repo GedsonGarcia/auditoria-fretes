@@ -7,6 +7,7 @@ import {
   importInvoices,
   saveSquare,
   updateSquare,
+  deleteVersion,
   deleteSquare,
 } from "@/lib/audit.functions";
 import { parseInvoiceSheet } from "@/lib/invoice-sheet";
@@ -17,6 +18,7 @@ import {
   squareImportSchema,
   squareUpdateSchema,
   squareDeleteSchema,
+  versionDeleteSchema,
   errorMessage,
 } from "@/lib/audit-schemas";
 import { useAuditSession } from "./AuditSession";
@@ -43,6 +45,7 @@ const DataContext = createContext<{
   saveSquare: (value: unknown) => Promise<void>;
   updateSquare: (value: unknown) => Promise<void>;
   deleteSquare: (id: string) => Promise<void>;
+  deleteVersion: (id: string) => Promise<void>;
   importFile: (file: File) => Promise<InvoiceImportResult>;
 } | null>(null);
 export function AuditDataProvider({ children }: { children: ReactNode }) {
@@ -54,6 +57,7 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
   const squareFn = useServerFn(saveSquare);
   const updateSquareFn = useServerFn(updateSquare);
   const deleteSquareFn = useServerFn(deleteSquare);
+  const deleteVersionFn = useServerFn(deleteVersion);
   const query = useQuery({
     queryKey: ["audit-data", user?.id],
     queryFn: () => read(),
@@ -86,6 +90,10 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
         },
         deleteSquare: async (id) => {
           await deleteSquareFn({ data: squareDeleteSchema.parse({ id }) });
+          await client.invalidateQueries({ queryKey: ["audit-data"] });
+        },
+        deleteVersion: async (id) => {
+          await deleteVersionFn({ data: versionDeleteSchema.parse({ id }) });
           await client.invalidateQueries({ queryKey: ["audit-data"] });
         },
         importFile: async (file) => {
