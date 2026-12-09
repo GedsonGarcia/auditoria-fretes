@@ -5,7 +5,7 @@ Cole o texto abaixo no chat da Lovable.
 
 ---
 
-Preciso de duas alterações no banco do projeto Auditoria de Ctes. Não altere RLS existente nem remova validações.
+Preciso destas alterações no banco do projeto Auditoria de Ctes. Não altere RLS existente nem remova validações.
 
 ## 1. CEP do destinatário nos CT-es importados (TDA por CEP)
 
@@ -58,3 +58,15 @@ com CT-e faltante é recusada (o app avisa e não grava nada).
   `branch_id` e `cte_key` nulos vindos do JSON (o cast `(line->>'branch_id')::uuid` já devolve null).
 - Não alterar RLS, grants nem a coluna `invoices.status`.
 - Regenerar `src/integrations/supabase/types.ts` (`branch_id: string | null` em `invoice_items`).
+
+## 4. Excluir versões antigas da tabela de frete
+
+- Criar a função `public.audit_delete_version(_id uuid) returns void`, `language plpgsql security definer set search_path = public`:
+  - se `not public.audit_can_write()`, `raise exception ... using errcode = '42501'`;
+  - ler `previous_version_id` da versão `_id` em `public.freight_table_versions`; se não existir, `raise exception ... using errcode = 'P0002'`;
+  - religar a versão seguinte: `update public.freight_table_versions set previous_version_id = <previous_version_id lido> where previous_version_id = _id`;
+  - `delete from public.freight_table_versions where id = _id`.
+- `revoke all on function public.audit_delete_version(uuid) from public, anon;` e `grant execute on function public.audit_delete_version(uuid) to authenticated;`
+- Não conceder DELETE direto na tabela: a exclusão só acontece por essa função.
+- Regenerar `src/integrations/supabase/types.ts`.
+

@@ -20,6 +20,7 @@ import {
   normalizeLocality,
   parseLocalities,
 } from "@/lib/square-localities";
+import { versionNumber } from "@/lib/table-versions";
 
 const UFS =
   "AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split(" ");
@@ -44,6 +45,8 @@ export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
   const [geral, setGeral] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  /** Resultado da exclusão, mostrado junto da lista (onde fica o botão Excluir). */
+  const [listNotice, setListNotice] = useState<Notice>(null);
   const [pasteBox, setPasteBox] = useState(false);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -96,7 +99,7 @@ export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
   }
 
   /** Tabelas de frete (versões) que usam a praça, como praça da tabela ou como região. */
-  const tablesUsing = (id: string) =>
+  const versionsUsing = (id: string) =>
     data.versions.filter((v) => {
       const regions = (v as { regions?: unknown }).regions;
       return (
@@ -106,7 +109,14 @@ export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
             (r) => typeof r === "object" && r !== null && "square_id" in r && r.square_id === id,
           ))
       );
-    }).length;
+    });
+  const dateBr = (iso: string) => iso.split("-").reverse().join("/");
+  const versionLabel = (v: (typeof data.versions)[number]) =>
+    `${carrierName(v.carrier_id)} · ${
+      data.branches.find((b) => b.id === v.branch_id)?.name ?? "filial"
+    } · v${versionNumber(data.versions, v.id)} (vigência ${dateBr(v.valid_from)} a ${
+      v.valid_until ? dateBr(v.valid_until) : "sem término"
+    })`;
 
   function resetForm() {
     setEditingId(null);
@@ -216,11 +226,16 @@ export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
   async function remove(id: string) {
     const square = data.squares.find((s) => s.id === id);
     if (!square) return;
-    const used = tablesUsing(id);
-    if (used) {
-      setNotice({
+    const used = versionsUsing(id);
+    if (used.length) {
+      setListNotice({
         tone: "error",
-        text: `A praça "${square.name}" é usada em ${used} versão(ões) de tabela de frete (praça ou região) e não pode ser excluída. Remova-a da tabela antes.`,
+        text: [
+          `A praça "${square.name}" não pode ser excluída: é usada em ${used.length} versão(ões) de tabela de frete (como praça ou região):`,
+          ...used.slice(0, 8).map((v) => `• ${versionLabel(v)}`),
+          ...(used.length > 8 ? [`… e mais ${used.length - 8}.`] : []),
+          "Exclua as versões antigas em Vigência e Histórico e tire a praça da versão atual (guia Tabela Comercial); depois exclua a praça.",
+        ].join("\n"),
       });
       return;
     }
@@ -238,9 +253,9 @@ export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
       await deleteSquare(id);
       if (editingId === id) resetForm();
       if (expanded === id) setExpanded(null);
-      setNotice({ tone: "ok", text: `Praça "${square.name}" excluída.` });
+      setListNotice({ tone: "ok", text: `Praça "${square.name}" excluída.` });
     } catch (error) {
-      setNotice({ tone: "error", text: errorMessage(error) });
+      setListNotice({ tone: "error", text: errorMessage(error) });
     } finally {
       setBusy(false);
     }
@@ -633,6 +648,14 @@ export function SquareEditor({ carrierId = "", tableSquareIds = [] }: Props) {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
+          {listNotice && (
+            <p
+              className={`square-notice ${listNotice.tone} square-list-notice`}
+              role={listNotice.tone === "error" ? "alert" : "status"}
+            >
+              {listNotice.text}
+            </p>
+          )}
           {carrierId && (
             <label className="square-show-all">
               <input

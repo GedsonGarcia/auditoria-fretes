@@ -5,10 +5,12 @@ import {
   squareImportSchema,
   squareUpdateSchema,
   squareDeleteSchema,
+  versionDeleteSchema,
 } from "./audit-schemas";
 import { invoiceSheetSchema } from "./invoice-sheet";
 import { importInvoiceSheet } from "./invoice-import";
 import { lookupImportedCtes, pendingItemRefs, resolveInvoiceItems } from "./invoice-pending";
+import { readAllPages } from "./read-all";
 
 export const readAuditData = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -24,20 +26,52 @@ export const readAuditData = createServerFn({ method: "POST" })
     const roles = roleResult.data.map((r) => r.role);
     const [carriers, branches, squares, versions, invoices, items, access, localities] =
       await Promise.all([
-        supabase.from("carriers").select("*").order("legal_name"),
-        supabase.from("branches").select("*").order("name"),
-        supabase.from("freight_squares").select("*").order("name"),
-        supabase
-          .from("freight_table_versions")
-          .select("*")
-          .order("created_at", { ascending: false }),
-        supabase.from("invoices").select("*").order("created_at", { ascending: false }),
-        supabase.from("invoice_items").select("*"),
-        supabase.from("audit_access_grants").select("*").order("name"),
-        supabase
-          .from("freight_square_localities")
-          .select("id,square_id,name,position")
-          .order("position"),
+        // O banco devolve no máximo 1.000 linhas por consulta: lê tudo em páginas
+        // (com desempate pelo id, para nenhuma linha pular ou repetir entre páginas).
+        readAllPages((from, to) =>
+          supabase.from("carriers").select("*").order("legal_name").order("id").range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase.from("branches").select("*").order("name").order("id").range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase.from("freight_squares").select("*").order("name").order("id").range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase
+            .from("freight_table_versions")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase
+            .from("invoices")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase.from("invoice_items").select("*").order("id").range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase
+            .from("audit_access_grants")
+            .select("*")
+            .order("name")
+            .order("id")
+            .range(from, to),
+        ),
+        readAllPages((from, to) =>
+          supabase
+            .from("freight_square_localities")
+            .select("id,square_id,name,position")
+            .order("position")
+            .order("id")
+            .range(from, to),
+        ),
       ]);
     if (
       [carriers, branches, squares, versions, invoices, items, access, localities].some(
@@ -172,3 +206,33 @@ export const deleteSquare = createServerFn({ method: "POST" })
       );
     return { deleted: true };
   });
+
+/**
+ * Exclui uma versão antiga de tabela de frete (função audit_delete_version do banco, que
+ * confere o perfil e religa a versão seguinte à anterior). Enquanto a função não existe no
+ * banco, devolve a explicação em vez de um erro genérico.
+ */
+export const deleteVersion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value: unknown) => versionDeleteSchema.parse(value))
+  .handler(async ({ data, context }) => {
+    // Função ainda fora dos tipos gerados do banco (pedido ao Lovable, item 4).
+    const rpc = context.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => PromiseLike<{ error: { code?: string } | null }>;
+    const result = await rpc.call(context.supabase, "audit_delete_version", { _id: data.id });
+    if (result.error)
+      throw new Error(
+        {
+          "42501": "Seu perfil não possui permissão para excluir versões de tabela.",
+          P0002: "Versão não encontrada. Atualize a tela.",
+          PGRST202: VERSION_DELETE_UNAVAILABLE,
+          "42883": VERSION_DELETE_UNAVAILABLE,
+        }[result.error.code ?? ""] ?? "Não foi possível excluir a versão. Nada foi alterado.",
+      );
+    return { deleted: true };
+  });
+
+const VERSION_DELETE_UNAVAILABLE =
+  "A exclusão de versões ainda não está habilitada no banco. Peça ao Lovable o item 4 de docs/pedido-banco-lovable.md.";
