@@ -433,7 +433,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     setTdaRows(tdaToRows(feeLists.tda));
     setTdeRows(tdeToRows(feeLists.tde));
     setTrtRows(trtToRows(feeLists.trt));
-    setFilters((old) => ({ ...old, "rule-carrier": version?.carrier_id ?? "" }));
+    setFilters((old) => ({ ...old, "rule-carrier": version?.carrier_id ?? "", "rule-square": version?.square_id ?? "" }));
     setTab("commercial");
     setModal("modal-rule");
     const config =
@@ -1230,7 +1230,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     if (id === "editor-squares")
       return (
         <div key={key} id={id} className={`editor-pane ${tab === "squares" ? "active" : ""}`}>
-          <SquareEditor />
+          <SquareEditor
+            carrierId={filters["rule-carrier"] ?? ""}
+            tableSquareIds={[...regionOrder, filters["rule-square"] ?? ""]}
+          />
         </div>
       );
     if (id === "editor-tda")

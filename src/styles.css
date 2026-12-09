@@ -4557,3 +4557,101 @@ tr.cte-alert td button {
 .square-notice {
   white-space: pre-line;
 }
+
+/* Edição das localidades de uma praça */
+.square-localities-edit {
+  margin: 0 20px 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.square-localities-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--vermelho);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.square-add {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.square-add textarea {
+  flex: 1;
+  min-height: 64px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  resize: vertical;
+}
+.square-add textarea:focus {
+  outline: none;
+  border-color: var(--verde);
+  box-shadow: 0 0 0 3px rgb(61 174 43 / 0.15);
+}
+.square-add button {
+  gap: 6px;
+  white-space: nowrap;
+}
+.square-chips.editable {
+  max-height: 260px;
+  overflow: auto;
+}
+.square-chips.editable span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.square-chips.editable span.new {
+  border-color: var(--verde);
+  background: rgb(61 174 43 / 0.1);
+}
+.square-chips.editable button {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--cinza-claro);
+}
+.square-chips.editable button svg {
+  width: 12px;
+  height: 12px;
+}
+.square-chips.editable em {
+  font-size: 13px;
+  color: var(--cinza-claro);
+}
+.square-show-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px 12px;
+  font-size: 13px;
+}
+.square-in-table {
+  margin-left: 8px;
+}
+.theme-dark .square-add textarea {
+  background: #323232;
+  border-color: #3e3f41;
+  color: #fff;
+}
