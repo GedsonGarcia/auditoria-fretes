@@ -9,6 +9,9 @@ Preciso de duas alterações no banco do projeto Auditoria de Ctes. Não altere 
 
 ## 1. CEP do destinatário nos CT-es importados (TDA por CEP)
 
+> Opcional: enquanto a coluna não existe, o app grava o CEP dentro do JSON `icms` (chave
+> `dest_cep`) e a auditoria já o usa. Com a coluna, ela passa a valer primeiro.
+
 - Tabela `public.imported_ctes`: adicionar a coluna `recipient_cep text null`, com check `recipient_cep is null or recipient_cep ~ '^\d{8}$'`.
 - Função `public.audit_import_ctes`: incluir `recipient_cep` no insert e no update (on conflict) lendo `item->>'recipient_cep'` do JSON de cada CT-e. O app já envia esse campo (8 dígitos ou null).
 - Regenerar `src/integrations/supabase/types.ts`.

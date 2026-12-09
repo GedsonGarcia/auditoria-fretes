@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import type { CteRecord } from "@/components/audit/cte-detail-data";
-import { mapImportedCte, type ImportedCteRow } from "./cte-imported";
+import { mapImportedCte, withCepInIcms, type ImportedCteRow } from "./cte-imported";
 import { cteListSchema, parseCteSearch } from "./cte-list-schema";
 import { importedCteSchema } from "./cte-xml";
 
@@ -188,7 +188,7 @@ export const importCtes = createServerFn({ method: "POST" })
   .inputValidator((value: unknown) => importSchema.parse(value))
   .handler(async ({ context, data }): Promise<CteImportBatchResult> => {
     const result = await context.supabase.rpc("audit_import_ctes", {
-      payload: { ctes: data.ctes },
+      payload: { ctes: data.ctes.map(withCepInIcms) },
     });
     if (result.error)
       throw new Error(

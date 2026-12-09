@@ -1,5 +1,6 @@
 import type { CteRecord } from "@/components/audit/cte-detail-data";
 import { mapSilverCte, type SilverCteRow } from "./cte-mapping";
+import type { ImportedCte } from "./cte-xml";
 
 /** Linha da tabela imported_ctes (CT-es importados por XML), como o banco devolve. */
 export type ImportedCteRow = {
@@ -43,6 +44,34 @@ const decimal = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 
 /**
+ * CEP do destinatário: da coluna recipient_cep, quando o banco a tiver, ou do campo
+ * `dest_cep` guardado junto do ICMS (o banco ainda não tem coluna própria para o CEP).
+ */
+export function recipientCep(row: Pick<ImportedCteRow, "recipient_cep" | "icms">): string {
+  if (row.recipient_cep && /^\d{8}$/.test(row.recipient_cep)) return row.recipient_cep;
+  const stored =
+    typeof row.icms === "object" && row.icms !== null
+      ? (row.icms as Record<string, unknown>)[CEP_IN_ICMS]
+      : null;
+  return typeof stored === "string" && /^\d{8}$/.test(stored) ? stored : "";
+}
+
+/** Chave do CEP do destinatário dentro do JSON de ICMS gravado no banco. */
+export const CEP_IN_ICMS = "dest_cep";
+
+/**
+ * O banco grava o objeto de ICMS do CT-e como veio e ainda não tem coluna para o CEP do
+ * destinatário: o CEP vai junto do ICMS para a auditoria por faixa de CEP (TDA e TRT).
+ */
+export function withCepInIcms(
+  cte: ImportedCte,
+): Omit<ImportedCte, "icms"> & { icms: Record<string, string | number | null> | null } {
+  if (!cte.recipient_cep) return cte;
+  const icms = cte.icms ?? { cst: null, base: null, rate: null, value: null };
+  return { ...cte, icms: { ...icms, [CEP_IN_ICMS]: cte.recipient_cep } };
+}
+
+/**
  * Converte o CT-e importado para o mesmo formato de linha usado pela auditoria
  * (o da fato silver), para reaproveitar o mapeamento e as regras sem duplicá-los.
  */
@@ -73,7 +102,7 @@ export function importedToSilverRow(row: ImportedCteRow): SilverCteRow {
     nr_cnpj_cpf_destinatario: row.recipient_cnpj,
     destinatario_municipio: row.recipient_city,
     destinatario_uf: row.recipient_state,
-    destinatario_cep: row.recipient_cep ?? "",
+    destinatario_cep: recipientCep(row),
     nm_municipio_inicio: row.start_city,
     sg_uf_inicio: row.start_state,
     nm_municipio_termino: row.end_city,
