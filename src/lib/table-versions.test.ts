@@ -37,7 +37,11 @@ describe("versões", () => {
         TDE: { value: null, state: "not_applicable" },
       },
       weight_bands: [{ weight: 50, value: 40 }],
-      calculation_rules: [{ component: "gris", mode: "personalizado", type: "fixo", rate: "TAS" }],
+      calculation_rules: [
+        { component: "gris", mode: "personalizado", type: "fixo", rate: "TAS" },
+        { component: "despacho", mode: "personalizado", skip_when: "minimo" },
+        { component: "pedagio", mode: "personalizado", skip_when: "drop table" },
+      ],
       configuration: { composicao: "maior", icms: "por_dentro" },
     });
     expect(form.values["GRIS (% SOBRE $ NF)"]).toEqual({ value: "0.3", na: false });
@@ -49,6 +53,8 @@ describe("versões", () => {
     const gris = form.rules.find((r) => r.key === "gris");
     expect(gris?.type).toBe("fixo");
     expect(gris?.mode).toBe("personalizado");
+    expect(form.rules.find((r) => r.key === "despacho")?.skipWhen).toBe("minimo");
+    expect(form.rules.find((r) => r.key === "pedagio")?.skipWhen).toBe("");
     expect(form.config.composicao).toBe("maior");
     expect(form.config.icms).toBe("por_dentro");
   });

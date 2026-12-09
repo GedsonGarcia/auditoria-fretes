@@ -10,6 +10,7 @@ import {
   calcTypeLabels,
   defaultRule,
   describeRule,
+  describeSkipWhen,
   isCustomized,
   isNotApplicable,
   missingFields,
@@ -21,6 +22,7 @@ import {
   type FeeRule,
   type FreightConfig,
   type PercentBase,
+  type SkipWhen,
   type WeightBand,
 } from "@/lib/freight-rules";
 
@@ -324,7 +326,14 @@ export function CalcRulesEditor({
                           {describeRule(r, values)}
                           {r.note && <small className="calc-note">{r.note}</small>}
                         </td>
-                        <td>{appliesLabels[r.applies]}</td>
+                        <td>
+                          {appliesLabels[r.applies]}
+                          {r.skipWhen && (
+                            <small className="calc-note">
+                              {describeSkipWhen(r.skipWhen, rules).replace(/^n/, "N")}
+                            </small>
+                          )}
+                        </td>
                         <td>
                           {na ? (
                             <span className="calc-chip gray">Não aplicável</span>
@@ -458,6 +467,32 @@ export function CalcRulesEditor({
                                   ))}
                                 </select>
                               </div>
+                              <div className="field">
+                                <label>Não cobrar quando</label>
+                                <select
+                                  aria-label={`Não cobrar ${r.label} quando`}
+                                  value={r.skipWhen ?? ""}
+                                  disabled={!canWrite}
+                                  onChange={(e) =>
+                                    update(r.key, { skipWhen: e.target.value as SkipWhen })
+                                  }
+                                >
+                                  <option value="">Sempre cobrar</option>
+                                  <option value="minimo">O frete mínimo for aplicado</option>
+                                  {rules
+                                    .filter(
+                                      (o) =>
+                                        o.key !== r.key &&
+                                        o.key !== "frete_peso" &&
+                                        o.key !== "frete_valor",
+                                    )
+                                    .map((o) => (
+                                      <option key={o.key} value={`fee:${o.key}`}>
+                                        {o.label} for cobrada
+                                      </option>
+                                    ))}
+                                </select>
+                              </div>
                               <div className="field calc-edit-note">
                                 <label>Observação (exceções, CEPs, cidades)</label>
                                 <input
@@ -477,6 +512,7 @@ export function CalcRulesEditor({
                               <div className="calc-edit-actions">
                                 <span className="calc-preview">
                                   <b>Resultado:</b> {describeRule(r, values)}
+                                  {r.skipWhen ? `; ${describeSkipWhen(r.skipWhen, rules)}` : ""}
                                 </span>
                                 <Button
                                   variant="outline"
@@ -600,6 +636,15 @@ export function CalcRulesEditor({
                       <small>{l.detail}</small>
                     </td>
                     <td>{brl(l.value)}</td>
+                  </tr>
+                ))}
+                {result.skipped.map((l) => (
+                  <tr key={`skip-${l.key}`} className="calc-row-na">
+                    <td>
+                      {l.label}
+                      <small>Não cobrada: {l.reason.replace(/^não cobrada /, "")}</small>
+                    </td>
+                    <td>{brl(0)}</td>
                   </tr>
                 ))}
                 {config.icms === "por_dentro" && (

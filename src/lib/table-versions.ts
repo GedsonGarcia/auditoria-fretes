@@ -1,6 +1,7 @@
 import {
   DEFAULT_CONFIG,
   DEFAULT_RULES,
+  parseSkipWhen,
   type Applies,
   type CalcType,
   type CommercialValues,
@@ -108,6 +109,7 @@ export function versionToForm(v: VersionLike): {
       maximum: str(r["maximum"]),
       applies: (str(r["applies"]) || d.applies) as Applies,
       note: str(r["note"]) || d.note,
+      skipWhen: parseSkipWhen(str(r["skip_when"])),
     };
   });
 

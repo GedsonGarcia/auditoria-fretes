@@ -374,6 +374,8 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     ["frete_peso", { label: "Frete Peso", value: base.peso }],
     ["frete_valor", { label: "Frete Valor", value: base.valor }],
     ...result.lines.map((l) => [l.key, { label: l.label, value: l.value }] as const),
+    // Taxa retirada por "não cobrar quando": auditada como zero (o transportador não deve cobrá-la).
+    ...result.skipped.map((l) => [l.key, { label: l.label, value: 0 }] as const),
     ...(result.minimoAplicado && minimumAdjust > 0
       ? [["frete_minimo", { label: "Frete mínimo (ajuste)", value: minimumAdjust }] as const]
       : []),
@@ -425,6 +427,9 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
       ? `Frete mínimo aplicado: ${brl(minimumAdjust)} somados para chegar ao mínimo da tabela.`
       : null,
     ...result.lines.map((l) => `${l.label}: ${brl(l.value)} — ${l.detail}.`),
+    ...result.skipped.map(
+      (l) => `${l.label} não cobrado (seria ${brl(l.value)}): taxa ${l.reason}.`,
+    ),
     icmsInside
       ? `ICMS por dentro: ${brl(result.icms)} (alíquota de ${String(src.icmsRate).replace(".", ",")}% informada no CT-e, sobre ${brl(result.subtotal)}).`
       : null,

@@ -32,7 +32,30 @@ export type FeeRule = {
   note: string;
   /** Taxa opcional: sem valor preenchido, simplesmente não é cobrada (não fica "faltando"). */
   optional?: boolean;
+  /**
+   * Quando a taxa deixa de ser cobrada: "" (nunca), "minimo" (frete mínimo aplicado)
+   * ou "fee:<chave>" (outra taxa foi cobrada no mesmo CT-e).
+   */
+  skipWhen?: SkipWhen;
 };
+
+export type SkipWhen = "" | "minimo" | `fee:${string}`;
+
+/** Lê o valor gravado de "não cobrar quando"; qualquer coisa fora do formato vira "". */
+export function parseSkipWhen(raw: string): SkipWhen {
+  if (raw === "minimo") return "minimo";
+  if (/^fee:[a-z0-9_]+$/.test(raw)) return raw as SkipWhen;
+  return "";
+}
+
+/** Texto da condição de exclusão, ex.: "não cobrada quando o frete mínimo é aplicado". */
+export function describeSkipWhen(skip: SkipWhen | undefined, rules: FeeRule[]): string {
+  if (!skip) return "";
+  if (skip === "minimo") return "não cobrada quando o frete mínimo é aplicado";
+  const key = skip.slice(4);
+  const other = rules.find((r) => r.key === key);
+  return `não cobrada quando ${other ? other.label : key} é cobrada`;
+}
 
 export type FreightConfig = {
   peso: "taxado" | "real";
@@ -263,6 +286,8 @@ export type SimulationInput = {
   conditional?: Partial<Record<string, { value: number; detail: string } | "rule" | "skip">>;
 };
 export type SimulationLine = { key: string; label: string; value: number; detail: string };
+/** Taxa que seria cobrada, mas foi retirada pela condição "não cobrar quando". */
+export type SkippedLine = SimulationLine & { reason: string };
 export type SimulationResult = {
   pesoCubado: number;
   pesoConsiderado: number;
@@ -271,6 +296,8 @@ export type SimulationResult = {
   freteBase: number;
   minimoAplicado: boolean;
   lines: SimulationLine[];
+  /** Taxas retiradas por "não cobrar quando" (frete mínimo aplicado ou outra taxa cobrada). */
+  skipped: SkippedLine[];
   subtotal: number;
   icms: number;
   total: number;
@@ -381,6 +408,29 @@ export function simulate(
   ctx.freteBase = round2(freteBase);
 
   const lines: SimulationLine[] = [];
+  const skipped: SkippedLine[] = [];
+  const ruleOf = (key: string) => rules.find((r) => r.key === key);
+  // Retira as taxas cuja condição "não cobrar quando outra taxa for cobrada" se cumpriu.
+  // Na ordem das regras: uma taxa já retirada não retira outra (evita ciclo A↔B zerar as duas).
+  const dropByOtherFee = (added: SimulationLine[]) => {
+    const kept: SimulationLine[] = [];
+    added.forEach((line, i) => {
+      const skip = ruleOf(line.key)?.skipWhen ?? "";
+      if (skip.startsWith("fee:")) {
+        const other = skip.slice(4);
+        const charged =
+          lines.some((l) => l.key === other) ||
+          kept.some((l) => l.key === other) ||
+          added.slice(i + 1).some((l) => l.key === other);
+        if (charged) {
+          skipped.push({ ...line, reason: describeSkipWhen(skip, rules) });
+          return;
+        }
+      }
+      kept.push(line);
+    });
+    return kept;
+  };
   const charge = (list: FeeRule[]) => {
     const added: SimulationLine[] = [];
     for (const r of list) {
@@ -400,11 +450,17 @@ export function simulate(
       if (isNotApplicable(r, values)) continue;
       if (r.applies === "condicional" && !input.condicionais && decision !== "rule") continue;
       const value = applyRule(r, values, ctx);
-      if (value > 0)
-        added.push({ key: r.key, label: r.label, value, detail: describeRule(r, values) });
+      if (value <= 0) continue;
+      const line = { key: r.key, label: r.label, value, detail: describeRule(r, values) };
+      if (r.skipWhen === "minimo" && minimoAplicado) {
+        skipped.push({ ...line, reason: describeSkipWhen(r.skipWhen, rules) });
+        continue;
+      }
+      added.push(line);
     }
-    lines.push(...added);
-    return added.reduce((sum, l) => sum + l.value, 0);
+    const kept = dropByOtherFee(added);
+    lines.push(...kept);
+    return kept.reduce((sum, l) => sum + l.value, 0);
   };
   const fees = rules.filter((r) => r.key !== "frete_peso" && r.key !== "frete_valor");
   // Taxas sobre o frete sem imposto (TAC) entram por último, depois do frete mínimo.
@@ -414,6 +470,15 @@ export function simulate(
   if (config.minimoSobre === "total" && minimo !== null && subtotal < minimo) {
     subtotal = minimo;
     minimoAplicado = true;
+    // O mínimo cobre o total: taxas "não cobrar quando o frete mínimo é aplicado" saem
+    // da decomposição (o subtotal continua sendo o mínimo).
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const r = ruleOf(lines[i]!.key);
+      if (r?.skipWhen === "minimo") {
+        skipped.push({ ...lines[i]!, reason: describeSkipWhen(r.skipWhen, rules) });
+        lines.splice(i, 1);
+      }
+    }
   }
   ctx.freteSemImposto = subtotal;
   subtotal = round2(subtotal + charge(fees.filter(onTotal)));
@@ -429,6 +494,7 @@ export function simulate(
     freteBase: ctx.freteBase,
     minimoAplicado,
     lines,
+    skipped,
     subtotal,
     icms,
     total: round2(subtotal + icms),
@@ -451,6 +517,7 @@ export function ruleToRecord(r: FeeRule, values: CommercialValues): Record<strin
     maximum: r.maximum,
     applies: r.applies,
     note: r.note,
+    skip_when: r.skipWhen ?? "",
     formula: describeRule(r, values),
   };
 }
@@ -469,5 +536,5 @@ export function isCustomized(r: FeeRule) {
     "maximum",
     "applies",
   ];
-  return keys.some((k) => d[k] !== r[k]);
+  return keys.some((k) => d[k] !== r[k]) || (d.skipWhen ?? "") !== (r.skipWhen ?? "");
 }
