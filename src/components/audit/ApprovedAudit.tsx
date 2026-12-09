@@ -76,8 +76,10 @@ import {
   feeListsFromConfig,
   tdaToRows,
   tdeToRows,
+  trtToRows,
   validateTda,
   validateTde,
+  validateTrt,
   type TdaRow,
   type TdeRow,
 } from "@/lib/fee-lists";
@@ -291,8 +293,9 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const [freightConfig, setFreightConfig] = useState<FreightConfig>(DEFAULT_CONFIG);
   const [tableSearch, setTableSearch] = useState("");
   const [editingVersion, setEditingVersion] = useState<string | null>(null);
-  // Guias 5 e 6: listas específicas de TDA e TDE da versão (configuration.tda_list / tde_list).
+  // Guias 5, 6 e 7: listas específicas de TDA, TDE e TRT da versão (configuration.tda_list / tde_list / trt_list).
   const [tdaRows, setTdaRows] = useState<TdaRow[]>([]);
+  const [trtRows, setTrtRows] = useState<TdaRow[]>([]);
   const [tdeRows, setTdeRows] = useState<TdeRow[]>([]);
   const [cteSearchState, updateCteSearch] = useCteSearchState();
   const ctePeriod = cteSearchState.draft;
@@ -425,10 +428,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       ...Object.fromEntries(regions.map((r) => [r.squareId, slotKey(r)])),
     });
     setEditingVersion(version?.id ?? null);
-    // A nova versão herda as listas TDA/TDE da versão de origem.
+    // A nova versão herda as listas TDA/TDE/TRT da versão de origem.
     const feeLists = feeListsFromConfig(version?.configuration);
     setTdaRows(tdaToRows(feeLists.tda));
     setTdeRows(tdeToRows(feeLists.tde));
+    setTrtRows(trtToRows(feeLists.trt));
     setFilters((old) => ({ ...old, "rule-carrier": version?.carrier_id ?? "" }));
     setTab("commercial");
     setModal("modal-rule");
@@ -568,11 +572,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       } else if (id === "save-rule") {
         const tda = validateTda(tdaRows);
         const tde = validateTde(tdeRows);
-        if (tda.errors.length || tde.errors.length) {
-          setTab(tda.errors.length ? "tda" : "tde");
-          setMessage(
-            `Tabela não salva. Corrija a lista ${tda.errors.length ? "TDA" : "TDE"}: ${(tda.errors.length ? tda.errors : tde.errors).slice(0, 3).join(" ")}`,
-          );
+        const trt = validateTrt(trtRows);
+        const listError = ([["tda", "TDA", tda.errors], ["tde", "TDE", tde.errors], ["trt", "TRT", trt.errors]] as [string, string, string[]][]).find(([, , errors]) => errors.length > 0);
+        if (listError) {
+          setTab(listError[0]);
+          setMessage(`Tabela não salva. Corrija a lista ${listError[1]}: ${listError[2].slice(0, 3).join(" ")}`);
           return;
         }
         const pendingRegions = regionOrder.length ? unsavedRegions() : [];
@@ -592,7 +596,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           regionOrder.map((squareId) => ({ squareId, ...(slots[squareId] ?? { values: {}, bands: [] }) })),
         );
         const calculation_rules = rules.map((r) => ruleToRecord(r, base.values));
-        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente", tda_list: tda.entries, tde_list: tde.entries }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
+        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente", tda_list: tda.entries, tde_list: tde.entries, trt_list: trt.entries }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
       } else if (file) {
         const result = await importFile(file);
         setImportResult(result);
@@ -1239,6 +1243,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       return (
         <div key={key} id={id} className={`editor-pane ${tab === "tde" ? "active" : ""}`}>
           <FeeListsEditor kind="tde" rows={tdeRows} onChange={setTdeRows} canWrite={canWrite} />
+        </div>
+      );
+    if (id === "editor-trt")
+      return (
+        <div key={key} id={id} className={`editor-pane ${tab === "trt" ? "active" : ""}`}>
+          <FeeListsEditor kind="trt" rows={trtRows} onChange={setTrtRows} canWrite={canWrite} />
         </div>
       );
     if (id === "editor-calculation")
