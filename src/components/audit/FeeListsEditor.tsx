@@ -26,9 +26,9 @@ const COPY = {
   },
   tde: {
     title: "TDE por destinatário",
-    sub: "Valores de TDE por destinatário (pelo CNPJ). Quando há lista, ela substitui a TDE genérica da Tabela Comercial (nunca somam).",
+    sub: "Valores de TDE por destinatário (pelo CNPJ ou CPF). Quando há lista, ela substitui a TDE genérica da Tabela Comercial (nunca somam).",
     button: "Importar lista TDE",
-    help: "Copie do Excel 3 colunas: NOME DO DESTINATÁRIO | CNPJ | VALOR, com ou sem cabeçalho. Se alguma linha estiver errada, nada é importado.",
+    help: "Copie do Excel 3 colunas: NOME DO DESTINATÁRIO | CNPJ ou CPF | VALOR, com ou sem cabeçalho. Se alguma linha estiver errada, nada é importado.",
     empty: "Nenhum destinatário na lista. Sem lista, vale a regra de TDE da Tabela Comercial.",
   },
 } as const;
@@ -188,7 +188,7 @@ export function FeeListsEditor(props: Props) {
               ) : (
                 <tr>
                   <th>Nome do destinatário</th>
-                  <th>CNPJ</th>
+                  <th>CNPJ / CPF</th>
                   <th>Valor</th>
                   <th />
                 </tr>
@@ -225,7 +225,7 @@ export function FeeListsEditor(props: Props) {
                 props.rows.map((r, i) => (
                   <tr key={i}>
                     <td>{input(i, "name", r.name, "Nome")}</td>
-                    <td>{input(i, "cnpj", r.cnpj, "CNPJ", "00.000.000/0000-00")}</td>
+                    <td>{input(i, "cnpj", r.cnpj, "CNPJ ou CPF", "00.000.000/0000-00")}</td>
                     <td>{input(i, "value", r.value, "Valor", "0,00")}</td>
                     <td>
                       <button

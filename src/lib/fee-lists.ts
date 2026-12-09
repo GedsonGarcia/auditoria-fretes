@@ -26,7 +26,8 @@ export const tdaEntrySchema = z.object({
 });
 export const tdeEntrySchema = z.object({
   name: z.string().max(200),
-  cnpj: z.string().regex(/^\d{14}$/),
+  /** CNPJ (14 dígitos) ou CPF (11 dígitos) do destinatário. */
+  cnpj: z.string().regex(/^(\d{11}|\d{14})$/),
   value: z.number().nonnegative().max(1_000_000),
 });
 
@@ -63,6 +64,40 @@ export function validCnpj(value: string): boolean {
     return r < 2 ? 0 : 11 - r;
   };
   return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
+}
+
+export function validCpf(value: string): boolean {
+  const d = value.replace(/\D/g, "");
+  if (!/^\d{11}$/.test(d) || /^(\d)\1{10}$/.test(d)) return false;
+  const calc = (len: number) => {
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += Number(d[i]) * (len + 1 - i);
+    const r = (sum * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  return calc(9) === Number(d[9]) && calc(10) === Number(d[10]);
+}
+
+/**
+ * Documento do destinatário da lista TDE: CNPJ com 14 dígitos ou CPF com 11. Aceita o CPF
+ * completado com zeros no formato de CNPJ (00.020.771/7976-72 = CPF 207.717.976-72), como
+ * alguns sistemas exportam, e zeros à esquerda cortados pelo Excel. Null se não for válido.
+ */
+export function tdeDocument(raw: string): string | null {
+  const digits = raw.replace(/\.0+$/, "").replace(/\D/g, "");
+  if (digits.length < 9 || digits.length > 14) return null;
+  const cnpj = digits.padStart(14, "0");
+  if (digits.length > 11 && validCnpj(cnpj)) return cnpj;
+  if (cnpj.startsWith("000") && validCpf(cnpj.slice(3))) return cnpj.slice(3);
+  if (validCnpj(cnpj)) return cnpj;
+  return null;
+}
+
+/** Formas do mesmo documento: CPF também aparece completado com zeros como CNPJ. */
+function documentKeys(digits: string): string[] {
+  if (digits.length === 11) return [digits, `000${digits}`];
+  if (digits.length === 14 && digits.startsWith("000")) return [digits, digits.slice(3)];
+  return [digits];
 }
 
 const UFS = new Set(
@@ -134,7 +169,28 @@ export function validateTda(rows: TdaRow[]): { entries: TdaEntry[]; errors: stri
   return { entries, errors };
 }
 
-/** Valida as linhas da guia TDE (CNPJ obrigatório e válido, sem CNPJ repetido com outro valor). */
+/**
+ * Por que o CNPJ da lista TDE foi recusado, com o valor como veio da planilha, para o usuário
+ * saber o que corrigir (notação científica do Excel, CPF, letras, dígitos a mais ou dígito
+ * verificador que não confere).
+ */
+export function cnpjProblem(raw: string): string {
+  const value = raw.trim();
+  const digits = value.replace(/\.0+$/, "").replace(/\D/g, "");
+  if (!value) return "CNPJ vazio.";
+  if (/^\d+([.,]\d+)?E\+?\d+$/i.test(value))
+    return `CNPJ "${value}" veio em notação científica do Excel e perdeu dígitos. Formate a coluna CNPJ como Texto (ou Número sem casas decimais) e copie de novo.`;
+  if (/[a-z]/i.test(value))
+    return `CNPJ "${value}" tem letras. Informe só os dígitos do CNPJ (14) ou do CPF (11).`;
+  if (digits.length > 14) return `CNPJ "${value}" tem ${digits.length} dígitos (o CNPJ tem 14).`;
+  if (digits.length < 9)
+    return `CNPJ "${value}" tem só ${digits.length} dígitos (o CNPJ tem 14 e o CPF, 11).`;
+  if (digits.length <= 11)
+    return `CPF "${value}" não existe: os dígitos verificadores não conferem. Confira se algum número foi digitado errado.`;
+  return `CNPJ "${value}" não existe: os dígitos verificadores não conferem (nem como CNPJ, nem como CPF). Confira se algum número foi digitado errado.`;
+}
+
+/** Valida as linhas da guia TDE (CNPJ ou CPF obrigatório e válido, sem repetição com outro valor). */
 export function validateTde(rows: TdeRow[]): { entries: TdeEntry[]; errors: string[] } {
   const entries: TdeEntry[] = [];
   const errors: string[] = [];
@@ -142,9 +198,9 @@ export function validateTde(rows: TdeRow[]): { entries: TdeEntry[]; errors: stri
   rows.forEach((row, i) => {
     const line = `Linha ${i + 1}`;
     if (!row.name.trim() && !row.cnpj.trim() && !row.value.trim()) return;
-    const cnpj = row.cnpj.replace(/\.0+$/, "").replace(/\D/g, "").padStart(14, "0");
-    if (!validCnpj(cnpj)) {
-      errors.push(`${line}: CNPJ inválido.`);
+    const cnpj = tdeDocument(row.cnpj);
+    if (!cnpj) {
+      errors.push(`${line}: ${cnpjProblem(row.cnpj)}`);
       return;
     }
     const value = parseMoneyBr(row.value);
@@ -154,7 +210,10 @@ export function validateTde(rows: TdeRow[]): { entries: TdeEntry[]; errors: stri
     }
     const seen = byCnpj.get(cnpj);
     if (seen !== undefined) {
-      if (seen !== value) errors.push(`${line}: CNPJ ${cnpj} repetido com outro valor.`);
+      if (seen !== value)
+        errors.push(
+          `${line}: ${cnpj.length === 11 ? "CPF" : "CNPJ"} ${cnpj} repetido com outro valor.`,
+        );
       return;
     }
     byCnpj.set(cnpj, value);
@@ -207,7 +266,7 @@ export function parseTdaPaste(text: string): { rows: TdaRow[]; error?: string } 
 /** Lista TDE colada do Excel: NOME DO DESTINATÁRIO | CNPJ | VALOR. Tudo ou nada. */
 export function parseTdePaste(text: string): { rows: TdeRow[]; error?: string } {
   const lines = pastedRows(text);
-  const format = "Formato esperado: NOME DO DESTINATÁRIO | CNPJ | VALOR (3 colunas).";
+  const format = "Formato esperado: NOME DO DESTINATÁRIO | CNPJ ou CPF | VALOR (3 colunas).";
   if (!lines.length) return { rows: [], error: `Nada para importar. ${format}` };
   const body =
     looksHeader(lines[0]!, /nome|destinatario|cnpj|valor/) && !/\d{11,}/.test(lines[0]!.join(""))
@@ -218,7 +277,16 @@ export function parseTdePaste(text: string): { rows: TdeRow[]; error?: string } 
     return { rows: [], error: `Todas as linhas devem ter 3 colunas. ${format}` };
   const rows = body.map(([name = "", cnpj = "", value = ""]) => ({ name, cnpj, value }));
   const { errors } = validateTde(rows);
-  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
+  if (errors.length)
+    return {
+      rows: [],
+      error: [
+        `${errors.length} linha(s) com problema:`,
+        ...errors.slice(0, 10),
+        ...(errors.length > 10 ? [`… e mais ${errors.length - 10}.`] : []),
+        `Formato do documento: CNPJ com 14 dígitos ou CPF com 11, com ou sem pontuação (12.345.678/0001-95, 12345678000195 ou 123.456.789-09; CPF completado com zeros, como 00.012.345/6789-09, também vale). ${format}`,
+      ].join("\n"),
+    };
   return { rows };
 }
 
@@ -304,8 +372,9 @@ export function matchTda(
 export function matchTde(list: TdeEntry[], recipient: { cnpj: string; name: string }): FeeMatch {
   const cnpj = recipient.cnpj.replace(/\D/g, "");
   const name = norm(recipient.name);
-  if (cnpj.length === 14) {
-    const hit = list.find((e) => e.cnpj === cnpj);
+  if (cnpj.length === 14 || cnpj.length === 11) {
+    const keys = documentKeys(cnpj);
+    const hit = list.find((e) => keys.includes(e.cnpj));
     if (hit)
       return {
         kind: "charge",

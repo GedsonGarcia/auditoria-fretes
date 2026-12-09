@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { versionSchema } from "./audit-schemas";
 import {
+  cnpjProblem,
   feeListsFromConfig,
   matchTda,
   matchTde,
@@ -9,6 +10,7 @@ import {
   parseTdaPaste,
   parseTdePaste,
   tdaToRows,
+  tdeDocument,
   tdeToRows,
   validCnpj,
   validateTda,
@@ -111,13 +113,47 @@ describe("Lista TDE", () => {
     expect(validateTde(r.rows).entries).toEqual([{ name: "Cliente X", cnpj: CNPJ, value: 15 }]);
   });
 
+  it("explica por que o CNPJ foi recusado", () => {
+    expect(cnpjProblem("1,12223E+13")).toContain("notação científica");
+    expect(cnpjProblem("123.456.789-00")).toContain("CPF");
+    expect(cnpjProblem("12.ABC.345/01DE-35")).toContain("letras");
+    expect(cnpjProblem("1122233300018")).toContain("dígitos verificadores");
+    expect(cnpjProblem("123")).toContain("só 3 dígitos");
+  });
+
   it("recusa CNPJ inválido e CNPJ repetido com outro valor", () => {
-    expect(parseTdePaste("Cliente X\t11222333000182\t15").error).toContain("CNPJ inválido");
+    expect(parseTdePaste("Cliente X\t11222333000182\t15").error).toContain("dígitos verificadores");
     const { errors } = validateTde([
       { name: "A", cnpj: CNPJ, value: "15" },
       { name: "B", cnpj: CNPJ, value: "16" },
     ]);
     expect(errors[0]).toContain("repetido com outro valor");
+  });
+
+  it("aceita CPF, inclusive completado com zeros no formato de CNPJ", () => {
+    expect(tdeDocument("00.020.771/7976-72")).toBe("20771797672");
+    expect(tdeDocument("207.717.976-72")).toBe("20771797672");
+    expect(tdeDocument("2077179767")).toBeNull();
+    expect(tdeDocument("045.100.518-08")).toBe("04510051808");
+    expect(tdeDocument("4510051808")).toBe("04510051808");
+    expect(tdeDocument("38.485.069/0001-25")).toBe("38485069000125");
+    expect(tdeDocument("00.020.771/7976-73")).toBeNull();
+    const r = parseTdePaste(
+      "GILBERTO ALVES DE OLIVEIRA\t00.020.771/7976-72 \tR$ 60,00\nANIZIO\t38.485.069/0001-25 \tR$ 40,00",
+    );
+    expect(r.error).toBeUndefined();
+    expect(validateTde(r.rows).entries.map((e) => e.cnpj)).toEqual([
+      "20771797672",
+      "38485069000125",
+    ]);
+  });
+
+  it("casa CPF do CT-e com o CPF da lista nas duas formas", () => {
+    const list = [{ name: "Gilberto", cnpj: "20771797672", value: 60 }];
+    expect(matchTde(list, { cnpj: "20771797672", name: "" })).toMatchObject({ value: 60 });
+    expect(matchTde(list, { cnpj: "00020771797672", name: "" })).toMatchObject({ value: 60 });
+    const padded = [{ name: "Afonso", cnpj: "00000659648610", value: 150 }];
+    expect(matchTde(padded, { cnpj: "00659648610", name: "" })).toMatchObject({ value: 150 });
   });
 
   it("casa pelo CNPJ e não cobra destinatário fora da lista", () => {

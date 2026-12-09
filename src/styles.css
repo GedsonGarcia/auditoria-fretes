@@ -4554,3 +4554,6 @@ tr.cte-alert td button {
   font-size: 9px;
   color: var(--blue);
 }
+.square-notice {
+  white-space: pre-line;
+}
