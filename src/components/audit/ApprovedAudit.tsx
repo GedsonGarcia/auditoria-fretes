@@ -132,6 +132,10 @@ function findClass(node: LayoutNode, name: string): LayoutNode | undefined {
   }
   return undefined;
 }
+function hasId(node: LayoutNode, id: string): boolean {
+  if (typeof node === "string") return false;
+  return node.attrs["id"] === id || node.children.some((c) => hasId(c, id));
+}
 function kpiIcon(label: string): LucideIcon {
   const t = label.toLowerCase();
   if (t.includes("alerta") || t.includes("diverg")) return TriangleAlert;
@@ -1015,6 +1019,13 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         <div key={key} className="content">
           <AuditSettings onCarrier={() => setModal("modal-carrier")} />
         </div>
+      );
+    // Condições / tabelas cadastradas: mesma rolagem da relação de CT-es (topo e rodapé).
+    if (cls === "table-wrap" && view === "tables" && hasId(node, "rule-list"))
+      return (
+        <DualScroll key={key} className={cls}>
+          {children.map((c, i) => render(c, `${key}-${i}`))}
+        </DualScroll>
       );
     if (id === "cte-table-wrap")
       return (
