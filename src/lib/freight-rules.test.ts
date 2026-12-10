@@ -8,7 +8,7 @@ import {
   TAC_PERCENT_FIELD,
   simulate,
   type CommercialValues,
-  type FeeRule,
+  type SkipWhen,
 } from "./freight-rules";
 
 const values: CommercialValues = {
@@ -147,7 +147,7 @@ describe("TAC — adicional de frete", () => {
 });
 
 describe("Não cobrar quando", () => {
-  const withSkip = (key: string, skipWhen: FeeRule["skipWhen"]) =>
+  const withSkip = (key: string, skipWhen: SkipWhen) =>
     DEFAULT_RULES.map((r) => (r.key === key ? { ...r, skipWhen } : r));
   const small = { nf: 1000, pesoReal: 20, m3: 0, condicionais: false, aliquotaIcms: 0 };
   const big = { nf: 10000, pesoReal: 120, m3: 0.5, condicionais: false, aliquotaIcms: 0 };
@@ -200,3 +200,26 @@ describe("Não cobrar quando", () => {
 });
 
 const round = (n: number) => Math.round(n * 100) / 100;
+
+describe("TAC por último", () => {
+  it("taxa sobre o frete sem imposto (TRT) não inclui a TAC, e a TAC inclui o TRT", () => {
+    const rules = DEFAULT_RULES.map((r) =>
+      r.key === "trt"
+        ? { ...r, base: "frete_sem_imposto" as const, minimum: "", applies: "sempre" as const }
+        : r,
+    );
+    const v: CommercialValues = {
+      ...values,
+      TRT: { value: "10", na: false },
+      [TAC_PERCENT_FIELD]: { value: "4.5", na: false },
+    };
+    const input = { nf: 10000, pesoReal: 120, m3: 0.5, condicionais: false, aliquotaIcms: 0 };
+    const r = simulate(input, v, bands, rules, DEFAULT_CONFIG);
+    const get = (k: string) => r.lines.find((l) => l.key === k)?.value ?? 0;
+    // Frete 145 + GRIS 30 + pedágio 9 + despacho 12 = 196 → TRT 10% = 19,60
+    expect(get("trt")).toBe(19.6);
+    // TAC 4,5% × (196 + 19,60) = 9,70
+    expect(get("tac")).toBe(9.7);
+    expect(r.total).toBe(225.3);
+  });
+});
