@@ -4,7 +4,7 @@ import { ApprovedAudit } from "@/components/audit/ApprovedAudit";
 export const Route = createFileRoute("/tabelas-frete")({
   head: () => ({
     meta: [
-      { title: "Tabelas de Frete | Auditoria de Fretes · Rede ANCORA" },
+      { title: "Tabelas de Frete | Auditoria Inteligente de Fretes · Rede ANCORA" },
       {
         name: "description",
         content:
