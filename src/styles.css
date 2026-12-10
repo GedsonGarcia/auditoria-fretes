@@ -4722,3 +4722,40 @@ tr.cte-alert td button {
 .history-actions button {
   gap: 6px;
 }
+
+/* Importação de fatura por transportadora + número (aba Importar Faturas). */
+.invoice-entry {
+  display: grid;
+  gap: 12px;
+}
+.invoice-entry-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.invoice-entry .field {
+  display: grid;
+  gap: 4px;
+}
+.invoice-entry textarea {
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.invoice-entry-file,
+.invoice-entry-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.invoice-entry-optional summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.invoice-entry .error-note {
+  color: var(--red);
+}

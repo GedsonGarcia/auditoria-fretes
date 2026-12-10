@@ -36,6 +36,7 @@ import { CteDetails, CteRows } from "./CteDetails";
 import { CteImportButton } from "./CteImportButton";
 import { DualScroll } from "./DualScroll";
 import { Overview } from "./Overview";
+import { InvoiceImport } from "./InvoiceImport";
 import { TacCommercialCard } from "./TacCommercialCard";
 import { RegionBar } from "./RegionBar";
 import {
@@ -992,6 +993,16 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           <Overview onOpenCte={setSelectedCte} />
         </section>
       );
+    if (id === "view-upload") {
+      const historyPanel = children.find(
+        (c) => typeof c !== "string" && String(c.attrs["class"] ?? "").includes("table-panel"),
+      );
+      return (
+        <section key={key} className="view active" id={id}>
+          <InvoiceImport history={historyPanel ? render(historyPanel, `${key}-history`) : null} />
+        </section>
+      );
+    }
     if (id === "view-alerts")
       return (
         <section key={key} className="view active" id={id}>

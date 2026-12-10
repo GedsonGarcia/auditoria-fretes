@@ -2,6 +2,8 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { mutationSchema } from "./audit-schemas";
 import {
+  cteNumbersFromRows,
+  cteNumbersFromText,
   buildInvoices,
   invoiceSheetSchema,
   parseInvoiceSheet,
@@ -271,5 +273,28 @@ describe("validação de cadastro", () => {
     expect(result.success).toBe(true);
     if (result.success && result.data.kind === "version")
       expect(result.data.value.calculation_rules[0]?.["formula"]).toBe("PENDENTE");
+  });
+});
+
+describe("números de CT-e da fatura digitada", () => {
+  it("lê a coluna de CT-e do cabeçalho e ignora as demais", () => {
+    expect(
+      cteNumbersFromRows([
+        ["Nº CT-e", "Valor", "Emissão"],
+        ["0001001", "1.234,56", "01/12/2026"],
+        ["1002", "10,00", "02/12/2026"],
+        ["1001", "", ""],
+      ]),
+    ).toEqual(["1001", "1002"]);
+  });
+
+  it("sem cabeçalho, aceita colunas, vírgulas e chaves, sem datas nem valores", () => {
+    const key = "3".repeat(44);
+    expect(cteNumbersFromText(`1001\n1002, 1003\n${key}\n01/12/2026\n1.234,56`)).toEqual([
+      "1001",
+      "1002",
+      "1003",
+      key,
+    ]);
   });
 });
