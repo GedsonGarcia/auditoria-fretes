@@ -378,3 +378,33 @@ export function buildInvoices(
   }
   return { invoices, problems, missing: missingList };
 }
+
+/**
+ * Números de CT-e de uma lista colada ou de um arquivo (planilha/CSV/texto) para a importação
+ * por transportadora + número da fatura. Usa a coluna de CT-e do cabeçalho quando houver;
+ * sem cabeçalho, lê todas as células. Ignora textos, repetições e zeros à esquerda.
+ */
+export function cteNumbersFromRows(rows: string[][]): string[] {
+  const header = rows.findIndex((r) => r.some((c) => /[a-z]/i.test(c)));
+  const names = header >= 0 ? rows[header]!.map(norm) : [];
+  const notOther = (n: string) => !/data|emissao|vencimento|valor|total|vlr|fatura|nf/.test(n);
+  let col = names.findIndex(
+    (n) => (n.includes("cte") || n.includes("conhecimento") || n.includes("chave")) && notOther(n),
+  );
+  if (col < 0) col = names.findIndex((n) => /^(n|no|nro|num|numero)$/.test(n));
+  // Sem coluna identificada: só células numéricas (nunca datas ou valores em R$).
+  const cells =
+    col >= 0
+      ? rows.slice(header + 1).map((r) => r[col] ?? "")
+      : rows
+          .flat()
+          .filter((c) => /^[\d\s,;|.]+$/.test(c.trim()) && !(c.includes(".") && c.includes(",")));
+  const seen = new Set<string>();
+  for (const c of cells) for (const n of splitCteNumbers(c)) if (!/^0+$/.test(n)) seen.add(n);
+  return [...seen];
+}
+
+/** Números de CT-e de um texto colado (uma coluna do Excel, linhas, vírgulas ou espaços). */
+export function cteNumbersFromText(text: string): string[] {
+  return cteNumbersFromRows(text.split(/\r?\n/).map((line) => line.split("\t")));
+}

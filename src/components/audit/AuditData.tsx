@@ -10,7 +10,7 @@ import {
   deleteVersion,
   deleteSquare,
 } from "@/lib/audit.functions";
-import { parseInvoiceSheet } from "@/lib/invoice-sheet";
+import { parseInvoiceSheet, type SheetInvoice } from "@/lib/invoice-sheet";
 import type { InvoiceImportResult } from "@/lib/invoice-import";
 import { readSpreadsheetRows } from "@/lib/xlsx";
 import {
@@ -47,6 +47,8 @@ const DataContext = createContext<{
   deleteSquare: (id: string) => Promise<void>;
   deleteVersion: (id: string) => Promise<void>;
   importFile: (file: File) => Promise<InvoiceImportResult>;
+  /** Importa uma fatura digitada: transportadora, número e os números dos CT-es. */
+  importInvoice: (invoice: SheetInvoice, source: string) => Promise<InvoiceImportResult>;
 } | null>(null);
 export function AuditDataProvider({ children }: { children: ReactNode }) {
   const { user } = useAuditSession();
@@ -100,6 +102,11 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
           if (file.size > 5_000_000) throw new Error("O arquivo excede o limite de 5 MB.");
           const invoices = parseInvoiceSheet(await readSpreadsheetRows(file));
           const result = await importFn({ data: { file_name: file.name, invoices } });
+          await client.invalidateQueries({ queryKey: ["audit-data"] });
+          return result;
+        },
+        importInvoice: async (invoice, source) => {
+          const result = await importFn({ data: { file_name: source, invoices: [invoice] } });
           await client.invalidateQueries({ queryKey: ["audit-data"] });
           return result;
         },
