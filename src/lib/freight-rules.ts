@@ -96,6 +96,7 @@ export const COMMERCIAL_FIELDS = [
 ];
 
 /** Adicional de frete (TAC): taxa emergencial ou temporária, em % ou em R$ por CT-e. */
+export const TAC_KEY = "tac";
 export const TAC_PERCENT_FIELD = "ADICIONAL DE FRETE - TAC (%)";
 export const TAC_FIXED_FIELD = "ADICIONAL DE FRETE - TAC (R$)";
 
@@ -200,7 +201,7 @@ export const DEFAULT_RULES: FeeRule[] = [
     altRate: "TRF (R$)",
     applies: "condicional",
   }),
-  rule("tac", "TAC — adicional de frete", "percentual", TAC_PERCENT_FIELD, {
+  rule(TAC_KEY, "TAC — adicional de frete", "percentual", TAC_PERCENT_FIELD, {
     base: "frete_sem_imposto",
     altType: "fixo",
     altRate: TAC_FIXED_FIELD,
@@ -463,10 +464,14 @@ export function simulate(
     return kept.reduce((sum, l) => sum + l.value, 0);
   };
   const fees = rules.filter((r) => r.key !== "frete_peso" && r.key !== "frete_valor");
-  // Taxas sobre o frete sem imposto (TAC) entram por último, depois do frete mínimo.
+  // Ordem: (1) taxas comuns; frete mínimo sobre o total; (2) taxas sobre o frete sem imposto
+  // (ex.: TRT personalizado), que não incluem a TAC; (3) TAC por último, sobre o frete
+  // sem imposto com todas as outras taxas.
+  const isTac = (r: FeeRule) => r.key === TAC_KEY;
   const onTotal = (r: FeeRule) =>
-    r.base === "frete_sem_imposto" || (Boolean(r.altType) && r.altBase === "frete_sem_imposto");
-  let subtotal = round2(ctx.freteBase + charge(fees.filter((r) => !onTotal(r))));
+    !isTac(r) &&
+    (r.base === "frete_sem_imposto" || (Boolean(r.altType) && r.altBase === "frete_sem_imposto"));
+  let subtotal = round2(ctx.freteBase + charge(fees.filter((r) => !isTac(r) && !onTotal(r))));
   if (config.minimoSobre === "total" && minimo !== null && subtotal < minimo) {
     subtotal = minimo;
     minimoAplicado = true;
@@ -482,6 +487,8 @@ export function simulate(
   }
   ctx.freteSemImposto = subtotal;
   subtotal = round2(subtotal + charge(fees.filter(onTotal)));
+  ctx.freteSemImposto = subtotal;
+  subtotal = round2(subtotal + charge(fees.filter(isTac)));
   const icms =
     config.icms === "por_dentro" && input.aliquotaIcms > 0 && input.aliquotaIcms < 100
       ? round2(subtotal / (1 - input.aliquotaIcms / 100) - subtotal)
