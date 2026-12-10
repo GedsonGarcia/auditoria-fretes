@@ -1057,9 +1057,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           <img className="top-logo" src={LOGO_URL} alt="Rede ANCORA" />
           <div className="top-title">
             <span className="top-eyebrow">Logística · Rede ANCORA</span>
-            <h1>
-              Auditoria de Fretes · <span>{names[view]}</span>
-            </h1>
+            <h1>Auditoria Inteligente de Fretes</h1>
             <span className="top-sub">
               <i className="dot" aria-hidden="true" />
               {loading

@@ -586,6 +586,54 @@ h1 {
   gap: 14px;
   margin-bottom: 15px;
 }
+.panels.panels-even {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+.kpis.kpis-overview {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+/* Ranking em barras horizontais (Visão Geral): uma série, sem legenda. */
+.rank-bars {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.rank-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+  border-radius: 4px;
+}
+.rank-bars li:hover {
+  background: var(--softblue);
+}
+.rank-label {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-track {
+  height: 12px;
+  display: block;
+}
+.rank-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--blue);
+  border-radius: 0 4px 4px 0;
+}
+.rank-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.5em;
+  text-align: right;
+}
 .panel {
   background: var(--approved-10);
   border: 1px solid var(--line);
@@ -2430,10 +2478,18 @@ td {
   padding-top: 10px;
   padding-bottom: 10px;
 }
-.topbar .top-title { flex: 1 1 240px; }
-.topbar .settings-commands { flex-wrap: wrap; max-width: 100%; }
+.topbar .top-title {
+  flex: 1 1 240px;
+}
+.topbar .settings-commands {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
 @media (max-width: 1000px) {
-  .topbar .settings-commands { width: 100%; justify-content: flex-end; }
+  .topbar .settings-commands {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 /* Botão de alternância de tema no rodapé do menu */

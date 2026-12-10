@@ -81,6 +81,33 @@ function exportOverview(records: CteRecord[], period: Filters) {
   URL.revokeObjectURL(url);
 }
 
+/** Barras horizontais (uma série): rótulo, barra proporcional ao maior valor e o número. */
+function RankBars({
+  rows,
+  empty,
+  label,
+}: {
+  rows: { label: string; value: number; title: string }[];
+  empty: string;
+  label: string;
+}) {
+  if (!rows.length) return <div className="empty">{empty}</div>;
+  const peak = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <ol className="rank-bars" aria-label={label}>
+      {rows.map((r) => (
+        <li key={r.label} title={r.title}>
+          <span className="rank-label">{r.label}</span>
+          <span className="rank-track">
+            <span className="rank-fill" style={{ width: `${(r.value / peak) * 100}%` }} />
+          </span>
+          <b className="rank-value">{num(r.value)}</b>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /**
  * Visão Geral: indicadores dos CT-es importados e das faturas no período escolhido. Os filtros
  * só consultam ao clicar em Buscar; cada CT-e é auditado pela tabela de frete vigente.
@@ -198,7 +225,7 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
       <div className="page-head">
         <div>
           <div className="eyebrow">CONTROLE E CONFORMIDADE</div>
-          <h1>Auditoria Inteligente de Fretes</h1>
+          <h1>Visão Geral</h1>
           <p className="subtitle">
             Conciliação de CT-es, faturas e tabelas comerciais das transportadoras.
           </p>
@@ -304,11 +331,21 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
           </span>
         </span>
       </form>
-      <div className="kpis">
+      <div className="kpis kpis-overview">
         <div className="kpi">
           <div className="kpi-label">CT-es na base</div>
           <div className="kpi-val">{kpi(num(stats.ctes))}</div>
           <div className="kpi-foot">Documentos recebidos no período</div>
+        </div>
+        <div className="kpi green">
+          <div className="kpi-label">CT-es auditados</div>
+          <div className="kpi-val">{kpi(num(stats.audited))}</div>
+          <div className="kpi-foot">Comparados com a tabela vigente</div>
+        </div>
+        <div className="kpi amber">
+          <div className="kpi-label">CT-es sem auditoria</div>
+          <div className="kpi-val">{kpi(num(stats.unaudited))}</div>
+          <div className="kpi-foot">Sem tabela vigente ou com dados faltando</div>
         </div>
         <div className="kpi green">
           <div className="kpi-label">CT-es associados a faturas</div>
@@ -392,6 +429,52 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
                 {loaded ? "Nenhum ponto de atenção no período." : status || "—"}
               </div>
             )}
+          </div>
+        </div>
+      </div>
+      <div className="panels panels-even">
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <div className="panel-title">Transportadoras com mais erros</div>
+              <div className="panel-sub">
+                CT-es auditados com divergência da tabela, por transportadora (10 maiores)
+              </div>
+            </div>
+            <span className="tag red">Só auditados</span>
+          </div>
+          <div className="panel-body">
+            <RankBars
+              label="CT-es com erro por transportadora"
+              empty={loaded ? "Nenhum CT-e auditado com erro no período." : status || "—"}
+              rows={stats.carrierErrors.map((c) => ({
+                label: c.name,
+                value: c.errors,
+                title: `${c.name}: ${num(c.errors)} de ${num(c.audited)} CT-e(s) auditados com erro (${Math.round((c.errors / c.audited) * 100)}%)`,
+              }))}
+            />
+          </div>
+        </div>
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <div className="panel-title">Tipos de erro</div>
+              <div className="panel-sub">
+                CT-es auditados por componente que não bateu com a tabela
+              </div>
+            </div>
+            <span className="tag red">Só auditados</span>
+          </div>
+          <div className="panel-body">
+            <RankBars
+              label="CT-es por tipo de erro"
+              empty={loaded ? "Nenhum CT-e auditado com erro no período." : status || "—"}
+              rows={stats.errorTypes.map((e) => ({
+                label: e.label,
+                value: e.ctes,
+                title: `${e.label}: ${num(e.ctes)} CT-e(s)`,
+              }))}
+            />
           </div>
         </div>
       </div>

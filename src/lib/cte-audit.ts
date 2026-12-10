@@ -48,7 +48,7 @@ const COMPONENT_ALIASES: Record<string, string[]> = {
   trf: ["TRF"],
   tac: ["TAC", "ADICIONAL DE FRETE", "ADICIONAL FRETE", "TAXA ADICIONAL"],
 };
-const aliasKey = (name: string) => {
+export const aliasKey = (name: string) => {
   const n = normalizeLocality(name).toUpperCase();
   return Object.entries(COMPONENT_ALIASES).find(([, names]) => names.includes(n))?.[0];
 };
