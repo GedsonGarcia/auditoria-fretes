@@ -14,9 +14,6 @@ import {
   Settings,
   Search,
   Pencil,
-  Sun,
-  Moon,
-  Monitor,
   TriangleAlert,
   Wallet,
   Link2,
@@ -37,6 +34,7 @@ import { CteImportButton } from "./CteImportButton";
 import { DualScroll } from "./DualScroll";
 import { Overview } from "./Overview";
 import { InvoiceImport } from "./InvoiceImport";
+import { DashRail, DashTopo, useMenuCollapsed } from "./DashShell";
 import { TacCommercialCard } from "./TacCommercialCard";
 import { RegionBar } from "./RegionBar";
 import {
@@ -111,14 +109,7 @@ import { errorMessage } from "@/lib/audit-schemas";
 import { parseInvoiceSheet } from "@/lib/invoice-sheet";
 import { buildXlsx, readSpreadsheetRows } from "@/lib/xlsx";
 
-const LOGO_URL =
-  "https://cdn.redeancora.com.br/Manual_da_Marca/Logotipo_Oficial/Logotipo_Oficial_Rede_ANCORA.png";
 type ThemeMode = "system" | "light" | "dark";
-const themeOptions: { mode: ThemeMode; label: string; Icon: LucideIcon }[] = [
-  { mode: "system", label: "Seguir o sistema", Icon: Monitor },
-  { mode: "light", label: "Claro", Icon: Sun },
-  { mode: "dark", label: "Escuro", Icon: Moon },
-];
 function textOf(node: LayoutNode): string {
   return typeof node === "string" ? node : node.children.map(textOf).join(" ");
 }
@@ -161,41 +152,6 @@ function panelIcon(title: string): { Icon: LucideIcon; tone: "" | "red" | "green
   if (t.includes("fatura")) return { Icon: Files, tone: "" };
   return { Icon: FileText, tone: "" };
 }
-function LiveClock() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 15000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const time = now
-    ? now.toLocaleTimeString("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "--:--";
-  return (
-    <div className="live-clock" aria-label={`Hora de Brasília ${time}`}>
-      <b>{time}</b>
-      <span>
-        Hora de Brasília
-        <br />
-        ao vivo
-      </span>
-    </div>
-  );
-}
-function todayLabel() {
-  return new Date().toLocaleDateString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
 type LayoutNode =
   | string
   | { tag: string; attrs: Record<string, string | number | boolean>; children: LayoutNode[] };
@@ -270,7 +226,7 @@ function Options({ values }: { values: string[] }) {
 }
 const dateBrIso = (value: string) => value.split("-").reverse().join("/");
 export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: CteRecord[] }) {
-  const { data, canWrite, save, importFile, error, loading, deleteVersion } = useAuditData();
+  const { data, canWrite, save, importFile, error, loading, deleteVersion, updatedAt } = useAuditData();
   const [historyNotice, setHistoryNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
   const removeVersion = async (v: { id: string; valid_from: string; valid_until: string | null }, label: string) => {
@@ -494,7 +450,6 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     }));
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
   const [systemDark, setSystemDark] = useState(false);
-  const [today, setToday] = useState("");
   useEffect(() => {
     const stored = window.localStorage.getItem("ancora-theme");
     if (stored === "light" || stored === "dark" || stored === "system") setThemeMode(stored);
@@ -502,7 +457,6 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     setSystemDark(media.matches);
     const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
     media.addEventListener("change", onChange);
-    setToday(todayLabel());
     return () => media.removeEventListener("change", onChange);
   }, []);
   const chooseTheme = (mode: ThemeMode) => {
@@ -510,6 +464,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     window.localStorage.setItem("ancora-theme", mode);
   };
   const dark = themeMode === "dark" || (themeMode === "system" && systemDark);
+  const [menuCollapsed, toggleMenu] = useMenuCollapsed();
   const [bands, setBands] = useState([{ weight: "", value: "" }]);
   const copySlot = (slot: RegionSlot): RegionSlot => ({
     values: Object.fromEntries(Object.entries(slot.values).map(([k, v]) => [k, { ...v }])),
@@ -972,7 +927,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     }
     if (tag === "body")
       return (
-        <div key={key} className={`app ${dark ? "theme-dark" : ""}`} onKeyDown={onEnterNext}>
+        <div key={key} className={`app dash ${dark ? "theme-dark" : ""} ${menuCollapsed ? "menu-recolhido" : ""}`} onKeyDown={onEnterNext}>
           {children.map((c, i) => render(c, `${key}-${i}`))}
           <InvoiceCtesDialog
             invoice={data.invoices.find((v) => v.id === openInvoiceId) ?? null}
@@ -1042,58 +997,18 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           emptyText={cteEmptyText}
         />
       );
-    if (cls === "side-foot")
+    if (cls === "sidebar")
       return (
-        <div key={key} className="side-foot">
-          <Button
-            variant="approved"
-            size="approved"
-            className={`settings-link ${view === "settings" ? "active" : ""}`}
-            asChild
-          >
-            <Link to="/configuracoes" title="Configurações">
-              <Settings />
-              <span className="nav-text">Configurações</span>
-            </Link>
-          </Button>
-          <span className="side-label">Tema</span>
-          <div className="theme-switch" role="group" aria-label="Tema">
-            {themeOptions.map(({ mode, label, Icon }) => (
-              <button
-                key={mode}
-                type="button"
-                title={label}
-                aria-label={label}
-                aria-pressed={themeMode === mode}
-                onClick={() => chooseTheme(mode)}
-              >
-                <Icon />
-              </button>
-            ))}
-          </div>
-        </div>
+        <DashRail
+          key={key}
+          view={view}
+          collapsed={menuCollapsed}
+          onToggle={toggleMenu}
+          themeMode={themeMode}
+          onTheme={chooseTheme}
+        />
       );
-    if (cls === "topbar")
-      return (
-        <header key={key} className="topbar">
-          <img className="top-logo" src={LOGO_URL} alt="Rede ANCORA" />
-          <div className="top-title">
-            <span className="top-eyebrow">Logística · Rede ANCORA</span>
-            <h1>Auditoria Inteligente de Fretes</h1>
-            <span className="top-sub">
-              <i className="dot" aria-hidden="true" />
-              {loading
-                ? "Carregando cadastros…"
-                : "Cadastros e CT-es importados por XML no Lovable Cloud"}
-              {today && ` · ${today}`}
-            </span>
-          </div>
-          <div className="top-actions">
-            <UserMenu />
-            <LiveClock />
-          </div>
-        </header>
-      );
+    if (cls === "topbar") return <DashTopo key={key} updatedAt={updatedAt} loading={loading} />;
     if (id === "crumb-current") return <b key={key}>{names[view]}</b>;
     if (cls === "brand" || cls === "nav-label") return null;
     if (cls === "kpi-label") {

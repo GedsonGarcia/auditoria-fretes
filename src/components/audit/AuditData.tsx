@@ -40,6 +40,8 @@ const DataContext = createContext<{
   canWrite: boolean;
   admin: boolean;
   loading: boolean;
+  /** Quando os cadastros foram lidos do banco (ms); 0 antes da primeira carga. */
+  updatedAt: number;
   error: string;
   save: (value: unknown) => Promise<void>;
   saveSquare: (value: unknown) => Promise<void>;
@@ -75,6 +77,7 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
         canWrite: admin || data.roles.includes("transportes"),
         admin,
         loading: query.isLoading && Boolean(user),
+        updatedAt: query.dataUpdatedAt,
         error: query.error ? errorMessage(query.error) : "",
         save: async (value) => {
           const checked = mutationSchema.parse(value);
