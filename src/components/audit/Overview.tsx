@@ -1,9 +1,22 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
-import { Download, Search } from "lucide-react";
+import { ChevronDown, Download, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SectionHead, TOPO_TOOLS_ID } from "./DashShell";
+import {
+  Donut,
+  MonthColumns,
+  Num,
+  RankBars,
+  Ring,
+  Sparkline,
+  fmtBrl,
+  fmtBrlShort,
+  fmtInt,
+} from "./DashCharts";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { cteHasAlert, formatFreight, type CteRecord } from "./cte-detail-data";
@@ -13,23 +26,52 @@ import { linkInvoices } from "@/lib/cte-mapping";
 import { errorMessage } from "@/lib/audit-schemas";
 import { auditInvoice } from "@/lib/invoice-audit";
 import { alertSeverity, cteDifference, overviewStats } from "@/lib/overview-stats";
+import {
+  branchCards,
+  branchStates,
+  heroStats,
+  recordBranchId,
+  recordCarrierId,
+  resultSlices,
+  toggleSelection,
+  vsAverage,
+} from "@/lib/overview-dash";
 import { buildXlsx } from "@/lib/xlsx";
 
-type Filters = { from: string; to: string; carrier: string; branch: string };
+type Period = { from: string; to: string };
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const num = (v: number) => v.toLocaleString("pt-BR");
 const dateBr = (v: string | undefined) => (v ? v.split("-").reverse().join("/") : "—");
 
+const todayBrasilia = (now = new Date()) =>
+  now.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+type Preset = "30d" | "mes" | "2m";
+const PRESETS: { key: Preset; label: string }[] = [
+  { key: "30d", label: "30 dias" },
+  { key: "mes", label: "Mês atual" },
+  { key: "2m", label: "2 meses" },
+];
+/** Período de cada botão do topo, sempre até hoje (horário de Brasília). */
+export function presetPeriod(preset: Preset, now = new Date()): Period {
+  const to = todayBrasilia(now);
+  if (preset === "2m") return defaultOverviewPeriod(now);
+  if (preset === "mes") return { from: `${to.slice(0, 8)}01`, to };
+  const d = new Date(`${to}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 29);
+  return { from: d.toISOString().slice(0, 10), to };
+}
+
 /** Período inicial: do primeiro dia do mês anterior até hoje (horário de Brasília). */
-export function defaultOverviewPeriod(now = new Date()): { from: string; to: string } {
-  const to = now.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+export function defaultOverviewPeriod(now = new Date()): Period {
+  const to = todayBrasilia(now);
   const [y, m] = to.split("-").map(Number) as [number, number];
   const from = m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
   return { from, to };
 }
 
-function exportOverview(records: CteRecord[], period: Filters) {
+function exportOverview(records: CteRecord[], period: Period) {
   const header = [
     "Nº CT-e",
     "Emissão",
@@ -81,83 +123,189 @@ function exportOverview(records: CteRecord[], period: Filters) {
   URL.revokeObjectURL(url);
 }
 
-/** Barras horizontais (uma série): rótulo, barra proporcional ao maior valor e o número. */
-function RankBars({
-  rows,
-  empty,
+type Option = { id: string; label: string };
+
+/** Seleção múltipla com busca, "Selecionar todos" e "Limpar" (lista vazia = todas). */
+function Drop({
   label,
+  all,
+  options,
+  value,
+  onChange,
 }: {
-  rows: { label: string; value: number; title: string }[];
-  empty: string;
   label: string;
+  all: string;
+  options: Option[];
+  value: string[];
+  onChange: (next: string[]) => void;
 }) {
-  if (!rows.length) return <div className="empty">{empty}</div>;
-  const peak = Math.max(1, ...rows.map((r) => r.value));
+  const [open, setOpen] = useState(false);
+  const [term, setTerm] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)
+      )
+        setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const needle = term.trim().toLowerCase();
+  const shown = options.filter((o) => !needle || o.label.toLowerCase().includes(needle));
+  const summary =
+    value.length === 0
+      ? all
+      : value.length === 1
+        ? (options.find((o) => o.id === value[0])?.label ?? all)
+        : `${value.length} selecionadas`;
   return (
-    <ol className="rank-bars" aria-label={label}>
-      {rows.map((r) => (
-        <li key={r.label} title={r.title}>
-          <span className="rank-label">{r.label}</span>
-          <span className="rank-track">
-            <span className="rank-fill" style={{ width: `${(r.value / peak) * 100}%` }} />
-          </span>
-          <b className="rank-value">{num(r.value)}</b>
-        </li>
-      ))}
-    </ol>
+    <div className="drop" ref={ref}>
+      <span className="drop-label">{label}</span>
+      <button
+        type="button"
+        className={`drop-btn ${value.length ? "on" : ""}`}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{summary}</span>
+        <ChevronDown aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="drop-menu" role="dialog" aria-label={label}>
+          <input
+            type="search"
+            placeholder="Buscar…"
+            value={term}
+            autoFocus
+            onChange={(e) => setTerm(e.target.value)}
+          />
+          <div className="drop-acts">
+            <button type="button" onClick={() => onChange(options.map((o) => o.id))}>
+              Selecionar todos
+            </button>
+            <button type="button" onClick={() => onChange([])}>
+              Limpar
+            </button>
+          </div>
+          <ul>
+            {shown.map((o) => (
+              <li key={o.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={value.includes(o.id)}
+                    onChange={() => onChange(toggleSelection(value, o.id, true))}
+                  />
+                  <span>{o.label}</span>
+                </label>
+              </li>
+            ))}
+            {!shown.length && <li className="drop-none">Nada encontrado.</li>}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
+/** Variação do dia sobre a média, com seta; `badUp` pinta de Vermelho quando subir é ruim. */
+function Versus({ value, average, badUp }: { value: number; average: number; badUp?: boolean }) {
+  const v = vsAverage(value, average);
+  if (v === null) return <span className="vs">sem média</span>;
+  const tone = v === 0 ? "" : badUp && v > 0 ? "ruim" : !badUp && v > 0 ? "bom" : "";
+  return (
+    <span className={`vs ${tone}`}>
+      {v > 0 ? "▲" : v < 0 ? "▼" : "="} {Math.abs(v).toLocaleString("pt-BR")}% vs. média
+    </span>
+  );
+}
+
+const SLICE_COLORS: Record<string, string> = {
+  conforme: "var(--verde)",
+  acima: "var(--vermelho)",
+  abaixo: "#668A9E",
+  pendente: "#9AA2A5",
+};
+
 /**
- * Visão Geral: indicadores dos CT-es importados e das faturas no período escolhido. Os filtros
- * só consultam ao clicar em Buscar; cada CT-e é auditado pela tabela de frete vigente.
+ * Visão Geral no padrão dos dashboards da Logística Nacional. Busca os CT-es do período
+ * (botões do topo ou datas no painel de filtros), audita cada um pela tabela vigente e filtra
+ * na tela por transportadora e por UF das filiais.
  */
 export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void }) {
   const { data } = useAuditData();
   const { user } = useAuditSession();
   const fetchCtes = useServerFn(listOverviewCtes);
-  const initial = useMemo(() => ({ ...defaultOverviewPeriod(), carrier: "", branch: "" }), []);
-  const [draft, setDraft] = useState<Filters>(initial);
-  const [applied, setApplied] = useState<Filters>(initial);
+  const [preset, setPreset] = useState<Preset | "custom">("2m");
+  const [period, setPeriod] = useState<Period>(() => presetPeriod("2m"));
+  const [draft, setDraft] = useState<Period>(period);
+  const [carriers, setCarriers] = useState<string[]>([]);
+  const [ufs, setUfs] = useState<string[]>([]);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [nonce, setNonce] = useState(0);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  useEffect(() => setTools(document.getElementById(TOPO_TOOLS_ID)), []);
   const enabled = Boolean(user) && data.roles.length > 0;
 
-  const carrierCnpj = data.carriers.find((c) => c.id === applied.carrier)?.cnpj;
-  const branchCnpj = data.branches.find((b) => b.id === applied.branch)?.cnpj;
   const query = useQuery({
-    queryKey: [
-      "overview-ctes",
-      applied.from,
-      applied.to,
-      carrierCnpj ?? "",
-      branchCnpj ?? "",
-      nonce,
-    ],
-    queryFn: () =>
-      fetchCtes({ data: { from: applied.from, to: applied.to, carrierCnpj, branchCnpj } }),
+    queryKey: ["overview-ctes", period.from, period.to, nonce],
+    queryFn: () => fetchCtes({ data: { from: period.from, to: period.to } }),
     enabled,
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,
   });
 
-  const audited = useMemo(
+  const all = useMemo(
     () =>
       linkInvoices(query.data?.records ?? [], data.items, data.invoices).map((r) =>
         auditCte(r, data),
       ),
     [query.data, data],
   );
-  const stats = useMemo(() => overviewStats(audited, applied), [audited, applied]);
+  const states = useMemo(() => branchStates(data.branches), [data.branches]);
+  const branchIds = useMemo(
+    () => new Set(states.filter((s) => ufs.includes(s.uf)).flatMap((s) => s.ids)),
+    [states, ufs],
+  );
+  const records = useMemo(
+    () =>
+      all.filter(
+        (r) =>
+          (!carriers.length || carriers.includes(recordCarrierId(r, data.carriers) ?? "")) &&
+          (!ufs.length || branchIds.has(recordBranchId(r, data.branches) ?? "")),
+      ),
+    [all, carriers, ufs, branchIds, data.carriers, data.branches],
+  );
+  const stats = useMemo(() => overviewStats(records, period), [records, period]);
+  const hero = useMemo(
+    () => heroStats(records, period, todayBrasilia(), data.branches),
+    [records, period, data.branches],
+  );
+  const cards = useMemo(
+    () => branchCards(records, data.branches, period),
+    [records, data.branches, period],
+  );
+  const slices = useMemo(
+    () => resultSlices(records).map((s) => ({ ...s, color: SLICE_COLORS[s.key]! })),
+    [records],
+  );
 
-  // Faturas emitidas no período, da transportadora e da filial escolhidas.
+  // Faturas emitidas no período, das transportadoras e filiais escolhidas.
   const invoices = data.invoices.filter(
     (v) =>
-      v.issued_on >= applied.from &&
-      v.issued_on <= applied.to &&
-      (!applied.carrier || v.carrier_id === applied.carrier) &&
-      (!applied.branch ||
-        data.items.some((i) => i.invoice_id === v.id && i.branch_id === applied.branch)),
+      v.issued_on >= period.from &&
+      v.issued_on <= period.to &&
+      (!carriers.length || carriers.includes(v.carrier_id)) &&
+      (!ufs.length ||
+        data.items.some((i) => i.invoice_id === v.id && branchIds.has(i.branch_id ?? ""))),
   );
   const invoiceAudits = invoices.map((v) =>
     auditInvoice(
@@ -170,15 +318,8 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
   const waiting = invoiceAudits.filter((a) => a.waiting).length;
   const missing = invoiceAudits.reduce((n, a) => n + a.missing.length, 0);
 
-  const pendingFilters = JSON.stringify(draft) !== JSON.stringify(applied);
-  const search = () => {
-    if (draft.from > draft.to) return;
-    if (pendingFilters) setApplied(draft);
-    else setNonce((n) => n + 1);
-  };
   const loaded = Boolean(query.data);
-  const kpi = (value: string) => (loaded ? value : query.isFetching ? "…" : "—");
-  const peak = Math.max(1, ...stats.months.map((m) => m.ctes));
+  const filterCount = carriers.length + ufs.length + (preset === "custom" ? 1 : 0);
   const status = !user
     ? "Entre para consultar os indicadores."
     : !data.roles.length
@@ -187,269 +328,357 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         ? "Consultando e auditando os CT-es do período…"
         : query.error
           ? errorMessage(query.error)
-          : pendingFilters
-            ? "Filtros alterados · clique em Buscar"
-            : loaded
-              ? `${dateBr(applied.from)} a ${dateBr(applied.to)} · ${num(stats.ctes)} CT-e(s)${query.data?.truncated ? " (limite de 20.000 atingido: reduza o período)" : ""}`
-              : "";
+          : loaded
+            ? `${dateBr(period.from)} a ${dateBr(period.to)} · ${num(stats.ctes)} CT-e(s)${query.data?.truncated ? " (limite de 20.000 atingido: reduza o período)" : ""}`
+            : "";
+  const empty = loaded ? "Nenhum CT-e auditado com erro no filtro." : status || "—";
+
+  const choosePreset = (p: Preset) => {
+    const next = presetPeriod(p);
+    setPreset(p);
+    setDraft(next);
+    if (next.from === period.from && next.to === period.to) setNonce((n) => n + 1);
+    else setPeriod(next);
+  };
+  const applyCustom = () => {
+    if (draft.from > draft.to) return;
+    setPreset("custom");
+    setPeriod(draft);
+  };
+  const clearFilters = () => {
+    setCarriers([]);
+    setUfs([]);
+    choosePreset("2m");
+  };
+  // Clique na barra de transportadora: mesma regra da linha das filiais.
+  const pickCarrier = (name: string, additive: boolean) => {
+    const match = records.find((r) => r.carrier === name && recordCarrierId(r, data.carriers));
+    const id = match ? recordCarrierId(match, data.carriers) : null;
+    if (id) setCarriers((c) => toggleSelection(c, id, additive));
+  };
+  const carrierName = new Map(data.carriers.map((c) => [c.id, c.legal_name]));
+  const selectedNames = new Set(carriers.map((id) => carrierName.get(id)));
 
   const insights = [
     stats.above.count > 0 && {
+      tone: "vermelho",
       title: `${num(stats.above.count)} CT-e(s) cobrados acima da tabela`,
       text: `Diferença total de ${brl(stats.above.amount)} a favor da transportadora.`,
     },
     stats.below.count > 0 && {
+      tone: "",
       title: `${num(stats.below.count)} CT-e(s) cobrados abaixo da tabela`,
       text: `Diferença total de ${brl(stats.below.amount)}. Confira se a tabela cadastrada está atualizada.`,
     },
     stats.pending > 0 && {
+      tone: "",
       title: `${num(stats.pending)} CT-e(s) sem auditoria concluída`,
       text: "Sem tabela vigente ou com dados faltando no CT-e. Veja o motivo na Central de Alertas.",
     },
     stats.topCarrier && {
+      tone: "vermelho",
       title: `Transportadora com mais alertas: ${stats.topCarrier.name}`,
       text: `${num(stats.topCarrier.alerts)} alerta(s) no período.`,
     },
     (waiting > 0 || missing > 0) && {
+      tone: "",
       title: `${num(missing)} CT-e(s) de fatura ainda não importados`,
       text: `${num(waiting)} fatura(s) aguardando a importação de todos os CT-es.`,
     },
     stats.open > 0 && {
+      tone: "verde",
       title: `${num(stats.open)} CT-e(s) sem fatura`,
       text: "CT-es recebidos no período que ainda não estão em nenhuma fatura importada.",
     },
-  ].filter((i): i is { title: string; text: string } => Boolean(i));
+  ].filter((i): i is { tone: string; title: string; text: string } => Boolean(i));
+
+  const conformesPct = hero.audited ? (hero.conformes / hero.audited) * 100 : 0;
+  const show = (v: number, format = fmtInt) => (loaded ? <Num value={v} format={format} /> : "—");
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="eyebrow">CONTROLE E CONFORMIDADE</div>
-          <h1>Visão Geral</h1>
-          <p className="subtitle">
-            Conciliação de CT-es, faturas e tabelas comerciais das transportadoras.
+      {tools &&
+        createPortal(
+          <>
+            <div className="periodo" role="group" aria-label="Período">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  aria-pressed={preset === p.key}
+                  onClick={() => choosePreset(p.key)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={`btn-filtros ${panelOpen ? "on" : ""}`}
+              aria-expanded={panelOpen}
+              aria-controls="ov-filtros"
+              onClick={() => setPanelOpen((o) => !o)}
+            >
+              <SlidersHorizontal aria-hidden="true" />
+              Filtros
+              {filterCount > 0 && <span className="badge">{filterCount}</span>}
+            </button>
+          </>,
+          tools,
+        )}
+
+      <SectionHead
+        title="Visão Geral"
+        text={<span role="status">{status}</span>}
+        actions={
+          <>
+            <Button
+              variant="approved"
+              size="approved"
+              type="button"
+              className="btn"
+              disabled={!records.length}
+              onClick={() => exportOverview(records, period)}
+            >
+              <Download />
+              Exportar dados
+            </Button>
+            <Button variant="approved" size="approved" className="btn btn-primary" asChild>
+              <Link to="/importar-faturas">＋ Importar fatura</Link>
+            </Button>
+          </>
+        }
+      />
+
+      {panelOpen && (
+        <form
+          id="ov-filtros"
+          className="pf"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyCustom();
+          }}
+        >
+          <Drop
+            label="Transportadora"
+            all="Todas"
+            options={data.carriers.map((c) => ({ id: c.id, label: c.legal_name }))}
+            value={carriers}
+            onChange={setCarriers}
+          />
+          <div className="field">
+            <label htmlFor="ov-from">De</label>
+            <input
+              id="ov-from"
+              type="date"
+              value={draft.from}
+              max={draft.to}
+              onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="ov-to">Até</label>
+            <input
+              id="ov-to"
+              type="date"
+              value={draft.to}
+              min={draft.from}
+              onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))}
+            />
+          </div>
+          <span className="pf-acts">
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={!enabled || draft.from > draft.to}
+            >
+              Aplicar período
+            </button>
+            <button type="button" className="btn btn-sm" onClick={clearFilters}>
+              Limpar filtros
+            </button>
+          </span>
+        </form>
+      )}
+
+      <section className="hero" aria-label="Resumo do período">
+        <div className="hero-main">
+          <div className="hero-big">
+            <b>{show(hero.freight, fmtBrl)}</b>
+            <span>em fretes no período</span>
+          </div>
+          {loaded && (
+            <span className={`selo ${hero.above > 0 ? "alerta" : ""}`}>
+              {hero.above > 0
+                ? `${fmtBrlShort(hero.above)} cobrados acima da tabela`
+                : "Nenhuma cobrança acima da tabela"}
+            </span>
+          )}
+          <p className="hero-sum">
+            {loaded ? (
+              <>
+                <b>{fmtInt(hero.ctes)}</b> CT-e(s) de <b>{fmtInt(hero.carriers)}</b>{" "}
+                transportadora(s) para <b>{fmtInt(hero.branches)}</b> filial(is). Auditados{" "}
+                <b>{fmtInt(hero.audited)}</b>, com divergência da tabela em{" "}
+                <b>{fmtInt(hero.divergent)}</b>
+                {hero.below > 0 && (
+                  <>
+                    {" "}
+                    (abaixo da tabela: <b>{fmtBrlShort(hero.below)}</b>)
+                  </>
+                )}
+                .
+              </>
+            ) : (
+              status || "—"
+            )}
           </p>
         </div>
-        <div className="actions">
-          <Button
-            variant="approved"
-            size="approved"
-            type="button"
-            className="btn"
-            disabled={!audited.length}
-            onClick={() => exportOverview(audited, applied)}
-          >
-            <Download />
-            Exportar dados
-          </Button>
-          <Button variant="approved" size="approved" className="btn btn-primary" asChild>
-            <Link to="/importar-faturas">＋ Importar fatura</Link>
-          </Button>
+        <div className="hero-ring-box">
+          <Ring pct={conformesPct} label="CONFORMES" />
+          <ul className="hero-legend">
+            <li>
+              <i className="verde" /> Conformes <b>{fmtInt(hero.conformes)}</b>
+            </li>
+            <li>
+              <i className="claro" /> Com divergência <b>{fmtInt(hero.divergent)}</b>
+            </li>
+          </ul>
         </div>
-      </div>
-      <form
-        className="filters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          search();
-        }}
-      >
-        <span className="filter-title">Filtros executivos</span>
-        <div className="field">
-          <label htmlFor="ov-from">Período inicial</label>
-          <input
-            id="ov-from"
-            type="date"
-            value={draft.from}
-            max={draft.to}
-            onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="ov-to">Período final</label>
-          <input
-            id="ov-to"
-            type="date"
-            value={draft.to}
-            min={draft.from}
-            onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="ov-carrier">Transportadora</label>
-          <select
-            id="ov-carrier"
-            value={draft.carrier}
-            onChange={(e) => setDraft((d) => ({ ...d, carrier: e.target.value }))}
-          >
-            <option value="">Todas</option>
-            {data.carriers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.legal_name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="ov-branch">Filial Rede ANCORA</label>
-          <select
-            id="ov-branch"
-            value={draft.branch}
-            onChange={(e) => setDraft((d) => ({ ...d, branch: e.target.value }))}
-          >
-            <option value="">Todas</option>
-            {data.branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <span className="cte-search-actions">
-          <Button
-            type="submit"
-            variant="approved"
-            size="approved"
-            className="btn btn-primary"
-            disabled={!enabled || query.isFetching || draft.from > draft.to}
-          >
-            <Search aria-hidden="true" />
-            {query.isFetching ? "Buscando…" : "Buscar"}
-          </Button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              setDraft(initial);
-              setApplied(initial);
-            }}
-          >
-            Limpar filtros
-          </button>
-          <span className="filter-meta" role="status">
-            {status}
+        <div className="hero-day">
+          <span className="hero-day-title">
+            DIA ANTERIOR FECHADO{hero.day ? ` · ${dateBr(hero.day.date)}` : ""}
           </span>
-        </span>
-      </form>
+          {hero.day ? (
+            <>
+              <div>
+                <b>{fmtInt(hero.day.figures.ctes)}</b> CT-es
+                <Versus value={hero.day.figures.ctes} average={hero.day.average.ctes} />
+              </div>
+              <div>
+                <b>{fmtBrlShort(hero.day.figures.freight)}</b> frete cobrado
+                <Versus value={hero.day.figures.freight} average={hero.day.average.freight} />
+              </div>
+              <div>
+                <b>{fmtInt(hero.day.figures.divergent)}</b> com divergência
+                <Versus
+                  value={hero.day.figures.divergent}
+                  average={hero.day.average.divergent}
+                  badUp
+                />
+              </div>
+            </>
+          ) : (
+            <div>Sem CT-es em dias fechados no período.</div>
+          )}
+        </div>
+      </section>
+
+      {states.length > 0 && (
+        <div className="uf-row" role="group" aria-label="Filiais por UF">
+          <button type="button" aria-pressed={!ufs.length} onClick={() => setUfs([])}>
+            Todas filiais
+          </button>
+          {states.map((s) => (
+            <button
+              key={s.uf}
+              type="button"
+              aria-pressed={ufs.includes(s.uf)}
+              onClick={(e) => setUfs((u) => toggleSelection(u, s.uf, e.ctrlKey || e.metaKey))}
+            >
+              {s.uf}
+            </button>
+          ))}
+          <span className="uf-hint">clique seleciona · Ctrl+clique soma ou tira</span>
+        </div>
+      )}
+
       <div className="kpis kpis-overview">
         <div className="kpi">
           <div className="kpi-label">CT-es na base</div>
-          <div className="kpi-val">{kpi(num(stats.ctes))}</div>
+          <div className="kpi-val">{show(stats.ctes)}</div>
           <div className="kpi-foot">Documentos recebidos no período</div>
         </div>
-        <div className="kpi green">
+        <div className="kpi verde">
           <div className="kpi-label">CT-es auditados</div>
-          <div className="kpi-val">{kpi(num(stats.audited))}</div>
+          <div className="kpi-val">{show(stats.audited)}</div>
           <div className="kpi-foot">Comparados com a tabela vigente</div>
         </div>
-        <div className="kpi amber">
+        <div className="kpi">
           <div className="kpi-label">CT-es sem auditoria</div>
-          <div className="kpi-val">{kpi(num(stats.unaudited))}</div>
+          <div className="kpi-val">{show(stats.unaudited)}</div>
           <div className="kpi-foot">Sem tabela vigente ou com dados faltando</div>
         </div>
-        <div className="kpi green">
+        <div className="kpi verde">
           <div className="kpi-label">CT-es associados a faturas</div>
-          <div className="kpi-val">{kpi(num(stats.linked))}</div>
+          <div className="kpi-val">{show(stats.linked)}</div>
           <div className="kpi-foot">Com vínculo identificado</div>
         </div>
-        <div className="kpi amber">
+        <div className="kpi">
           <div className="kpi-label">CT-es sem fatura</div>
-          <div className="kpi-val">{kpi(num(stats.open))}</div>
+          <div className="kpi-val">{show(stats.open)}</div>
           <div className="kpi-foot">Aguardando conciliação</div>
         </div>
-        <div className="kpi red">
+        <div className="kpi vermelho">
           <div className="kpi-label">Alertas de auditoria</div>
-          <div className="kpi-val">{kpi(num(stats.alerts))}</div>
+          <div className="kpi-val">{show(stats.alerts)}</div>
           <div className="kpi-foot">Divergências e auditorias pendentes</div>
         </div>
         <div className="kpi">
           <div className="kpi-label">Valor faturado</div>
-          <div className="kpi-val">{data.invoices.length || loaded ? brl(invoiced) : "—"}</div>
+          <div className="kpi-val">
+            {data.invoices.length || loaded ? <Num value={invoiced} format={fmtBrl} /> : "—"}
+          </div>
           <div className="kpi-foot">{num(invoices.length)} fatura(s) emitida(s) no período</div>
         </div>
       </div>
-      <div className="panels">
+
+      <div className="dash-grid">
         <div className="panel">
           <div className="panel-head">
             <div>
               <div className="panel-title">Volume de CT-es e alertas</div>
               <div className="panel-sub">CT-es recebidos e alertas por mês de emissão</div>
             </div>
-            <span className="tag">Visão mensal</span>
           </div>
           <div className="panel-body">
-            <div className="chart">
-              {stats.months.map((m) => (
-                <div
-                  className="month-col"
-                  key={m.key}
-                  title={`${m.label}: ${num(m.ctes)} CT-e(s), ${num(m.alerts)} alerta(s)`}
-                >
-                  <div className="bars">
-                    <div className="bar blue" style={{ height: `${(m.ctes / peak) * 100}%` }} />
-                    <div className="bar alert" style={{ height: `${(m.alerts / peak) * 100}%` }} />
-                  </div>
-                  <div className="month">
-                    {m.label}
-                    {loaded && <b className="month-count">{num(m.ctes)}</b>}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="chart-legend">
-              <span>
-                <i className="approved-inline-10" />
-                CT-es recebidos
-              </span>
-              <span>
-                <i className="approved-inline-11" />
-                Alertas identificados
-              </span>
-            </div>
+            <MonthColumns months={loaded ? stats.months : []} />
           </div>
         </div>
         <div className="panel">
           <div className="panel-head">
             <div>
-              <div className="panel-title">Insights da auditoria</div>
-              <div className="panel-sub">Pontos de atenção gerados pelas regras</div>
+              <div className="panel-title">Resultado da auditoria</div>
+              <div className="panel-sub">CT-es do filtro pela comparação com a tabela</div>
             </div>
-            <span className="tag amber">Análise</span>
           </div>
           <div className="panel-body">
-            {insights.length ? (
-              insights.map((i) => (
-                <div className="insight" key={i.title}>
-                  <b>{i.title}</b>
-                  <p>{i.text}</p>
-                </div>
-              ))
+            {loaded ? (
+              <Donut slices={slices} centerLabel="CT-es" />
             ) : (
-              <div className="empty">
-                {loaded ? "Nenhum ponto de atenção no período." : status || "—"}
-              </div>
+              <div className="empty">{status || "—"}</div>
             )}
           </div>
         </div>
-      </div>
-      <div className="panels panels-even">
         <div className="panel">
           <div className="panel-head">
             <div>
               <div className="panel-title">Transportadoras com mais erros</div>
               <div className="panel-sub">
-                CT-es auditados com divergência da tabela, por transportadora (10 maiores)
+                CT-es auditados com divergência (10 maiores) · clique filtra, Ctrl+clique soma
               </div>
             </div>
-            <span className="tag red">Só auditados</span>
           </div>
           <div className="panel-body">
             <RankBars
               label="CT-es com erro por transportadora"
-              empty={loaded ? "Nenhum CT-e auditado com erro no período." : status || "—"}
+              empty={empty}
+              onPick={pickCarrier}
               rows={stats.carrierErrors.map((c) => ({
+                key: c.name,
                 label: c.name,
                 value: c.errors,
+                selected: selectedNames.has(c.name),
                 title: `${c.name}: ${num(c.errors)} de ${num(c.audited)} CT-e(s) auditados com erro (${Math.round((c.errors / c.audited) * 100)}%)`,
               }))}
             />
@@ -463,13 +692,13 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
                 CT-es auditados por componente que não bateu com a tabela
               </div>
             </div>
-            <span className="tag red">Só auditados</span>
           </div>
           <div className="panel-body">
             <RankBars
               label="CT-es por tipo de erro"
-              empty={loaded ? "Nenhum CT-e auditado com erro no período." : status || "—"}
+              empty={empty}
               rows={stats.errorTypes.map((e) => ({
+                key: e.label,
                 label: e.label,
                 value: e.ctes,
                 title: `${e.label}: ${num(e.ctes)} CT-e(s)`,
@@ -478,11 +707,70 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
           </div>
         </div>
       </div>
+
+      {cards.length > 0 && (
+        <section className="fcards" aria-label="Filiais por UF">
+          {cards.map((c) => {
+            const pct = c.audited ? (c.conformes / c.audited) * 100 : 0;
+            return (
+              <button
+                key={c.uf}
+                type="button"
+                className={`fcard ${ufs.includes(c.uf) ? "on" : ""}`}
+                onClick={(e) => setUfs((u) => toggleSelection(u, c.uf, e.ctrlKey || e.metaKey))}
+                title="Clique filtra a UF · Ctrl+clique soma ou tira"
+              >
+                <span className="fcard-head">
+                  <b>{c.uf}</b>
+                  <span>
+                    {fmtInt(c.ctes)} CT-e(s) · {fmtInt(c.carriers)} transp.
+                  </span>
+                </span>
+                <span className="fcard-val">{fmtBrlShort(c.freight)}</span>
+                <Sparkline values={c.series} />
+                <span className="split" aria-hidden="true">
+                  <i className="verde" style={{ width: `${pct}%` }} />
+                  <i className="vermelho" style={{ width: `${c.audited ? 100 - pct : 0}%` }} />
+                </span>
+                <span className="fcard-foot">
+                  {c.audited
+                    ? `${fmtInt(c.conformes)} conformes · ${fmtInt(c.divergent)} com divergência`
+                    : "Nenhum CT-e auditado"}
+                </span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <div className="panel-title">Insights da auditoria</div>
+            <div className="panel-sub">Pontos de atenção gerados pelas regras</div>
+          </div>
+        </div>
+        <div className="panel-body insights-grid">
+          {insights.length ? (
+            insights.map((i) => (
+              <div className={`insight ${i.tone}`} key={i.title}>
+                <b>{i.title}</b>
+                <p>{i.text}</p>
+              </div>
+            ))
+          ) : (
+            <div className="empty">
+              {loaded ? "Nenhum ponto de atenção no período." : status || "—"}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="panel table-panel">
         <div className="panel-head">
           <div>
             <div className="panel-title">Últimas ocorrências</div>
-            <div className="panel-sub">Alertas de auditoria aplicáveis aos filtros executivos</div>
+            <div className="panel-sub">Alertas de auditoria aplicáveis aos filtros</div>
           </div>
           <Button variant="approved" size="approved" className="btn btn-sm" asChild>
             <Link to="/central-alertas">Ver central de alertas →</Link>
