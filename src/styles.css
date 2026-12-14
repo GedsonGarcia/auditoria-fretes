@@ -3945,8 +3945,17 @@ body:has(.theme-dark) {
   font-weight: 700;
   color: var(--blue);
 }
+/* Campo em branco = não aplicável: card tracejado, sem esmaecer (continua editável). */
 .comm-card.is-na {
-  opacity: 0.6;
+  border-style: dashed;
+}
+.na-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--cinza-claro, #9aa2a5);
 }
 .theme-dark .calc-step,
 .theme-dark .calc-edit-row > td {

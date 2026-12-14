@@ -19,7 +19,7 @@ export function tacUnit(values: CommercialValues): TacUnit {
 /**
  * Card do Adicional de Frete (TAC) nos componentes comerciais: um valor só, em % ou em R$.
  * Grava nos dois campos da tabela comercial: o da forma escolhida recebe o valor e o outro
- * fica "não aplicável", para o cálculo usar apenas um deles.
+ * fica "não aplicável", para o cálculo usar apenas um deles. Em branco, a TAC não se aplica.
  */
 export function TacCommercialCard({
   values,
@@ -32,7 +32,7 @@ export function TacCommercialCard({
   const active = unit === "fixed" ? TAC_FIXED_FIELD : TAC_PERCENT_FIELD;
   const other = unit === "fixed" ? TAC_PERCENT_FIELD : TAC_FIXED_FIELD;
   const item = values[active];
-  const na = Boolean(values[TAC_PERCENT_FIELD]?.na && values[TAC_FIXED_FIELD]?.na);
+  const na = !item || item.na || item.value.trim() === "";
 
   const changeUnit = (next: TacUnit) => {
     if (next === unit) return;
@@ -44,15 +44,6 @@ export function TacCommercialCard({
     setCommercial(active, { value, na: false });
     setCommercial(other, { value: "", na: true });
   };
-  const setNa = (checked: boolean) => {
-    if (checked) {
-      setCommercial(TAC_PERCENT_FIELD, { value: "", na: true });
-      setCommercial(TAC_FIXED_FIELD, { value: "", na: true });
-    } else {
-      setCommercial(TAC_PERCENT_FIELD, { na: false });
-      setCommercial(TAC_FIXED_FIELD, { value: "", na: true });
-    }
-  };
 
   return (
     <div className={`comm-card comm-card-tac ${na ? "is-na" : ""}`}>
@@ -60,16 +51,12 @@ export function TacCommercialCard({
         <label className="comm-name" htmlFor="commercial-tac">
           ADICIONAL DE FRETE (TAC)
         </label>
-        <label className="na-check">
-          <input type="checkbox" checked={na} onChange={(e) => setNa(e.target.checked)} />
-          Não aplicável
-        </label>
+        {na && <span className="na-tag">Não aplicável</span>}
       </div>
       <div className="comm-tac-row">
         <select
           aria-label="Forma de cobrança da TAC"
           value={unit}
-          disabled={na}
           onChange={(e) => changeUnit(e.target.value as TacUnit)}
         >
           <option value="percent">Percentual (%)</option>
@@ -81,8 +68,7 @@ export function TacCommercialCard({
           min="0"
           step="0.0001"
           placeholder={unit === "fixed" ? "R$ por CT-e" : "% do frete sem imposto"}
-          disabled={na}
-          value={na ? "" : (item?.value ?? "")}
+          value={item?.na ? "" : (item?.value ?? "")}
           onChange={(e) => setValue(e.target.value)}
         />
       </div>

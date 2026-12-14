@@ -1072,30 +1072,24 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                 />
               );
             const item = commercialValues[name];
+            // Campo em branco = taxa não aplicável (não precisa marcar nada).
+            const blank = !item || item.na || item.value.trim() === "";
             return (
-              <div className={`comm-card ${item?.na ? "is-na" : ""}`} key={name}>
+              <div className={`comm-card ${blank ? "is-na" : ""}`} key={name}>
                 <div className="comm-head">
                   <label className="comm-name" htmlFor={`commercial-${i}`}>
                     {name}
                   </label>
-                  <label className="na-check">
-                    <input
-                      type="checkbox"
-                      checked={item?.na ?? false}
-                      onChange={(e) => setCommercial(name, { na: e.target.checked })}
-                    />
-                    Não aplicável
-                  </label>
+                  {blank && <span className="na-tag">Não aplicável</span>}
                 </div>
                 <input
                   id={`commercial-${i}`}
                   type="number"
                   min="0"
                   step="0.0001"
-                  placeholder="Valor comercial"
-                  disabled={item?.na ?? false}
-                  value={item?.value ?? ""}
-                  onChange={(e) => setCommercial(name, { value: e.target.value })}
+                  placeholder="Em branco = não aplicável"
+                  value={item?.na ? "" : (item?.value ?? "")}
+                  onChange={(e) => setCommercial(name, { value: e.target.value, na: false })}
                 />
                 <div className="comm-unit">{fieldUnit(name)}</div>
               </div>

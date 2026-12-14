@@ -42,13 +42,14 @@ describe("Adicional de frete (TAC) no cadastro da tabela", () => {
     expect(screen.getByText(/R\$ por CT-e\./)).toBeTruthy();
   });
 
-  it("não aplicável desativa os dois campos", () => {
+  it("em branco a TAC fica não aplicável, sem caixa para marcar", () => {
     render(<Harness initial={{ [TAC_FIXED_FIELD]: { value: "10", na: false } }} />);
-    fireEvent.click(screen.getByLabelText("Não aplicável"));
-    expect(latest[TAC_PERCENT_FIELD]?.na).toBe(true);
-    expect(latest[TAC_FIXED_FIELD]?.na).toBe(true);
-    expect((screen.getByLabelText("ADICIONAL DE FRETE (TAC)") as HTMLInputElement).disabled).toBe(
-      true,
-    );
+    expect(screen.queryByText("Não aplicável")).toBeNull();
+    fireEvent.change(screen.getByLabelText("ADICIONAL DE FRETE (TAC)"), {
+      target: { value: "" },
+    });
+    expect(screen.getByText("Não aplicável")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(latest[TAC_FIXED_FIELD]).toEqual({ value: "", na: false });
   });
 });

@@ -20,7 +20,9 @@ export function commercialToRecord(values: CommercialValues): CommercialRecord {
       const item = values[name];
       const raw = item?.value.trim() ?? "";
       const value = raw === "" ? NaN : Number(raw.replace(",", "."));
-      const state = item?.na ? "not_applicable" : Number.isFinite(value) ? "provided" : "missing";
+      // Em branco = não aplicável; só um valor inválido fica como "missing".
+      const state =
+        item?.na || raw === "" ? "not_applicable" : Number.isFinite(value) ? "provided" : "missing";
       return [name, { value: state === "provided" ? value : null, state }];
     }),
   );
@@ -82,12 +84,6 @@ type StoredVersion = {
 };
 export type TableStatus = { label: string; tone: "green" | "amber" | "red" | "gray" };
 
-const missingFields = (commercial: unknown) =>
-  isObject(commercial)
-    ? Object.entries(commercial)
-        .filter(([, item]) => isObject(item) && item["state"] === "missing")
-        .map(([name]) => name)
-    : [];
 const providedCount = (commercial: unknown) =>
   isObject(commercial)
     ? Object.values(commercial).filter((item) => isObject(item) && item["state"] === "provided")
@@ -97,7 +93,8 @@ const dateBr = (iso: string) => iso.split("-").reverse().join("/");
 
 /**
  * Situação da tabela calculada a partir do que está cadastrado (o campo `status` gravado é
- * fixo e não indica pendência): componentes sem valor, vigência futura, vencida ou vigente.
+ * fixo e não indica pendência): região sem nenhum valor, vigência futura, vencida ou vigente.
+ * Componente em branco é taxa não aplicável, não pendência.
  * Os valores padrão podem ficar em branco quando a tabela só atende as praças com valores próprios.
  */
 export function tableStatus(
@@ -106,16 +103,13 @@ export function tableStatus(
   squareName: (id: string) => string = () => "praça",
 ): TableStatus {
   const regions = Array.isArray(version.regions) ? version.regions.filter(isObject) : [];
+  // Campo em branco é taxa não aplicável; só falta valor quando nada foi preenchido.
   const gaps: string[] = [];
-  const baseMissing = missingFields(version.commercial);
-  if (baseMissing.length && (!regions.length || providedCount(version.commercial) > 0))
-    gaps.push(`${baseMissing.join(", ")}${regions.length ? " (padrão)" : ""}`);
-  for (const region of regions) {
-    const missing = missingFields(region["commercial"]);
-    if (missing.length)
-      gaps.push(`${missing.join(", ")} (${squareName(String(region["square_id"] ?? ""))})`);
-  }
-  if (gaps.length) return { label: `Faltam valores: ${gaps.join("; ")}`, tone: "red" };
+  if (!regions.length && providedCount(version.commercial) === 0) gaps.push("tabela em branco");
+  for (const region of regions)
+    if (providedCount(region["commercial"]) === 0)
+      gaps.push(squareName(String(region["square_id"] ?? "")));
+  if (gaps.length) return { label: `Sem valores: ${gaps.join("; ")}`, tone: "red" };
   if (today < version.valid_from)
     return { label: `Vigente a partir de ${dateBr(version.valid_from)}`, tone: "gray" };
   if (version.valid_until && version.valid_until < today)
