@@ -3,6 +3,7 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_RULES,
   describeRule,
+  isNotApplicable,
   missingFields,
   TAC_FIXED_FIELD,
   TAC_PERCENT_FIELD,
@@ -65,6 +66,33 @@ describe("simulate", () => {
     expect(r.lines.find((l) => l.key === "tde")?.value).toBe(80);
     expect(r.subtotal).toBe(161.5);
     expect(r.icms).toBe(22.02);
+  });
+});
+
+describe("campo em branco = não aplicável", () => {
+  const rule = (key: string) => DEFAULT_RULES.find((r) => r.key === key)!;
+  const blank: CommercialValues = {
+    ...values,
+    "AD VALOREM (% SOBRE $ NF)": { value: "", na: false },
+    "FRETE PESO (GATILHO)": { value: "", na: false },
+  };
+
+  it("taxa sem valor não se aplica nem aparece como falta", () => {
+    expect(isNotApplicable(rule("ad_valorem"), blank)).toBe(true);
+    expect(missingFields(rule("ad_valorem"), blank)).toEqual([]);
+    expect(isNotApplicable(rule("gris"), blank)).toBe(false);
+  });
+
+  it("frete peso por faixas vale pelas faixas mesmo sem o excedente", () => {
+    const r = simulate(
+      { nf: 10000, pesoReal: 80, m3: 0, condicionais: false, aliquotaIcms: 0 },
+      blank,
+      bands,
+      DEFAULT_RULES,
+      DEFAULT_CONFIG,
+    );
+    expect(r.fretePeso).toBe(70);
+    expect(r.lines.find((l) => l.key === "ad_valorem")).toBeUndefined();
   });
 });
 

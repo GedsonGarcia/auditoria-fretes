@@ -217,6 +217,15 @@ const brl = (n: number) =>
 const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/** Campo da tabela comercial sem valor: em branco (ou marcado antes como não aplicável). */
+export const isUnset = (values: CommercialValues, field: string) => {
+  const item = values[field];
+  return !item || item.na || item.value.trim() === "";
+};
+/** Termo da regra sem valor: faixa de peso vale pelas faixas, mesmo sem o excedente. */
+const termUnset = (type: CalcType | "", field: string, values: CommercialValues) =>
+  type !== "faixa_peso" && isUnset(values, field);
+
 export function readValue(values: CommercialValues, field: string): number | null {
   const item = values[field];
   if (!field || !item || item.na || item.value.trim() === "") return null;
@@ -245,12 +254,12 @@ function termText(type: CalcType, base: PercentBase, field: string, values: Comm
 export function describeRule(r: FeeRule, values: CommercialValues): string {
   const main = termText(r.type, r.base, r.rate, values);
   const alt = r.altType ? termText(r.altType, r.altBase, r.altRate, values) : "";
-  // Um dos dois termos marcado como não aplicável vale zero: descreve só o outro.
+  // Um dos dois termos em branco (não aplicável) vale zero: descreve só o outro.
   const terms = !alt
     ? [main]
-    : values[r.altRate]?.na
+    : termUnset(r.altType, r.altRate, values)
       ? [main]
-      : values[r.rate]?.na
+      : termUnset(r.type, r.rate, values)
         ? [alt]
         : [main, alt];
   const min = r.minimum ? readValue(values, r.minimum) : null;
@@ -262,16 +271,22 @@ export function describeRule(r: FeeRule, values: CommercialValues): string {
   return text;
 }
 
-/** Campos da tabela comercial que a regra usa e que não foram preenchidos. */
+/**
+ * Campos da regra preenchidos com valor inválido. Campo em branco não é falta: a taxa
+ * simplesmente não se aplica (não é preciso marcar "não aplicável").
+ */
 export function missingFields(r: FeeRule, values: CommercialValues): string[] {
   if (r.optional) return [];
   return [r.rate, r.altType ? r.altRate : "", r.minimum]
     .filter(Boolean)
-    .filter((f) => values[f]?.na !== true && readValue(values, f) === null);
+    .filter((f) => !isUnset(values, f) && readValue(values, f) === null);
 }
 
+/** Regra sem nenhum valor na tabela comercial: não se aplica. */
 export function isNotApplicable(r: FeeRule, values: CommercialValues) {
-  return Boolean(values[r.rate]?.na) && (!r.altType || Boolean(values[r.altRate]?.na));
+  return (
+    termUnset(r.type, r.rate, values) && (!r.altType || termUnset(r.altType, r.altRate, values))
+  );
 }
 
 export type SimulationInput = {

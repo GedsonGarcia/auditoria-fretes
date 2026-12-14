@@ -37,7 +37,8 @@ describe("Regiões da tabela de frete", () => {
     expect(saved[0]!.square_id).toBe("sq-1");
     expect(saved[0]!.commercial["PEDÁGIO"]).toEqual({ value: 4.5, state: "provided" });
     expect(saved[0]!.commercial["TDE"]).toEqual({ value: null, state: "not_applicable" });
-    expect(saved[0]!.commercial["GRIS MÍNIMO"]).toEqual({ value: null, state: "missing" });
+    // Campo em branco é gravado como não aplicável.
+    expect(saved[0]!.commercial["GRIS MÍNIMO"]).toEqual({ value: null, state: "not_applicable" });
     expect(saved[0]!.weight_bands).toEqual([{ weight: 50, value: 40 }]);
   });
 
@@ -57,18 +58,25 @@ describe("Situação da tabela", () => {
     expect(st).toEqual({ label: "Vigente", tone: "green" });
   });
 
-  it("aponta os componentes sem valor, por praça", () => {
-    const st = tableStatus(
-      {
-        ...base,
-        commercial: { A: missing, B: missing },
-        regions: [{ square_id: "sq1", commercial: { A: provided, B: missing } }],
-      },
-      "2026-12-01",
-      () => "SC INTERIOR",
-    );
+  it("componente em branco é não aplicável; só aponta praça sem nenhum valor", () => {
+    const st = (regions: unknown[]) =>
+      tableStatus(
+        { ...base, commercial: { A: missing, B: missing }, regions },
+        "2026-12-01",
+        () => "SC INTERIOR",
+      );
     // Padrão todo em branco é permitido quando a tabela só atende as praças.
-    expect(st).toEqual({ label: "Faltam valores: B (SC INTERIOR)", tone: "red" });
+    expect(st([{ square_id: "sq1", commercial: { A: provided, B: missing } }])).toEqual({
+      label: "Vigente",
+      tone: "green",
+    });
+    expect(st([{ square_id: "sq1", commercial: { A: missing, B: na } }])).toEqual({
+      label: "Sem valores: SC INTERIOR",
+      tone: "red",
+    });
+    expect(tableStatus({ ...base, commercial: { A: missing } }, "2026-12-01").label).toBe(
+      "Sem valores: tabela em branco",
+    );
   });
 
   it("indica vigência futura e vencida", () => {
