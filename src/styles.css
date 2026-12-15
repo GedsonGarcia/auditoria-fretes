@@ -6128,3 +6128,664 @@ tr.cte-alert td button {
     transition: none !important;
   }
 }
+
+/* =====================================================================
+   BID de frete (aba BID): comparativo entre até 3 transportadoras.
+   Cor de cada participante: Azul, Azul médio e Cinza escuro (Verde = melhor).
+   ===================================================================== */
+.bid-p1 {
+  --bid-c: var(--azul);
+}
+.bid-p2 {
+  --bid-c: #668a9e;
+}
+.bid-p3 {
+  --bid-c: var(--cinza, #4b4f54);
+}
+.theme-dark .bid-p1 {
+  --bid-c: #ccd8df;
+}
+.theme-dark .bid-p3 {
+  --bid-c: #9aa2a5;
+}
+.bid-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--bid-c, var(--azul));
+  flex: none;
+}
+.bid-up {
+  color: var(--sobe, #2a7a1e);
+  font-weight: 700;
+}
+.bid-down {
+  color: var(--desce, #ce0e2d);
+  font-weight: 700;
+}
+.bid-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.bid-status {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--texto-sec);
+}
+.bid-step {
+  display: grid;
+  gap: 16px;
+  animation: pf-in 0.3s var(--ease);
+}
+.bid-step .panel {
+  margin: 0;
+}
+.bid-step th.num,
+.bid-step td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bid-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 6px;
+  overflow-x: auto;
+  background: var(--cartao);
+  border: 1px solid var(--borda-suave);
+  border-radius: 14px;
+}
+.bid-steps button {
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--texto-sec);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bid-steps button b {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 1.5px solid var(--cinza-claro, #9aa2a5);
+  border-radius: 50%;
+  font-size: 12.5px;
+}
+.bid-steps button span {
+  display: grid;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.bid-steps small {
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.bid-steps button.done b {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: #fff;
+}
+.bid-steps button[aria-selected="true"] {
+  background: var(--azul);
+  color: #fff;
+}
+.theme-dark .bid-steps button[aria-selected="true"] {
+  background: var(--verde);
+}
+.bid-steps button[aria-selected="true"] b {
+  border-color: #fff;
+}
+.bid-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+.bid-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--fundo-2);
+}
+.bid-seg button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--texto-sec);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bid-seg button[aria-pressed="true"] {
+  background: var(--cartao);
+  color: var(--titulo);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.bid-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.bid-field > span,
+.bid-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+}
+.bid-field input,
+.bid-field select,
+.bid-select,
+.bid-text {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-suave);
+  border-radius: 9px;
+  background: var(--campo);
+  color: var(--texto);
+  font: inherit;
+}
+.bid-select {
+  width: auto;
+  height: 32px;
+}
+.bid-text {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.bid-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.bid-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bid-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--borda-suave);
+  border-radius: 8px;
+  background: var(--cartao);
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.bid-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.bid-icon:hover {
+  color: var(--vermelho);
+  border-color: var(--vermelho);
+}
+.bid-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--primario);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bid-actions svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Participantes */
+.bid-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.bid-slot {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px 18px 22px;
+  overflow: hidden;
+}
+.bid-slot:before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--bid-c);
+}
+.bid-slot-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bid-slot-top > b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 15px;
+  color: var(--titulo);
+}
+.bid-info {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fundo-2);
+  font-size: 12.5px;
+}
+.bid-info span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bid-info b {
+  color: var(--titulo);
+  text-align: right;
+}
+.bid-slot-add {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  min-height: 220px;
+  border-style: dashed !important;
+  color: var(--texto-sec);
+  font: inherit;
+  cursor: pointer;
+}
+.bid-slot-add svg {
+  width: 26px;
+  height: 26px;
+}
+.bid-details {
+  border: 1px solid var(--borda-suave);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.bid-details summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primario);
+  cursor: pointer;
+}
+.bid-offer {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+.bid-offer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.bid-offer-grid label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--texto-sec);
+}
+.bid-offer-grid label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bid-offer-grid input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--borda-suave);
+  border-radius: 7px;
+  background: var(--campo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 12.5px;
+}
+.bid-offer-grid label.changed input {
+  border-color: var(--verde);
+  box-shadow: inset 0 0 0 1px var(--verde);
+}
+.bid-bands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bid-bands .bid-label {
+  width: 100%;
+}
+.bid-band {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.bid-band input {
+  width: 74px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--borda-suave);
+  border-radius: 7px;
+  background: var(--campo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: right;
+}
+
+/* Cenário */
+.bid-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.bid-summary,
+.bid-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fundo-2);
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.bid-summary b,
+.bid-totals b {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  color: var(--titulo);
+  font-variant-numeric: tabular-nums;
+}
+.bid-totals .bid-up b,
+.bid-totals b.bid-up {
+  color: var(--sobe, #2a7a1e);
+}
+
+/* Comparativo */
+.bid-verdict {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 20px;
+}
+.bid-trophy {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgb(61 174 43 / 0.16);
+  color: var(--verde);
+}
+.bid-trophy svg {
+  width: 26px;
+  height: 26px;
+}
+.bid-verdict h3 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--titulo);
+}
+.bid-verdict p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.bid-verdict p b {
+  color: var(--titulo);
+}
+.kpis.bid-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  margin: 0;
+}
+.app.dash .kpi.bid-kpi {
+  --accent: var(--bid-c);
+}
+.app.dash .kpi.bid-best {
+  border-color: var(--verde);
+  box-shadow:
+    inset 0 0 0 1px var(--verde),
+    var(--sombra);
+}
+.bid-kpi-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.bid-kpi-top b {
+  font-size: 15px;
+  color: var(--titulo);
+}
+.bid-kpi-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--borda-suave);
+}
+.bid-kpi-mini span {
+  display: grid;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+}
+.bid-kpi-mini b {
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--titulo);
+}
+.bid-matrix th .bid-dot,
+.bid-step th .bid-dot {
+  vertical-align: -1px;
+}
+.bid-step td small {
+  display: block;
+  font-size: 11px;
+  color: var(--texto-sec);
+}
+.bid-step td.bid-cell-best {
+  color: var(--sobe, #2a7a1e);
+  font-weight: 700;
+}
+.bid-step td.bid-cell-best small {
+  color: var(--sobe, #2a7a1e);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 10px;
+}
+.bid-step td.bid-gap {
+  color: var(--desce, #ce0e2d);
+  font-size: 12px;
+}
+.bid-step tfoot td {
+  font-weight: 700;
+  color: var(--titulo);
+  background: var(--fundo-2);
+}
+.bid-step tr.bid-final td {
+  font-size: 16px;
+  font-weight: 700;
+}
+.bid-weights {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.bid-weights label {
+  display: grid;
+  grid-template-columns: 150px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.bid-weights input {
+  width: 100%;
+  accent-color: var(--azul);
+}
+.theme-dark .bid-weights input {
+  accent-color: var(--verde);
+}
+.bid-weights b {
+  text-align: right;
+  color: var(--titulo);
+}
+.bid-curve svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.bid-curve text {
+  fill: var(--texto-sec);
+  font-size: 11px;
+}
+.bid-grid {
+  stroke: rgb(154 162 165 / 0.32);
+}
+.bid-ref line {
+  stroke: var(--verde);
+  stroke-dasharray: 4 4;
+}
+.bid-ref text {
+  fill: var(--sobe, #2a7a1e);
+}
+.bid-line {
+  fill: none;
+  stroke: var(--bid-c);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+.bid-curve .chart-key span {
+  gap: 6px;
+}
+
+/* Negociação e decisão */
+.bid-rounds {
+  display: grid;
+  gap: 12px;
+}
+.bid-round {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.bid-round > b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--titulo);
+}
+.bid-round > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bid-step-chip {
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: var(--fundo-2);
+}
+.bid-step-chip b {
+  color: var(--titulo);
+}
+.bid-step-chip em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11.5px;
+}
+.bid-targets {
+  display: grid;
+  gap: 10px;
+}
+.app.dash .insight.bid-target:before {
+  background: var(--bid-c);
+}
+.bid-targets ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--texto-sec);
+}
+.bid-targets ul b {
+  color: var(--titulo);
+}
+.bid-single {
+  max-width: 320px;
+  margin-bottom: 12px;
+}
+.bid-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bid-approve p {
+  margin: 0;
+  font-size: 13px;
+}
+.bid-approve ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+}
+@media (max-width: 900px) {
+  .bid-verdict {
+    grid-template-columns: 1fr;
+  }
+  .bid-row-3 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .bid-row,
+  .bid-row-3 {
+    grid-template-columns: 1fr;
+  }
+  .bid-round {
+    grid-template-columns: 1fr;
+  }
+}
+.bid-curve-select {
+  width: auto;
+  min-width: 120px;
+  max-width: 220px;
+}

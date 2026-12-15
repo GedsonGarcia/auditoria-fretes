@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditoriaCtesRouteImport } from './routes/auditoria-ctes'
 import { Route as AuditoriaFaturasRouteImport } from './routes/auditoria-faturas'
+import { Route as BidRouteImport } from './routes/bid'
 import { Route as CentralAlertasRouteImport } from './routes/central-alertas'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as ImportarFaturasRouteImport } from './routes/importar-faturas'
@@ -30,6 +31,11 @@ const AuditoriaCtesRoute = AuditoriaCtesRouteImport.update({
 const AuditoriaFaturasRoute = AuditoriaFaturasRouteImport.update({
   id: '/auditoria-faturas',
   path: '/auditoria-faturas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BidRoute = BidRouteImport.update({
+  id: '/bid',
+  path: '/bid',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CentralAlertasRoute = CentralAlertasRouteImport.update({
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auditoria-ctes': typeof AuditoriaCtesRoute
   '/auditoria-faturas': typeof AuditoriaFaturasRoute
+  '/bid': typeof BidRoute
   '/central-alertas': typeof CentralAlertasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auditoria-ctes': typeof AuditoriaCtesRoute
   '/auditoria-faturas': typeof AuditoriaFaturasRoute
+  '/bid': typeof BidRoute
   '/central-alertas': typeof CentralAlertasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/auditoria-ctes': typeof AuditoriaCtesRoute
   '/auditoria-faturas': typeof AuditoriaFaturasRoute
+  '/bid': typeof BidRoute
   '/central-alertas': typeof CentralAlertasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
@@ -87,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auditoria-ctes'
     | '/auditoria-faturas'
+    | '/bid'
     | '/central-alertas'
     | '/configuracoes'
     | '/importar-faturas'
@@ -96,6 +106,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auditoria-ctes'
     | '/auditoria-faturas'
+    | '/bid'
     | '/central-alertas'
     | '/configuracoes'
     | '/importar-faturas'
@@ -105,6 +116,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auditoria-ctes'
     | '/auditoria-faturas'
+    | '/bid'
     | '/central-alertas'
     | '/configuracoes'
     | '/importar-faturas'
@@ -115,6 +127,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuditoriaCtesRoute: typeof AuditoriaCtesRoute
   AuditoriaFaturasRoute: typeof AuditoriaFaturasRoute
+  BidRoute: typeof BidRoute
   CentralAlertasRoute: typeof CentralAlertasRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   ImportarFaturasRoute: typeof ImportarFaturasRoute
@@ -142,6 +155,13 @@ declare module '@tanstack/react-router' {
       path: '/auditoria-faturas'
       fullPath: '/auditoria-faturas'
       preLoaderRoute: typeof AuditoriaFaturasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bid': {
+      id: '/bid'
+      path: '/bid'
+      fullPath: '/bid'
+      preLoaderRoute: typeof BidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/central-alertas': {
@@ -179,6 +199,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuditoriaCtesRoute: AuditoriaCtesRoute,
   AuditoriaFaturasRoute: AuditoriaFaturasRoute,
+  BidRoute: BidRoute,
   CentralAlertasRoute: CentralAlertasRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   ImportarFaturasRoute: ImportarFaturasRoute,

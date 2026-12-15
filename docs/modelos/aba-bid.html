@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BID de Frete | Auditoria Inteligente de Fretes · Rede ANCORA (modelo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  // Tema salvo antes do desenho, para não piscar.
+  (function () {
+    var t = localStorage.getItem("dash-tema");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    if (localStorage.getItem("dash-menu") === "recolhido") document.documentElement.classList.add("menu-recolhido");
+  })();
+</script>
+<style>
+/* =====================================================================
+   MODELO PARA VALIDAÇÃO — aba BID do portal Auditoria Inteligente de Fretes.
+   Padrão dos dashboards da Logística Nacional. Dados fictícios; cálculos
+   ilustrativos (no portal, o custo sai do mesmo motor da auditoria).
+   ===================================================================== */
+:root{
+  --azul:#003A5D; --verde:#3DAE2B; --vermelho:#CE0E2D; --cinza:#4B4F54; --cinza-claro:#9AA2A5;
+  --fundo:#F5F5F5; --fundo-2:#EEF1F2; --cartao:#FFFFFF; --campo:#FFFFFF; --topo:#FFFFFF;
+  --borda-suave:rgba(154,162,165,.4); --texto:#4B4F54; --texto-sec:#6E767B; --titulo:#003A5D;
+  --primario:#003A5D; --sobe:#2A7A1E; --desce:#CE0E2D; --grid:rgba(154,162,165,.32);
+  --q1:#CCD8DF; --q2:#99B0BE; --q3:#668A9E; --q4:#335F7D; --q5:#003A5D;
+  /* Cor de cada participante do BID (Azul, Azul médio, Cinza escuro). Verde = melhor. */
+  --c1:#003A5D; --c2:#668A9E; --c3:#4B4F54;
+  --raio:12px; --sombra:0 1px 0 rgba(0,58,93,.04), 0 6px 18px -10px rgba(0,58,93,.22);
+  --sombra-forte:0 2px 0 rgba(0,58,93,.05), 0 14px 28px -12px rgba(0,58,93,.35);
+  --ease:cubic-bezier(.3,.8,.3,1); --rail-w:240px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --fundo:#212429; --fundo-2:#2A2D31; --cartao:#383838; --campo:#323232; --topo:#212429;
+  --borda-suave:#3E3F41; --texto:#FFF; --texto-sec:#9AA2A5; --titulo:#FFF; --primario:#3DAE2B;
+  --sobe:#5BC64A; --desce:#FF5A6E; --sombra:none; --sombra-forte:0 10px 24px -12px rgba(0,0,0,.6);
+  --c1:#CCD8DF; --c2:#668A9E; --c3:#9AA2A5; --grid:rgba(154,162,165,.22);
+}}
+:root[data-theme="dark"]{
+  --fundo:#212429; --fundo-2:#2A2D31; --cartao:#383838; --campo:#323232; --topo:#212429;
+  --borda-suave:#3E3F41; --texto:#FFF; --texto-sec:#9AA2A5; --titulo:#FFF; --primario:#3DAE2B;
+  --sobe:#5BC64A; --desce:#FF5A6E; --sombra:none; --sombra-forte:0 10px 24px -12px rgba(0,0,0,.6);
+  --c1:#CCD8DF; --c2:#668A9E; --c3:#9AA2A5; --grid:rgba(154,162,165,.22);
+}
+:root.menu-recolhido{ --rail-w:88px; }
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--fundo); color:var(--texto);
+  font-family:"Roboto Condensed","Arial Narrow",Arial,sans-serif; font-size:14.5px; }
+button,input,select,textarea{ font:inherit; color:inherit; }
+.num,td,.kpi-val{ font-variant-numeric:tabular-nums; }
+:focus-visible{ outline:2px solid var(--verde); outline-offset:2px; }
+
+/* ---- Menu lateral ---- */
+.rail{ position:fixed; inset:0 auto 0 0; z-index:30; width:var(--rail-w); display:flex; flex-direction:column;
+  background:var(--azul); border-right:3px solid var(--verde); color:#fff; transition:width .3s var(--ease); overflow:hidden; }
+.rail-brand{ display:grid; justify-items:center; gap:10px; padding:22px 16px 16px; margin:0 16px; border-bottom:1px solid rgba(255,255,255,.16); }
+.rail-brand img{ width:150px; height:auto; }
+.rail-brand span{ font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.78); text-align:center; line-height:1.5; }
+.rail-nav{ display:grid; gap:4px; padding:16px 10px; }
+.rail-item{ display:flex; align-items:center; gap:12px; min-height:44px; padding:8px 14px; border-radius:12px;
+  color:rgba(255,255,255,.86); text-decoration:none; font-size:15px; cursor:pointer; position:relative; }
+.rail-item:hover{ background:rgba(255,255,255,.07); }
+.rail-item.active{ background:rgba(255,255,255,.16); box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); font-weight:700; color:#fff; }
+.rail-item svg{ width:20px; height:20px; flex:none; }
+.rail-item .novo{ margin-left:auto; padding:1px 7px; border-radius:999px; background:var(--verde); color:#fff; font-size:10.5px; font-weight:700; letter-spacing:.06em; }
+.rail-foot{ margin-top:auto; padding:14px 16px 16px; border-top:1px solid rgba(255,255,255,.16); display:grid; gap:12px; }
+.rail-theme{ display:grid; grid-template-columns:repeat(3,1fr); border:1px solid rgba(255,255,255,.22); border-radius:10px; overflow:hidden; }
+.rail-theme button{ background:none; border:0; color:#fff; padding:8px 0; cursor:pointer; border-bottom:3px solid transparent; }
+.rail-theme button[aria-pressed="true"]{ background:rgba(255,255,255,.12); border-bottom-color:var(--verde); }
+.rail-theme svg{ width:16px; height:16px; }
+.rail-note{ margin:0; font-size:12px; color:rgba(255,255,255,.72); }
+.rail-toggle{ display:flex; align-items:center; justify-content:center; gap:8px; padding:9px; border:1px solid rgba(255,255,255,.22);
+  border-radius:11px; background:none; color:#fff; font-weight:700; cursor:pointer; }
+.rail-toggle svg{ width:16px; height:16px; transition:transform .3s var(--ease); }
+.menu-recolhido .rail-brand,.menu-recolhido .rail-note,.menu-recolhido .rail-toggle span,.menu-recolhido .rail-item .novo{ display:none; }
+.menu-recolhido .rail-item{ flex-direction:column; justify-content:center; gap:6px; padding:10px 4px; font-size:11.5px; text-align:center; }
+.menu-recolhido .rail-theme{ grid-template-columns:1fr; }
+.menu-recolhido .rail-toggle svg{ transform:rotate(180deg); }
+.menu-recolhido .rail-foot{ padding:12px 10px; }
+
+/* ---- Topo ---- */
+.main{ margin-left:var(--rail-w); transition:margin-left .3s var(--ease); min-width:0; }
+.topo{ position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:16px; padding:12px 20px;
+  background:var(--topo); border-bottom:1px solid var(--borda-suave); }
+.topo-logo{ display:none; width:100px; height:auto; }
+.menu-recolhido .topo-logo{ display:block; }
+.ident h1{ margin:0; font-size:24px; font-weight:700; letter-spacing:.01em; text-transform:uppercase; color:var(--verde); }
+.atualizacao{ display:inline-flex; align-items:center; gap:7px; margin-top:2px; font-size:12.5px; color:var(--texto-sec); }
+.led{ width:8px; height:8px; border-radius:50%; background:var(--verde); animation:led 1.8s infinite; }
+@keyframes led{ 0%{ box-shadow:0 0 0 0 rgba(61,174,43,.55);} 100%{ box-shadow:0 0 0 9px rgba(61,174,43,0);} }
+.topo-tools{ margin-left:auto; display:flex; gap:10px; align-items:center; }
+.user{ display:flex; align-items:center; gap:10px; padding:6px 10px; border:1px solid var(--borda-suave); border-radius:12px; font-size:12.5px; }
+.user i{ width:30px; height:30px; border-radius:50%; background:var(--azul); color:#fff; display:grid; place-items:center; font-style:normal; font-weight:700; }
+
+.content{ padding:18px 20px 40px; }
+.aviso-modelo{ display:flex; gap:10px; align-items:center; margin-bottom:14px; padding:9px 14px; border-radius:10px;
+  border:1px dashed var(--cinza-claro); background:var(--fundo-2); font-size:12.5px; color:var(--texto-sec); }
+.aviso-modelo b{ color:var(--titulo); }
+
+/* ---- Cabeçalho de seção e botões ---- */
+.page-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin:4px 0 16px; flex-wrap:wrap; }
+.page-head h2{ margin:0; font-size:20px; text-transform:uppercase; color:var(--titulo); letter-spacing:.02em; }
+.page-head p{ margin:4px 0 0; color:var(--texto-sec); font-size:13px; max-width:90ch; }
+.acoes{ display:flex; gap:8px; flex-wrap:wrap; }
+.btn{ display:inline-flex; align-items:center; gap:7px; padding:8px 14px; border:1px solid var(--borda-suave); border-radius:11px;
+  background:var(--cartao); color:var(--titulo); font-weight:700; font-size:13px; cursor:pointer; transition:border-color .2s; }
+.btn:hover{ border-color:var(--verde); }
+.btn svg{ width:15px; height:15px; }
+.btn-pri{ background:var(--azul); border-color:var(--azul); color:#fff; }
+:root[data-theme="dark"] .btn-pri{ background:var(--verde); border-color:var(--verde); }
+.btn-pri:hover{ background:transparent; color:var(--primario); }
+.btn-sm{ padding:5px 10px; font-size:12px; border-radius:9px; }
+.link{ background:none; border:0; padding:0; color:var(--primario); font-weight:700; cursor:pointer; font-size:12.5px; }
+
+/* ---- Cards ---- */
+.card{ background:var(--cartao); border:1px solid var(--borda-suave); border-radius:var(--raio); box-shadow:var(--sombra);
+  transition:transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s var(--ease); }
+.card.hov:hover{ border-color:var(--azul); transform:translateY(-2px); box-shadow:var(--sombra-forte); }
+:root[data-theme="dark"] .card.hov:hover{ border-color:var(--verde); }
+.card-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:16px 18px 6px; }
+.card-title{ font-size:12px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; color:var(--texto-sec); }
+.card-sub{ font-size:12.5px; color:var(--texto-sec); margin-top:3px; }
+.card-body{ padding:10px 18px 18px; }
+.grid{ display:grid; gap:16px; margin-bottom:16px; }
+.g2{ grid-template-columns:repeat(auto-fit,minmax(440px,1fr)); }
+.g3{ grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); }
+.chip{ display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:700;
+  background:var(--fundo-2); color:var(--texto-sec); white-space:nowrap; }
+.chip.verde{ background:rgba(61,174,43,.16); color:var(--sobe); }
+.chip.vermelho{ background:rgba(206,14,45,.12); color:var(--desce); }
+.chip.azul{ background:rgba(0,58,93,.1); color:var(--titulo); }
+:root[data-theme="dark"] .chip.azul{ background:rgba(153,176,190,.18); }
+.dot{ width:10px; height:10px; border-radius:3px; display:inline-block; flex:none; }
+
+/* ---- Lista de BIDs ---- */
+table{ width:100%; border-collapse:collapse; }
+th{ font-size:11px; letter-spacing:.06em; text-transform:uppercase; text-align:left; background:var(--fundo-2); color:var(--texto-sec);
+  padding:9px 12px; font-weight:700; white-space:nowrap; }
+td{ padding:10px 12px; border-top:1px solid var(--borda-suave); font-size:13px; vertical-align:middle; }
+tbody tr:hover td{ background:var(--fundo-2); }
+tr.sel td{ background:rgba(61,174,43,.07); }
+tr.sel td:first-child{ box-shadow:inset 3px 0 0 var(--verde); }
+.tbl-wrap{ overflow:auto; }
+.r{ text-align:right; }
+
+/* ---- Etapas ---- */
+.bid-head{ display:flex; gap:18px; flex-wrap:wrap; align-items:center; padding:14px 18px; }
+.bid-head .meta{ display:flex; gap:22px; flex-wrap:wrap; font-size:12.5px; color:var(--texto-sec); }
+.bid-head .meta b{ display:block; color:var(--titulo); font-size:14px; }
+.bid-head h3{ margin:0; font-size:17px; color:var(--titulo); }
+.etapas{ display:flex; gap:6px; padding:6px; margin:0 0 16px; background:var(--cartao); border:1px solid var(--borda-suave); border-radius:14px; overflow-x:auto; }
+.etapas button{ flex:1; min-width:170px; display:flex; align-items:center; gap:10px; padding:10px 12px; border:0; border-radius:10px;
+  background:none; cursor:pointer; text-align:left; color:var(--texto-sec); }
+.etapas button b{ display:grid; place-items:center; width:26px; height:26px; border-radius:50%; border:1.5px solid var(--cinza-claro); font-size:12.5px; flex:none; }
+.etapas button span{ display:grid; font-size:13.5px; font-weight:700; }
+.etapas button small{ font-weight:400; font-size:11.5px; }
+.etapas button.feito b{ background:var(--verde); border-color:var(--verde); color:#fff; }
+.etapas button[aria-selected="true"]{ background:var(--azul); color:#fff; }
+.etapas button[aria-selected="true"] b{ border-color:#fff; }
+:root[data-theme="dark"] .etapas button[aria-selected="true"]{ background:var(--verde); }
+.etapa{ display:none; animation:entra .35s var(--ease); }
+.etapa.on{ display:block; }
+@keyframes entra{ from{ opacity:0; transform:translateY(8px);} }
+
+/* ---- Participantes ---- */
+.slot{ position:relative; overflow:hidden; padding:16px 18px 18px 22px; display:grid; gap:12px; align-content:start; }
+.slot:before{ content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--cor); }
+.slot{ min-width:0; }
+.slot-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.slot-top h4{ margin:0; font-size:15px; color:var(--titulo); display:flex; gap:8px; align-items:center; }
+.seg{ display:inline-flex; padding:3px; background:var(--fundo-2); border-radius:10px; }
+.seg button{ border:0; background:none; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:700; color:var(--texto-sec); cursor:pointer; }
+.seg button[aria-pressed="true"]{ background:var(--cartao); color:var(--titulo); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+.campo{ display:grid; gap:4px; }
+.campo label,.rot{ font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--texto-sec); }
+.campo input,.campo select,.campo textarea{ height:36px; padding:0 10px; border:1px solid var(--borda-suave); border-radius:9px; background:var(--campo); }
+.campo textarea{ height:70px; padding:8px 10px; resize:vertical; }
+.linha{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+.campo input,.campo select{ width:100%; min-width:0; }
+.info{ display:grid; gap:6px; padding:10px 12px; border-radius:10px; background:var(--fundo-2); font-size:12.5px; }
+.info div{ display:flex; justify-content:space-between; gap:8px; }
+.info b{ color:var(--titulo); }
+.checks{ display:flex; flex-wrap:wrap; gap:6px; }
+.upload{ display:grid; place-items:center; gap:4px; padding:14px; border:1.5px dashed var(--cinza-claro); border-radius:10px; text-align:center; font-size:12.5px; color:var(--texto-sec); }
+.upload b{ color:var(--titulo); }
+.upload span{ overflow-wrap:anywhere; }
+.upload .acoes{ flex-wrap:wrap; }
+.slot-add{ display:grid; place-items:center; gap:8px; min-height:260px; border-style:dashed; color:var(--texto-sec); cursor:pointer; text-align:center; padding:20px; }
+.slot-add svg{ width:28px; height:28px; }
+
+/* ---- Cenário ---- */
+.opcoes{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
+.opcao{ display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border:1px solid var(--borda-suave); border-radius:12px; cursor:pointer; background:var(--cartao); }
+.opcao input{ margin-top:3px; accent-color:var(--verde); }
+.opcao b{ color:var(--titulo); display:block; }
+.opcao small{ color:var(--texto-sec); }
+.opcao:has(input:checked){ border-color:var(--azul); box-shadow:inset 0 0 0 1px var(--azul); }
+:root[data-theme="dark"] .opcao:has(input:checked){ border-color:var(--verde); box-shadow:inset 0 0 0 1px var(--verde); }
+.filtros{ display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+.filtros .campo{ min-width:160px; }
+.lanes input{ width:86px; height:30px; padding:0 8px; border:1px solid var(--borda-suave); border-radius:7px; background:var(--campo); text-align:right; }
+.resumo{ display:flex; flex-wrap:wrap; gap:22px; padding:12px 14px; border-radius:10px; background:var(--fundo-2); font-size:12.5px; color:var(--texto-sec); }
+.resumo b{ display:block; font-size:18px; color:var(--titulo); }
+
+/* ---- KPIs por participante ---- */
+.kpis{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:16px; }
+.kpi{ position:relative; overflow:hidden; padding:16px 18px 16px 22px; }
+.kpi:before{ content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--cor); }
+.kpi.melhor{ border-color:var(--verde); box-shadow:inset 0 0 0 1px var(--verde), var(--sombra); }
+.kpi-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.kpi-top b{ color:var(--titulo); font-size:15px; }
+.kpi-val{ font-size:30px; font-weight:700; color:var(--titulo); margin:6px 0 2px; }
+.kpi-sub{ font-size:12.5px; color:var(--texto-sec); }
+.kpi-mini{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--borda-suave); }
+.kpi-mini span{ display:grid; font-size:11px; color:var(--texto-sec); text-transform:uppercase; letter-spacing:.05em; }
+.kpi-mini b{ font-size:14.5px; color:var(--titulo); text-transform:none; letter-spacing:0; }
+.sobe{ color:var(--sobe); } .desce{ color:var(--desce); }
+
+/* ---- Veredito ---- */
+.veredito{ display:grid; grid-template-columns:auto 1fr auto; gap:18px; align-items:center; padding:16px 20px; margin-bottom:16px; }
+.veredito .selo{ display:grid; place-items:center; width:54px; height:54px; border-radius:14px; background:rgba(61,174,43,.16); color:var(--verde); }
+.veredito .selo svg{ width:28px; height:28px; }
+.veredito h3{ margin:0; font-size:17px; color:var(--titulo); }
+.veredito p{ margin:4px 0 0; font-size:13px; color:var(--texto-sec); }
+.veredito p b{ color:var(--titulo); }
+
+/* ---- Matriz por rota ---- */
+.matriz td.melhor{ color:var(--sobe); font-weight:700; }
+.matriz td.melhor:after{ content:"melhor"; margin-left:6px; padding:1px 6px; border-radius:999px; background:rgba(61,174,43,.16); font-size:10px; letter-spacing:.04em; text-transform:uppercase; }
+.matriz td small{ display:block; font-size:11px; color:var(--texto-sec); font-weight:400; }
+.matriz td.sem{ color:var(--desce); font-size:12px; }
+.matriz tfoot td{ font-weight:700; color:var(--titulo); background:var(--fundo-2); }
+.barra-delta{ height:4px; border-radius:2px; background:var(--fundo-2); margin-top:4px; overflow:hidden; }
+.barra-delta i{ display:block; height:100%; background:var(--desce); opacity:.7; }
+
+/* ---- Composição (barras empilhadas) ---- */
+.stack{ display:grid; gap:14px; }
+.stack-row{ display:grid; grid-template-columns:120px 1fr 92px; gap:10px; align-items:center; font-size:13px; }
+.stack-row b{ color:var(--titulo); }
+.stack-bar{ display:flex; height:22px; border-radius:6px; overflow:hidden; background:var(--fundo-2); }
+.stack-bar i{ display:block; height:100%; border-right:1px solid var(--cartao); transition:width .8s var(--ease); }
+.legenda{ display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:14px; font-size:12px; color:var(--texto-sec); }
+.legenda span{ display:inline-flex; align-items:center; gap:6px; }
+
+/* ---- Curva de custo ---- */
+.curva svg{ width:100%; height:auto; display:block; }
+.curva .eixo{ stroke:var(--grid); }
+.curva text{ fill:var(--texto-sec); font-size:11px; }
+.curva .linha-c{ fill:none; stroke-width:2.4; stroke-linejoin:round; }
+.curva .ref{ stroke:var(--verde); stroke-dasharray:4 4; }
+.curva-ctl{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px; }
+
+/* ---- Score ---- */
+.pesos{ display:grid; gap:10px; }
+.peso{ display:grid; grid-template-columns:150px 1fr 44px; gap:10px; align-items:center; font-size:13px; }
+.peso input[type=range]{ accent-color:var(--azul); width:100%; }
+:root[data-theme="dark"] .peso input[type=range]{ accent-color:var(--verde); }
+.peso b{ text-align:right; color:var(--titulo); }
+.score td input{ width:56px; height:28px; border:1px solid var(--borda-suave); border-radius:7px; background:var(--campo); text-align:right; padding:0 6px; }
+.nota-final{ font-size:20px; font-weight:700; color:var(--titulo); }
+.rank1{ color:var(--sobe); }
+
+/* ---- Negociação ---- */
+.rodadas{ display:grid; gap:14px; }
+.rodada{ display:grid; grid-template-columns:130px 1fr; gap:12px; align-items:center; font-size:13px; }
+.rodada .trilha{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.rodada .passo{ padding:6px 10px; border-radius:9px; background:var(--fundo-2); }
+.rodada .passo b{ color:var(--titulo); }
+.rodada .seta{ color:var(--texto-sec); }
+.alvo{ padding:12px 14px; border-radius:12px; border:1px solid var(--borda-suave); display:grid; gap:6px; position:relative; overflow:hidden; }
+.alvo:before{ content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--cor); }
+.alvo h5{ margin:0; font-size:14px; color:var(--titulo); }
+.alvo ul{ margin:0; padding-left:18px; font-size:12.5px; color:var(--texto-sec); display:grid; gap:3px; }
+.alvo ul b{ color:var(--titulo); }
+
+/* ---- Decisão ---- */
+.aloc select{ height:30px; border:1px solid var(--borda-suave); border-radius:7px; background:var(--campo); padding:0 6px; }
+.totais{ display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-top:14px; }
+.totais div{ padding:12px 14px; border-radius:10px; background:var(--fundo-2); font-size:12px; color:var(--texto-sec); text-transform:uppercase; letter-spacing:.05em; }
+.totais b{ display:block; margin-top:4px; font-size:20px; color:var(--titulo); text-transform:none; letter-spacing:0; }
+.fluxo{ display:grid; gap:8px; font-size:13px; }
+.fluxo div{ display:flex; gap:10px; align-items:flex-start; }
+.fluxo i{ flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:11px; font-weight:700; background:var(--fundo-2); color:var(--titulo); }
+.fluxo i.ok{ background:var(--verde); color:#fff; }
+
+.rodape-etapa{ display:flex; justify-content:space-between; gap:10px; margin-top:4px; }
+.nota{ font-size:12px; color:var(--texto-sec); margin:10px 0 0; }
+.tip{ border-bottom:1px dotted var(--cinza-claro); cursor:help; }
+
+@media (max-width:900px){ .g2{ grid-template-columns:1fr; } .veredito{ grid-template-columns:1fr; } }
+@media (max-width:760px){
+  :root{ --rail-w:0px; }
+  .rail{ inset:auto 0 0 0; width:100%; height:64px; flex-direction:row; border-right:0; border-top:3px solid var(--verde); }
+  .rail-brand,.rail-foot{ display:none; }
+  .rail-nav{ grid-auto-flow:column; grid-auto-columns:minmax(64px,1fr); width:100%; padding:4px; gap:2px; overflow-x:auto; }
+  .rail-item{ flex-direction:column; gap:3px; padding:6px 2px; font-size:10.5px; text-align:center; min-height:0; }
+  .rail-item .novo{ display:none; }
+  .content{ padding:12px 12px 84px; }
+  .topo-logo{ display:block; width:80px; }
+  .ident h1{ font-size:18px; }
+  .user span{ display:none; }
+  .g3,.kpis{ grid-template-columns:1fr; }
+  .linha{ grid-template-columns:1fr; }
+}
+@media (prefers-reduced-motion:reduce){ *,*:before,*:after{ animation:none!important; transition:none!important; } }
+</style>
+</head>
+<body>
+
+<aside class="rail" aria-label="Menu">
+  <div class="rail-brand">
+    <img src="https://cdn.redeancora.com.br/Manual_da_Marca/Logotipo_Oficial/Logotipo_Oficial_Rede_ANCORA.png" alt="Rede ANCORA">
+    <span>Auditoria de Fretes · Logística</span>
+  </div>
+  <nav class="rail-nav">
+    <a class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Visão Geral</span></a>
+    <a class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/><path d="M4 6v14a2 2 0 0 0 2 2h10"/></svg><span>Auditoria de Faturas</span></a>
+    <a class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Auditoria de CT-es</span></a>
+    <a class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg><span>Tabelas de Frete</span></a>
+    <a class="rail-item active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg><span>BID</span><em class="novo">NOVO</em></a>
+    <a class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg><span>Central de Alertas</span></a>
+    <a class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Configurações</span></a>
+  </nav>
+  <div class="rail-foot">
+    <div class="rail-theme" role="group" aria-label="Tema">
+      <button type="button" data-tema="system" title="Seguir o sistema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+      <button type="button" data-tema="light" title="Tema claro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+      <button type="button" data-tema="dark" title="Tema escuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+    </div>
+    <p class="rail-note">CT-es importados por XML · Lovable Cloud</p>
+    <button type="button" class="rail-toggle" id="recolher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg><span>Recolher menu</span></button>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="topo">
+    <img class="topo-logo" src="https://cdn.redeancora.com.br/Manual_da_Marca/Logotipo_Oficial/Logotipo_Oficial_Rede_ANCORA.png" alt="Rede ANCORA">
+    <div class="ident">
+      <h1>Auditoria Inteligente de Fretes</h1>
+      <span class="atualizacao"><i class="led"></i>Atualização 14/12/2026</span>
+    </div>
+    <div class="topo-tools">
+      <div class="user"><i>GG</i><span>Logística Nacional<br><b>ADMINISTRADOR</b></span></div>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="aviso-modelo">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span><b>Modelo para validação.</b> Transportadoras, tabelas e valores são fictícios e os cálculos são ilustrativos. No portal, o custo de cada proposta sai do mesmo motor da auditoria (regras de cálculo, praças, TAC por último, ICMS) aplicado aos CT-es reais.</span>
+    </div>
+
+    <!-- Cabeçalho da aba -->
+    <div class="page-head">
+      <div>
+        <h2>BID de Frete</h2>
+        <p>Compare até 3 transportadoras — cadastradas ou com proposta nova — simulando as tabelas sobre os seus embarques reais. Veja custo, prazo, cobertura e qualidade, negocie por rodadas e aprove a escolha.</p>
+      </div>
+      <div class="acoes">
+        <button class="btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Modelo de proposta (.xlsx)</button>
+        <button class="btn btn-pri" type="button">＋ Novo BID</button>
+      </div>
+    </div>
+
+    <!-- Lista de BIDs -->
+    <section class="card bids" style="margin-bottom:16px">
+      <div class="card-head">
+        <div><div class="card-title">BIDs</div><div class="card-sub">Histórico de comparativos. Clique para abrir.</div></div>
+        <div class="seg" role="group" aria-label="Situação">
+          <button aria-pressed="true">Todos</button><button aria-pressed="false">Em andamento</button><button aria-pressed="false">Concluídos</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>BID</th><th>Origem</th><th>Participantes</th><th>Base de comparação</th><th>Rodada</th><th class="r">Economia estimada</th><th>Situação</th><th>Atualizado</th></tr></thead>
+          <tbody>
+            <tr class="sel"><td><b>BID ES · Distribuição 2027</b></td><td>CD Serra/ES</td><td>3 (2 cadastradas + 1 proposta)</td><td>CT-es reais · set–nov/2026</td><td>R2</td><td class="r sobe" id="lista-economia">—</td><td><span class="chip azul">Em negociação</span></td><td>12/12/2026</td></tr>
+            <tr><td>BID MG · Transferências</td><td>CD Contagem/MG</td><td>2 cadastradas</td><td>CT-es reais · jul–set/2026</td><td>R3</td><td class="r sobe">R$ 9.870/mês</td><td><span class="chip verde">Concluído · tabela cadastrada</span></td><td>28/10/2026</td></tr>
+            <tr><td>Proposta avulsa · Rota PE interior</td><td>CD Recife/PE</td><td>1 cadastrada + 2 propostas</td><td>Cenário manual · 4 rotas</td><td>R1</td><td class="r">—</td><td><span class="chip">Rascunho</span></td><td>02/12/2026</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- BID aberto -->
+    <section class="card" style="margin-bottom:12px">
+      <div class="bid-head">
+        <div style="flex:1;min-width:240px">
+          <h3>BID ES · Distribuição 2027</h3>
+          <div class="card-sub">Responsável: Logística Nacional · criado em 25/11/2026 · vigência pretendida 01/01/2027 a 31/12/2027</div>
+        </div>
+        <div class="meta">
+          <span>Origem<b>CD Serra/ES</b></span>
+          <span>Rotas<b id="m-rotas">8</b></span>
+          <span>CT-es/mês<b id="m-ctes">—</b></span>
+          <span>Gasto atual/mês<b id="m-atual">—</b></span>
+          <span>Prazo de resposta<b>18/12/2026</b></span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="etapas" role="tablist" aria-label="Etapas do BID">
+      <button role="tab" data-etapa="1" class="feito" aria-selected="false"><b>1</b><span>Participantes<small>até 3 transportadoras</small></span></button>
+      <button role="tab" data-etapa="2" class="feito" aria-selected="false"><b>2</b><span>Cenário<small>embarques e parâmetros</small></span></button>
+      <button role="tab" data-etapa="3" aria-selected="true"><b>3</b><span>Comparativo<small>custo, prazo e cobertura</small></span></button>
+      <button role="tab" data-etapa="4" aria-selected="false"><b>4</b><span>Negociação<small>rodadas e alvos</small></span></button>
+      <button role="tab" data-etapa="5" aria-selected="false"><b>5</b><span>Decisão<small>alocação e aprovação</small></span></button>
+    </nav>
+
+    <!-- ============ ETAPA 1: PARTICIPANTES ============ -->
+    <section class="etapa" data-etapa="1">
+      <div class="grid g3" id="slots"></div>
+      <p class="nota">Cadastrada: usa a tabela vigente (ou outra versão) do cadastro, com regras de cálculo e praças. Proposta: transportadora ainda não cadastrada (ou tabela nova de uma cadastrada); os componentes seguem o mesmo cadastro da tabela comercial — campo em branco é não aplicável. A proposta fica só no BID até ser aprovada.</p>
+      <div class="rodape-etapa"><span></span><button class="btn btn-pri" data-ir="2">Próximo: cenário →</button></div>
+    </section>
+
+    <!-- ============ ETAPA 2: CENÁRIO ============ -->
+    <section class="etapa" data-etapa="2">
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><div class="card-title">Base de comparação</div><div class="card-sub">Sobre quais embarques as tabelas serão simuladas</div></div></div>
+        <div class="card-body" style="display:grid;gap:14px">
+          <div class="opcoes">
+            <label class="opcao"><input type="radio" name="base" checked><span><b>CT-es reais auditados</b><small>Perfil real de peso, valor de NF, cubagem, destinos e frequência de TDE/TDA. Recomendado.</small></span></label>
+            <label class="opcao"><input type="radio" name="base"><span><b>Planilha de embarques</b><small>Para filial nova ou volume projetado: destino, peso, valor NF, m³ e quantidade.</small></span></label>
+            <label class="opcao"><input type="radio" name="base"><span><b>Cenário manual por rota</b><small>Digite as rotas (UF/cidade ou praça) com peso e NF médios e volume mensal.</small></span></label>
+          </div>
+          <div class="filtros">
+            <div class="campo"><label>De</label><input type="date" value="2026-09-01"></div>
+            <div class="campo"><label>Até</label><input type="date" value="2026-11-30"></div>
+            <div class="campo"><label>Filial de origem</label><select><option>CD Serra/ES</option></select></div>
+            <div class="campo"><label>Destinos</label><select><option>Todos (8 rotas)</option></select></div>
+            <div class="campo"><label>Agrupar por</label><select><option>Praça da transportadora atual</option><option>UF + cidade</option><option>UF</option></select></div>
+            <div class="campo"><label>Projeção</label><select><option>Média mensal do período</option><option>Período × 4 (anual)</option></select></div>
+          </div>
+          <div class="resumo" id="resumo-cenario"></div>
+        </div>
+      </div>
+
+      <div class="grid g2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Rotas do cenário</div><div class="card-sub">Médias por CT-e do período. Edite para simular outro volume ou perfil.</div></div><button class="link" id="restaurar">Restaurar dados reais</button></div>
+          <div class="tbl-wrap lanes">
+            <table>
+              <thead><tr><th>Rota (destino)</th><th class="r">CT-es/mês</th><th class="r">Peso médio (kg)</th><th class="r">NF média (R$)</th><th class="r">m³ médio</th></tr></thead>
+              <tbody id="tb-lanes"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Parâmetros da simulação</div><div class="card-sub">Iguais para todos os participantes, para comparar em pé de igualdade</div></div></div>
+          <div class="card-body" style="display:grid;gap:12px">
+            <div class="linha">
+              <div class="campo"><label>ICMS</label><select><option>Alíquota de cada CT-e (origem → destino)</option><option>Sem ICMS (comparar frete líquido)</option></select></div>
+              <div class="campo"><label>Peso considerado</label><select><option>Taxado (maior entre real e cubado)</option><option>Real</option></select></div>
+            </div>
+            <div class="linha">
+              <div class="campo"><label>TDE / TDA</label><select><option>Frequência real do histórico (6,8% dos CT-es)</option><option>Não considerar</option></select></div>
+              <div class="campo"><label>Rota sem cobertura na proposta</label><select><option>Somar custo da transportadora atual</option><option>Excluir a rota da comparação</option></select></div>
+            </div>
+            <div class="linha">
+              <div class="campo"><label>Reajuste previsto da atual</label><input type="text" value="0%"></div>
+              <div class="campo"><label>Transportadora atual (referência)</label><select id="sel-atual"></select></div>
+            </div>
+            <div class="info">
+              <div><span>Gasto real no período (CT-es cobrados)</span><b id="gasto-real">—</b></div>
+              <div><span>Gasto recalculado pela tabela atual</span><b id="gasto-recalc">—</b></div>
+              <div><span>Aderência (cobrado × tabela)</span><b class="sobe">98,9% · confiável</b></div>
+            </div>
+            <p class="nota" style="margin:0">A aderência mostra se o motor reproduz o que a transportadora atual cobra. Abaixo de 97%, revise a tabela atual antes de confiar no comparativo.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rodape-etapa"><button class="btn" data-ir="1">← Participantes</button><button class="btn btn-pri" data-ir="3">Calcular comparativo →</button></div>
+    </section>
+
+    <!-- ============ ETAPA 3: COMPARATIVO ============ -->
+    <section class="etapa on" data-etapa="3">
+      <div class="card veredito" id="veredito"></div>
+      <div class="kpis" id="kpis"></div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head">
+          <div><div class="card-title">Custo por rota</div><div class="card-sub">Custo mensal estimado de cada participante (frete com ICMS). Verde = melhor da rota; % = quanto acima do melhor.</div></div>
+          <div class="seg" role="group" aria-label="Métrica" id="seg-metrica">
+            <button aria-pressed="true" data-m="mes">R$/mês</button><button aria-pressed="false" data-m="cte">R$/CT-e</button><button aria-pressed="false" data-m="nf">% da NF</button><button aria-pressed="false" data-m="kg">R$/kg</button>
+          </div>
+        </div>
+        <div class="tbl-wrap matriz"><table><thead id="th-matriz"></thead><tbody id="tb-matriz"></tbody><tfoot id="tf-matriz"></tfoot></table></div>
+      </div>
+
+      <div class="grid g2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Composição do custo</div><div class="card-sub">De onde vem o valor de cada proposta (total mensal)</div></div></div>
+          <div class="card-body"><div class="stack" id="stack"></div><div class="legenda" id="leg-stack"></div></div>
+        </div>
+        <div class="card curva">
+          <div class="card-head"><div><div class="card-title">Curva de custo por peso</div><div class="card-sub">Custo de um CT-e conforme o peso, na rota escolhida. Mostra onde uma proposta passa a ganhar da outra.</div></div></div>
+          <div class="card-body">
+            <div class="curva-ctl">
+              <div class="campo"><label>Rota</label><select id="curva-rota"></select></div>
+              <div class="campo"><label>Valor da NF</label><select id="curva-nf"><option value="lane">Média da rota</option><option value="1000">R$ 1.000</option><option value="5000">R$ 5.000</option><option value="15000">R$ 15.000</option></select></div>
+            </div>
+            <div id="curva"></div>
+            <div class="legenda" id="leg-curva"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Nota ponderada</div><div class="card-sub">Preço não é tudo: ajuste o peso de cada critério. Notas de 0 a 10.</div></div></div>
+          <div class="card-body">
+            <div class="pesos" id="pesos"></div>
+            <div class="tbl-wrap score" style="margin-top:14px"><table><thead id="th-score"></thead><tbody id="tb-score"></tbody></table></div>
+            <p class="nota">Custo, prazo e cobertura são calculados. Qualidade vem da auditoria (CT-es com divergência e alertas) para cadastradas; para proposta sem histórico, informe a nota. Condições comerciais: prazo de pagamento, seguro, reajuste e validade.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Riscos e pontos de atenção</div><div class="card-sub">Gerados pelas regras do comparativo</div></div></div>
+          <div class="card-body" style="display:grid;gap:10px" id="riscos"></div>
+        </div>
+      </div>
+      <div class="rodape-etapa"><button class="btn" data-ir="2">← Cenário</button><span class="acoes"><button class="btn">Exportar comparativo (.xlsx)</button><button class="btn btn-pri" data-ir="4">Negociar →</button></span></div>
+    </section>
+
+    <!-- ============ ETAPA 4: NEGOCIAÇÃO ============ -->
+    <section class="etapa" data-etapa="4">
+      <div class="grid g2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Rodadas</div><div class="card-sub">Evolução do custo mensal de cada participante</div></div><button class="btn btn-sm">＋ Registrar nova rodada</button></div>
+          <div class="card-body"><div class="rodadas" id="rodadas"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Alvo de negociação</div><div class="card-sub">Quanto cada um precisa reduzir para empatar com o melhor, e onde</div></div></div>
+          <div class="card-body" style="display:grid;gap:10px" id="alvos"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><div class="card-title">Componentes comparados</div><div class="card-sub">Valor de cada componente nas tabelas. Verde = menor; use como argumento na contraproposta.</div></div></div>
+        <div class="tbl-wrap"><table><thead id="th-comp"></thead><tbody id="tb-comp"></tbody></table></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><div class="card-title">Contraproposta</div><div class="card-sub">Mensagem e planilha com os alvos por rota, para enviar à transportadora</div></div></div>
+        <div class="card-body" style="display:grid;gap:10px">
+          <div class="linha">
+            <div class="campo"><label>Transportadora</label><select id="contra-sel"></select></div>
+            <div class="campo"><label>Prazo para resposta</label><input type="date" value="2026-12-18"></div>
+          </div>
+          <div class="campo"><label>Mensagem</label><textarea id="contra-txt"></textarea></div>
+          <div class="acoes"><button class="btn">Baixar planilha de alvos (.xlsx)</button><button class="btn">Copiar mensagem</button></div>
+          <p class="nota" style="margin:0">O portal não envia e-mail: a mensagem e a planilha são para você mandar pelo seu canal. Valores e nomes das concorrentes não aparecem na contraproposta.</p>
+        </div>
+      </div>
+      <div class="rodape-etapa"><button class="btn" data-ir="3">← Comparativo</button><button class="btn btn-pri" data-ir="5">Decidir →</button></div>
+    </section>
+
+    <!-- ============ ETAPA 5: DECISÃO ============ -->
+    <section class="etapa" data-etapa="5">
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head">
+          <div><div class="card-title">Alocação das rotas</div><div class="card-sub">Uma transportadora para tudo, a melhor de cada rota, ou ajuste rota a rota</div></div>
+          <div class="seg" role="group" aria-label="Modo de alocação" id="seg-aloc">
+            <button aria-pressed="false" data-a="unica">Vencedora única</button><button aria-pressed="true" data-a="rota">Melhor por rota</button><button aria-pressed="false" data-a="manual">Manual</button>
+          </div>
+        </div>
+        <div class="card-body" style="padding-top:0">
+          <div class="campo" id="unica-box" style="max-width:320px;display:none;margin:8px 0 12px"><label>Vencedora</label><select id="unica-sel"></select></div>
+          <div class="tbl-wrap aloc"><table><thead><tr><th>Rota</th><th class="r">CT-es/mês</th><th>Transportadora</th><th class="r">Custo/mês</th><th class="r">Atual/mês</th><th class="r">Economia</th></tr></thead><tbody id="tb-aloc"></tbody></table></div>
+          <div class="totais" id="totais"></div>
+        </div>
+      </div>
+      <div class="grid g2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Aprovação</div><div class="card-sub">Justificativa fica no histórico do BID</div></div></div>
+          <div class="card-body" style="display:grid;gap:10px">
+            <div class="campo"><label>Justificativa</label><textarea>Menor custo nas rotas de maior volume com prazo igual ou melhor. Beta mantida em SP capital (Gama não atende).</textarea></div>
+            <div class="linha">
+              <div class="campo"><label>Início da vigência</label><input type="date" value="2027-01-01"></div>
+              <div class="campo"><label>Aprovador</label><select><option>Gerência de Logística Nacional</option></select></div>
+            </div>
+            <div class="acoes"><button class="btn">Salvar rascunho</button><button class="btn btn-pri">Aprovar BID</button></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Ao aprovar</div><div class="card-sub">O que o portal faz com a decisão</div></div></div>
+          <div class="card-body fluxo">
+            <div><i class="ok">1</i><span><b>Proposta vencedora não cadastrada</b>: abre o cadastro da transportadora já preenchido (razão social, CNPJ) para confirmar.</span></div>
+            <div><i class="ok">2</i><span><b>Tabela da proposta</b> vira uma nova versão da tabela de frete, com as praças e regras do BID, a partir do início da vigência (versões anteriores ficam no histórico).</span></div>
+            <div><i>3</i><span><b>Auditoria</b>: CT-es emitidos a partir da vigência passam a ser auditados pela nova tabela; a Visão Geral mostra a economia real × a estimada do BID.</span></div>
+            <div><i>4</i><span><b>Relatório do BID</b> (PDF/.xlsx) com participantes, rodadas, comparativo, nota ponderada e justificativa.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="rodape-etapa"><button class="btn" data-ir="4">← Negociação</button><span></span></div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ======================= Dados fictícios do modelo ======================= */
+const LANES0 = [
+  { id: "es-gv",  nome: "ES · Grande Vitória", ctes: 420, kg: 85,  nf: 2900, m3: 0.30 },
+  { id: "es-int", nome: "ES · Interior",       ctes: 260, kg: 120, nf: 3400, m3: 0.42 },
+  { id: "rj-cap", nome: "RJ · Capital",        ctes: 140, kg: 95,  nf: 3100, m3: 0.33 },
+  { id: "rj-int", nome: "RJ · Interior",       ctes: 90,  kg: 140, nf: 3800, m3: 0.50 },
+  { id: "mg-les", nome: "MG · Leste",          ctes: 110, kg: 160, nf: 4200, m3: 0.55 },
+  { id: "mg-cap", nome: "MG · BH e região",    ctes: 60,  kg: 110, nf: 3300, m3: 0.38 },
+  { id: "ba-sul", nome: "BA · Sul",            ctes: 70,  kg: 210, nf: 5100, m3: 0.72 },
+  { id: "sp-cap", nome: "SP · Capital",        ctes: 45,  kg: 60,  nf: 2300, m3: 0.20 },
+];
+let LANES = LANES0.map((l) => ({ ...l }));
+const BANDS = [{ w: 30, v: 38 }, { w: 50, v: 48 }, { w: 100, v: 72 }, { w: 200, v: 118 }];
+const P = [
+  { id: "alfa", nome: "Transportadora Alfa", tipo: "cadastrada", cnpj: "00.000.000/0001-00", cor: "var(--c1)", atual: true,
+    tabela: "Tabela vigente v3 · até 31/03/2027", rodada: "R1", rodadas: [1.0],
+    t: { exc: 0.55, fv: 0.30, min: 55, gris: 0.20, grisMin: 4, ped: 4.2, desp: 9, tac: 0, cub: 300 },
+    idx: { "es-gv": 1.00, "es-int": 1.10, "rj-cap": 1.25, "rj-int": 1.35, "mg-les": 1.30, "mg-cap": 1.28, "ba-sul": 1.60, "sp-cap": 1.55 },
+    prazo: { "es-gv": 1, "es-int": 2, "rj-cap": 2, "rj-int": 3, "mg-les": 3, "mg-cap": 3, "ba-sul": 4, "sp-cap": 3 },
+    qual: { nota: 6.0, txt: "4,8% dos CT-es com divergência · 3 avarias no trimestre" }, cond: 7 },
+  { id: "beta", nome: "Beta Cargas", tipo: "cadastrada", cnpj: "11.111.111/0001-11", cor: "var(--c2)",
+    tabela: "Tabela vigente v1 · até 30/06/2027", rodada: "R2", rodadas: [1.05, 1.0],
+    t: { exc: 0.52, fv: 0.25, min: 60, gris: 0.30, grisMin: 5, ped: 3.9, desp: 0, tac: 3, cub: 300 },
+    idx: { "es-gv": 0.92, "es-int": 1.05, "rj-cap": 1.18, "rj-int": 1.30, "mg-les": 1.22, "mg-cap": 1.24, "sp-cap": 1.40 },
+    prazo: { "es-gv": 1, "es-int": 2, "rj-cap": 2, "rj-int": 2, "mg-les": 3, "mg-cap": 2, "sp-cap": 2 },
+    qual: { nota: 8.0, txt: "2,1% dos CT-es com divergência · sem avarias" }, cond: 6 },
+  { id: "gama", nome: "Gama Logística", tipo: "proposta", cnpj: "22.222.222/0001-22", cor: "var(--c3)",
+    tabela: "Proposta importada · gama-proposta-R2.xlsx · 3 praças", rodada: "R2", rodadas: [1.07, 1.0],
+    t: { exc: 0.50, fv: 0.20, min: 48, gris: 0.15, grisMin: 3, ped: 4.5, desp: 12, tac: 0, cub: 250 },
+    idx: { "es-gv": 0.88, "es-int": 0.98, "rj-cap": 1.20, "rj-int": 1.22, "mg-les": 1.15, "mg-cap": 1.30, "ba-sul": 1.45 },
+    prazo: { "es-gv": 1, "es-int": 1, "rj-cap": 2, "rj-int": 3, "mg-les": 2, "mg-cap": 3, "ba-sul": 4 },
+    qual: { nota: 5.0, txt: "Sem histórico na auditoria (nota informada)" }, cond: 8 },
+];
+const ICMS = 0.12; // ilustrativo; no portal, a alíquota de cada CT-e
+const PARTES = [
+  { k: "peso", nome: "Frete peso", cor: "var(--q5)" },
+  { k: "valor", nome: "Frete valor", cor: "var(--q4)" },
+  { k: "gris", nome: "GRIS", cor: "var(--q3)" },
+  { k: "ped", nome: "Pedágio", cor: "var(--q2)" },
+  { k: "taxas", nome: "Despacho e TAC", cor: "var(--q1)" },
+  { k: "icms", nome: "ICMS", cor: "var(--cinza-claro)" },
+];
+
+/* ======================= Cálculo ilustrativo ======================= */
+const brl = (v, d = 0) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 1) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
+const n0 = (v) => Math.round(v).toLocaleString("pt-BR");
+function faixa(peso, exc) {
+  const b = BANDS.find((x) => peso <= x.w);
+  if (b) return b.v;
+  const last = BANDS[BANDS.length - 1];
+  return last.v + (peso - last.w) * exc;
+}
+/** Custo de 1 CT-e da rota (null = sem cobertura). Ordem do motor: frete, mínimo, taxas, TAC por último, ICMS por dentro. */
+function custoCte(p, lane, kg = lane.kg, nf = lane.nf, rodada = p.rodadas.length - 1) {
+  const idx = p.idx[lane.id];
+  if (!idx) return null;
+  const f = p.rodadas[rodada] * idx, t = p.t;
+  const pesoTax = Math.max(kg, lane.m3 * t.cub);
+  const peso = faixa(pesoTax, t.exc) * f;
+  const valor = (nf * t.fv) / 100 * f;
+  let base = peso + valor, minimo = false;
+  if (base < t.min * f) { base = t.min * f; minimo = true; }
+  const k = base / (peso + valor || 1);
+  const gris = Math.max((nf * t.gris) / 100, t.grisMin) * f;
+  const ped = Math.ceil(pesoTax / 100) * t.ped * f;
+  const desp = minimo ? 0 : t.desp * f;
+  const semTac = base + gris + ped + desp;
+  const tac = (semTac * t.tac) / 100;
+  const sub = semTac + tac;
+  const total = sub / (1 - ICMS);
+  return { total, partes: { peso: peso * k, valor: valor * k, gris, ped, taxas: desp + tac, icms: total - sub } };
+}
+const atual = () => P.find((p) => p.atual) || P[0];
+function resumo(p, rodada) {
+  let total = 0, cober = 0, ctes = 0, kg = 0, nf = 0, prazoPond = 0, completa = 0;
+  const partes = Object.fromEntries(PARTES.map((x) => [x.k, 0]));
+  for (const l of LANES) {
+    const c = custoCte(p, l, l.kg, l.nf, rodada);
+    if (c) {
+      cober++; total += c.total * l.ctes; ctes += l.ctes; kg += l.kg * l.ctes; nf += l.nf * l.ctes;
+      prazoPond += (p.prazo[l.id] || 0) * l.ctes;
+      for (const k in c.partes) partes[k] += c.partes[k] * l.ctes;
+    } else {
+      const a = custoCte(atual(), l);
+      if (a) completa += a.total * l.ctes; // rota sem cobertura: soma o custo da atual
+    }
+  }
+  return { total, comparavel: total + completa, completa, cober, ctes, kg, nf, prazo: ctes ? prazoPond / ctes : 0, partes };
+}
+
+/* ======================= Etapa 1: participantes ======================= */
+function renderSlots() {
+  const el = document.getElementById("slots");
+  el.innerHTML = P.map((p, i) => `
+    <div class="card hov slot" style="--cor:${p.cor}">
+      <div class="slot-top">
+        <h4><span class="dot" style="background:${p.cor}"></span>Participante ${i + 1}${p.atual ? ' <span class="chip azul">Atual</span>' : ""}</h4>
+        <div class="seg" role="group" aria-label="Tipo do participante ${i + 1}">
+          <button type="button" data-slot="${i}" data-tipo="cadastrada" aria-pressed="${p.tipo === "cadastrada"}">Cadastrada</button>
+          <button type="button" data-slot="${i}" data-tipo="proposta" aria-pressed="${p.tipo === "proposta"}">Proposta nova</button>
+        </div>
+      </div>
+      ${p.tipo === "cadastrada" ? `
+        <div class="campo"><label>Transportadora cadastrada</label><select><option>${p.nome}</option><option>Outra transportadora…</option></select></div>
+        <div class="campo"><label>Tabela</label><select><option>${p.tabela}</option><option>Versão anterior</option><option>Nova proposta desta transportadora (importar)</option></select></div>
+        <div class="info">
+          <div><span>Rotas atendidas pelas praças</span><b>${Object.keys(p.idx).length} de ${LANES.length}</b></div>
+          <div><span>Histórico na auditoria</span><b>${p.qual.txt.split(" · ")[0]}</b></div>
+          <div><span>Rodada atual</span><b>${p.rodada}</b></div>
+        </div>` : `
+        <div class="linha">
+          <div class="campo"><label>Razão social</label><input value="${p.nome}"></div>
+          <div class="campo"><label>CNPJ (opcional)</label><input value="${p.cnpj}"></div>
+        </div>
+        <div class="upload"><b>${p.tabela}</b><span>24 componentes · 31 faixas de peso · prazos por UF · validade 60 dias</span>
+          <span class="acoes" style="justify-content:center;margin-top:6px"><button class="btn btn-sm">Trocar planilha</button><button class="btn btn-sm">Preencher componentes</button><button class="btn btn-sm">Copiar estrutura de cadastrada</button></span></div>
+        <div class="checks"><span class="chip verde">Faixas de peso ok</span><span class="chip verde">Praças ok</span><span class="chip vermelho">Não atende SP · Capital</span><span class="chip">Rodada ${p.rodada}</span></div>`}
+      <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="radio" name="atual" data-atual="${i}" ${p.atual ? "checked" : ""} style="accent-color:var(--verde)"> É a transportadora atual dessas rotas (referência da economia)</label>
+    </div>`).join("") + (P.length < 3 ? `<div class="card slot-add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><b>Adicionar participante</b><span>até 3 por BID</span></div>` : "");
+}
+
+/* ======================= Etapa 2: cenário ======================= */
+function renderLanes() {
+  document.getElementById("tb-lanes").innerHTML = LANES.map((l, i) => `
+    <tr><td>${l.nome}</td>
+      <td class="r"><input type="number" min="0" data-lane="${i}" data-k="ctes" value="${l.ctes}"></td>
+      <td class="r"><input type="number" min="1" data-lane="${i}" data-k="kg" value="${l.kg}"></td>
+      <td class="r"><input type="number" min="0" data-lane="${i}" data-k="nf" value="${l.nf}"></td>
+      <td class="r"><input type="number" min="0" step="0.01" data-lane="${i}" data-k="m3" value="${l.m3}"></td></tr>`).join("");
+}
+function renderCenario() {
+  const ctes = LANES.reduce((t, l) => t + l.ctes, 0);
+  const kg = LANES.reduce((t, l) => t + l.kg * l.ctes, 0) / ctes;
+  const nf = LANES.reduce((t, l) => t + l.nf * l.ctes, 0) / ctes;
+  const a = resumo(atual());
+  document.getElementById("resumo-cenario").innerHTML = `
+    <span>CT-es no período<b>${n0(ctes * 3)}</b></span><span>Média mensal<b>${n0(ctes)}</b></span>
+    <span>Rotas<b>${LANES.length}</b></span><span>Peso médio<b>${n0(kg)} kg</b></span>
+    <span>NF média<b>${brl(nf)}</b></span><span>Com TDE/TDA<b>6,8%</b></span>`;
+  document.getElementById("gasto-recalc").textContent = `${brl(a.total)}/mês`;
+  document.getElementById("gasto-real").textContent = `${brl(a.total * 1.011)}/mês`;
+  document.getElementById("m-ctes").textContent = n0(ctes);
+  document.getElementById("m-atual").textContent = brl(a.total);
+  document.getElementById("sel-atual").innerHTML = P.map((p) => `<option ${p.atual ? "selected" : ""}>${p.nome}</option>`).join("");
+}
+
+/* ======================= Etapa 3: comparativo ======================= */
+let metrica = "mes";
+const pesos = { custo: 50, prazo: 20, cobertura: 15, qualidade: 10, condicoes: 5 };
+const PESO_NOMES = { custo: "Custo", prazo: "Prazo de entrega", cobertura: "Cobertura", qualidade: "Qualidade", condicoes: "Condições comerciais" };
+
+function notas() {
+  const R = P.map((p) => resumo(p));
+  const minCusto = Math.min(...R.map((r) => r.comparavel));
+  const minPrazo = Math.min(...R.map((r) => r.prazo));
+  return P.map((p, i) => {
+    const n = {
+      custo: (10 * minCusto) / R[i].comparavel,
+      prazo: (10 * minPrazo) / R[i].prazo,
+      cobertura: (10 * R[i].cober) / LANES.length,
+      qualidade: p.qual.nota,
+      condicoes: p.cond,
+    };
+    const soma = Object.values(pesos).reduce((t, v) => t + v, 0) || 1;
+    n.final = Object.keys(pesos).reduce((t, k) => t + n[k] * pesos[k], 0) / soma;
+    return n;
+  });
+}
+
+function renderComparativo() {
+  const R = P.map((p) => resumo(p));
+  const A = resumo(atual());
+  const melhor = R.reduce((b, r, i) => (r.comparavel < R[b].comparavel ? i : b), 0);
+  const N = notas();
+  const melhorNota = N.reduce((b, n, i) => (n.final > N[b].final ? i : b), 0);
+  const eco = A.total - R[melhor].comparavel;
+  document.getElementById("lista-economia").textContent = `${brl(Math.max(eco, 0))}/mês`;
+
+  // Veredito
+  const porRota = alocacao("rota");
+  document.getElementById("veredito").innerHTML = `
+    <div class="selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></div>
+    <div><h3>${P[melhor].nome} tem o menor custo: ${brl(R[melhor].comparavel)}/mês (${pct((eco / A.total) * 100)} ${eco >= 0 ? "abaixo" : "acima"} da tabela atual)</h3>
+      <p>Economia de <b>${brl(eco)}/mês</b> (<b>${brl(eco * 12)}/ano</b>) com uma vencedora única${R[melhor].cober < LANES.length ? `, somando ${LANES.length - R[melhor].cober} rota(s) sem cobertura pelo custo da atual` : ""}.
+      Distribuindo pela melhor de cada rota: <b>${brl(porRota.economia)}/mês</b>. Na nota ponderada, lidera <b>${P[melhorNota].nome}</b> (${N[melhorNota].final.toFixed(1).replace(".", ",")}).</p></div>
+    <button class="btn btn-pri" data-ir="5">Ver alocação</button>`;
+
+  // KPIs por participante
+  document.getElementById("kpis").innerHTML = P.map((p, i) => {
+    const r = R[i], d = r.comparavel - A.total;
+    return `<div class="card hov kpi ${i === melhor ? "melhor" : ""}" style="--cor:${p.cor}">
+      <div class="kpi-top"><b>${p.nome}</b>${i === melhor ? '<span class="chip verde">Menor custo</span>' : p.tipo === "proposta" ? '<span class="chip">Proposta</span>' : '<span class="chip azul">Cadastrada</span>'}</div>
+      <div class="kpi-val num">${brl(r.comparavel)}</div>
+      <div class="kpi-sub">por mês · ${p.atual ? "referência (atual)" : `<b class="${d < 0 ? "sobe" : "desce"}">${d < 0 ? "▼" : "▲"} ${brl(Math.abs(d))} (${pct(Math.abs(d / A.total) * 100)})</b> vs. atual`}</div>
+      <div class="kpi-mini">
+        <span>Frete/NF<b>${pct((r.total / r.nf) * 100, 2)}</b></span>
+        <span>R$/kg<b>${(r.total / r.kg).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+        <span>Cobertura<b class="${r.cober < LANES.length ? "desce" : ""}">${r.cober}/${LANES.length}</b></span>
+        <span>Prazo médio<b>${r.prazo.toFixed(1).replace(".", ",")} dias</b></span>
+        <span>Rodada<b>${p.rodada}</b></span>
+        <span>Nota<b>${N[i].final.toFixed(1).replace(".", ",")}</b></span>
+      </div></div>`;
+  }).join("");
+
+  // Matriz por rota
+  const val = (c, l) => (metrica === "mes" ? c.total * l.ctes : metrica === "cte" ? c.total : metrica === "nf" ? (c.total / l.nf) * 100 : c.total / l.kg);
+  const fmt = (v) => (metrica === "mes" ? brl(v) : metrica === "cte" ? brl(v, 2) : metrica === "nf" ? pct(v, 2) : `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+  document.getElementById("th-matriz").innerHTML = `<tr><th>Rota</th><th class="r">CT-es/mês</th>${P.map((p) => `<th class="r"><span class="dot" style="background:${p.cor}"></span> ${p.nome}</th>`).join("")}<th class="r">Diferença entre o melhor e o atual</th></tr>`;
+  document.getElementById("tb-matriz").innerHTML = LANES.map((l) => {
+    const cs = P.map((p) => custoCte(p, l));
+    const vs = cs.map((c) => (c ? val(c, l) : null));
+    const min = Math.min(...vs.filter((v) => v !== null));
+    const ca = custoCte(atual(), l);
+    const best = Math.min(...cs.filter(Boolean).map((c) => c.total));
+    return `<tr><td>${l.nome}<small style="display:block;color:var(--texto-sec);font-size:11px">${l.kg} kg · NF ${brl(l.nf)}</small></td><td class="r">${n0(l.ctes)}</td>
+      ${vs.map((v, i) => (v === null ? `<td class="r sem">sem cobertura</td>` : v === min ? `<td class="r melhor">${fmt(v)}</td>` : `<td class="r">${fmt(v)}<small>+${pct(((v - min) / min) * 100)}</small><div class="barra-delta"><i style="width:${Math.min(100, ((v - min) / min) * 300)}%"></i></div></td>`)).join("")}
+      <td class="r ${best < ca.total ? "sobe" : ""}">${best < ca.total ? "−" + brl((ca.total - best) * l.ctes) + "/mês" : "atual já é o melhor"}</td></tr>`;
+  }).join("");
+  document.getElementById("tf-matriz").innerHTML = `<tr><td>Total (rotas atendidas)</td><td class="r">${n0(LANES.reduce((t, l) => t + l.ctes, 0))}</td>${R.map((r) => `<td class="r">${brl(r.total)}${r.completa ? `<small>+ ${brl(r.completa)} da atual nas rotas sem cobertura</small>` : ""}</td>`).join("")}<td class="r sobe">−${brl(porRota.economia)}/mês</td></tr>`;
+
+  // Composição
+  const maxT = Math.max(...R.map((r) => r.total));
+  document.getElementById("stack").innerHTML = P.map((p, i) => `
+    <div class="stack-row"><b>${p.nome}</b>
+      <div class="stack-bar" style="width:${(R[i].total / maxT) * 100}%">${PARTES.map((x) => `<i title="${x.nome}: ${brl(R[i].partes[x.k])} (${pct((R[i].partes[x.k] / R[i].total) * 100)})" style="width:${(R[i].partes[x.k] / R[i].total) * 100}%;background:${x.cor}"></i>`).join("")}</div>
+      <span class="r num">${brl(R[i].total)}</span></div>`).join("");
+  document.getElementById("leg-stack").innerHTML = PARTES.map((x) => `<span><i class="dot" style="background:${x.cor}"></i>${x.nome}</span>`).join("");
+
+  renderCurva();
+  renderScore(N);
+  renderRiscos(R, A);
+}
+
+function renderCurva() {
+  const sel = document.getElementById("curva-rota");
+  if (!sel.options.length) sel.innerHTML = LANES.map((l, i) => `<option value="${i}">${l.nome}</option>`).join("");
+  const lane = LANES[Number(sel.value) || 0];
+  const nfSel = document.getElementById("curva-nf").value;
+  const nf = nfSel === "lane" ? lane.nf : Number(nfSel);
+  const W = 560, H = 250, L = 56, B = 30, T = 12, Rr = 12, maxKg = 500;
+  const pesos = Array.from({ length: 51 }, (_, i) => Math.max(1, i * 10));
+  const series = P.map((p) => ({ p, pts: pesos.map((kg) => { const c = custoCte(p, { ...lane, m3: 0 }, kg, nf); return c ? [kg, c.total] : null; }) }));
+  const maxY = Math.max(...series.flatMap((s) => s.pts.filter(Boolean).map((x) => x[1]))) * 1.08;
+  const x = (kg) => L + (kg / maxKg) * (W - L - Rr), y = (v) => T + (1 - v / maxY) * (H - T - B);
+  const ticksY = 4, grid = [];
+  for (let i = 0; i <= ticksY; i++) { const v = (maxY / ticksY) * i; grid.push(`<line class="eixo" x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${brl(v)}</text>`); }
+  for (let kg = 0; kg <= maxKg; kg += 100) grid.push(`<text x="${x(kg)}" y="${H - 10}" text-anchor="middle">${kg} kg</text>`);
+  const lines = series.map((s) => s.pts.some(Boolean) ? `<polyline class="linha-c" stroke="${s.p.cor}" points="${s.pts.filter(Boolean).map(([kg, v]) => `${x(kg)},${y(v)}`).join(" ")}"><title>${s.p.nome}</title></polyline>` : "").join("");
+  const ref = `<line class="ref" x1="${x(lane.kg)}" x2="${x(lane.kg)}" y1="${T}" y2="${H - B}"/><text x="${x(lane.kg) + 4}" y="${T + 10}" style="fill:var(--sobe)">peso médio ${lane.kg} kg</text>`;
+  document.getElementById("curva").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Custo por peso na rota ${lane.nome}">${grid.join("")}${ref}${lines}</svg>`;
+  document.getElementById("leg-curva").innerHTML = series.map((s) => `<span><i class="dot" style="background:${s.p.cor}"></i>${s.p.nome}${s.pts.some(Boolean) ? "" : " · não atende esta rota"}</span>`).join("");
+}
+
+function renderScore(N) {
+  document.getElementById("pesos").innerHTML = Object.keys(pesos).map((k) => `
+    <div class="peso"><span>${PESO_NOMES[k]}</span><input type="range" min="0" max="100" step="5" value="${pesos[k]}" data-peso="${k}" aria-label="Peso de ${PESO_NOMES[k]}"><b>${pesos[k]}%</b></div>`).join("");
+  const ordem = N.map((n, i) => [n.final, i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+  document.getElementById("th-score").innerHTML = `<tr><th>Critério</th>${P.map((p) => `<th class="r"><span class="dot" style="background:${p.cor}"></span> ${p.nome}</th>`).join("")}</tr>`;
+  const f = (v) => v.toFixed(1).replace(".", ",");
+  document.getElementById("tb-score").innerHTML = Object.keys(pesos).map((k) => `<tr><td>${PESO_NOMES[k]} <small style="color:var(--texto-sec)">(${pesos[k]}%)</small></td>${P.map((p, i) =>
+      `<td class="r">${k === "qualidade" && p.tipo === "proposta" ? `<input type="number" min="0" max="10" step="0.5" value="${p.qual.nota}" data-qual="${i}" aria-label="Nota de qualidade de ${p.nome}">` : f(N[i][k])}</td>`).join("")}</tr>`).join("")
+    + `<tr><td><b>Nota final</b></td>${P.map((p, i) => `<td class="r"><span class="nota-final ${ordem[0] === i ? "rank1" : ""}">${f(N[i].final)}</span><small style="display:block;color:var(--texto-sec)">${ordem.indexOf(i) + 1}º lugar</small></td>`).join("")}</tr>`;
+}
+
+function renderRiscos(R, A) {
+  const itens = [];
+  P.forEach((p, i) => {
+    const sem = LANES.filter((l) => !p.idx[l.id]);
+    if (sem.length) itens.push(["vermelho", `${p.nome} não atende ${sem.map((l) => l.nome).join(", ")}`, `${n0(sem.reduce((t, l) => t + l.ctes, 0))} CT-es/mês precisariam de outra transportadora.`]);
+    if (p.tipo === "proposta") itens.push(["", `${p.nome}: proposta sem histórico na auditoria`, "Peça referências, apólice de seguro (RCTR-C/RCF-DC) e comece com parte das rotas para validar prazo e qualidade."]);
+    if (p.t.tac > 0) itens.push(["", `${p.nome} cobra TAC de ${pct(p.t.tac, 0)}`, "Taxa sobre o frete com todas as outras taxas: negocie a retirada ou o teto."]);
+    if (p.t.cub < 300) itens.push(["", `${p.nome} usa fator de cubagem ${p.t.cub} kg/m³`, "Abaixo do padrão de 300: cargas volumosas pagam menos peso taxado; confirme na proposta."]);
+  });
+  const conc = LANES.reduce((t, l) => t + l.ctes, 0);
+  itens.push(["verde", "Volume relevante para negociar", `${n0(conc)} CT-es/mês e ${brl(A.total)}/mês com a atual: use o volume como contrapartida de desconto.`]);
+  document.getElementById("riscos").innerHTML = itens.map(([tom, t, d]) => `<div class="alvo" style="--cor:${tom === "vermelho" ? "var(--vermelho)" : tom === "verde" ? "var(--verde)" : "var(--q3)"}"><h5>${t}</h5><span style="font-size:12.5px;color:var(--texto-sec)">${d}</span></div>`).join("");
+}
+
+/* ======================= Etapa 4: negociação ======================= */
+function renderNegociacao() {
+  const R = P.map((p) => resumo(p));
+  const melhor = Math.min(...R.map((r) => r.comparavel));
+  document.getElementById("rodadas").innerHTML = P.map((p, i) => {
+    const passos = p.rodadas.map((_, r) => resumo(p, r).comparavel);
+    return `<div class="rodada"><b style="display:flex;gap:6px;align-items:center"><span class="dot" style="background:${p.cor}"></span>${p.nome}</b><div class="trilha">${passos.map((v, r) =>
+      `${r ? '<span class="seta">→</span>' : ""}<span class="passo">R${r + 1} <b>${brl(v)}</b>${r ? ` <span class="sobe">▼ ${pct(((passos[r - 1] - v) / passos[r - 1]) * 100)}</span>` : ""}</span>`).join("")}${p.atual ? '<span class="chip azul">tabela atual</span>' : ""}</div></div>`;
+  }).join("");
+
+  document.getElementById("alvos").innerHTML = P.map((p, i) => {
+    const r = R[i];
+    if (r.comparavel <= melhor + 1) return `<div class="alvo" style="--cor:var(--verde)"><h5>${p.nome} · melhor proposta</h5><ul><li>Peça para <b>manter os valores por 12 meses</b> e incluir as rotas sem cobertura.</li><li>Negocie o reajuste por índice (ex.: diesel/INCT) com gatilho, não reajuste livre.</li></ul></div>`;
+    const reduz = ((r.comparavel - melhor) / r.comparavel) * 100;
+    const perdas = LANES.map((l) => {
+      const c = custoCte(p, l); if (!c) return null;
+      const best = Math.min(...P.map((q) => custoCte(q, l)).filter(Boolean).map((x) => x.total));
+      return { l, gap: (c.total - best) * l.ctes, pct: ((c.total - best) / c.total) * 100 };
+    }).filter((x) => x && x.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3);
+    return `<div class="alvo" style="--cor:${p.cor}"><h5>${p.nome}: reduzir ${pct(reduz)} (${brl(r.comparavel - melhor)}/mês) para empatar</h5><ul>
+      ${perdas.map((x) => `<li>${x.l.nome}: <b>−${pct(x.pct)}</b> por CT-e (${brl(x.gap)}/mês)</li>`).join("")}
+      ${p.t.gris > 0.2 ? `<li>GRIS de ${pct(p.t.gris, 2)} acima do menor (${pct(Math.min(...P.map((q) => q.t.gris)), 2)})</li>` : ""}
+      ${p.t.tac > 0 ? `<li>Retirar a TAC de ${pct(p.t.tac, 0)}</li>` : ""}</ul></div>`;
+  }).join("");
+
+  const comps = [
+    ["Excedente acima de 200 kg (R$/kg)", (p) => p.t.exc, (v) => brl(v, 2)],
+    ["Frete valor (% da NF)", (p) => p.t.fv, (v) => pct(v, 2)],
+    ["Frete mínimo (R$)", (p) => p.t.min, (v) => brl(v, 2)],
+    ["GRIS (% da NF)", (p) => p.t.gris, (v) => pct(v, 2)],
+    ["GRIS mínimo (R$)", (p) => p.t.grisMin, (v) => brl(v, 2)],
+    ["Pedágio (R$/100 kg)", (p) => p.t.ped, (v) => brl(v, 2)],
+    ["Despacho (R$/CT-e)", (p) => p.t.desp, (v) => (v ? brl(v, 2) : "não aplicável")],
+    ["TAC (% do frete sem imposto)", (p) => p.t.tac, (v) => (v ? pct(v, 0) : "não aplicável")],
+    ["Fator de cubagem (kg/m³)", (p) => p.t.cub, (v) => n0(v), true],
+  ];
+  document.getElementById("th-comp").innerHTML = `<tr><th>Componente</th>${P.map((p) => `<th class="r"><span class="dot" style="background:${p.cor}"></span> ${p.nome}</th>`).join("")}</tr>`;
+  document.getElementById("tb-comp").innerHTML = comps.map(([nome, get, fmt, maiorMelhor]) => {
+    const vs = P.map(get);
+    const alvo = maiorMelhor ? Math.max(...vs) : Math.min(...vs);
+    return `<tr><td>${nome}</td>${vs.map((v) => `<td class="r ${v === alvo ? "sobe" : ""}" style="${v === alvo ? "font-weight:700" : ""}">${fmt(v)}</td>`).join("")}</tr>`;
+  }).join("");
+
+  const sel = document.getElementById("contra-sel");
+  if (!sel.options.length) sel.innerHTML = P.filter((p, i) => R[i].comparavel > melhor + 1).map((p) => `<option>${p.nome}</option>`).join("");
+  const alvoP = P.find((p) => p.nome === sel.value) || P[0];
+  const r = resumo(alvoP);
+  document.getElementById("contra-txt").value = `Prezados, agradecemos a proposta (${alvoP.rodada}). Para seguir no BID de distribuição a partir do CD Serra/ES (${n0(LANES.reduce((t, l) => t + l.ctes, 0))} CT-es/mês), precisamos de uma redução de ${pct(((r.comparavel - melhor) / r.comparavel) * 100)} no custo total, principalmente nas rotas indicadas na planilha anexa. Aguardamos a nova rodada até 18/12/2026.`;
+}
+
+/* ======================= Etapa 5: decisão ======================= */
+let modoAloc = "rota";
+let manual = {};
+function alocacao(modo, unica) {
+  const A = atual();
+  let total = 0, base = 0;
+  const linhas = LANES.map((l) => {
+    const opts = P.map((p, i) => ({ i, c: custoCte(p, l) })).filter((o) => o.c);
+    let escolha;
+    if (modo === "unica") escolha = opts.find((o) => o.i === unica) || opts.find((o) => P[o.i] === A);
+    else if (modo === "manual" && manual[l.id] !== undefined) escolha = opts.find((o) => o.i === manual[l.id]) || opts[0];
+    else escolha = opts.reduce((b, o) => (o.c.total < b.c.total ? o : b));
+    const a = custoCte(A, l);
+    total += escolha.c.total * l.ctes; base += a.total * l.ctes;
+    return { l, escolha, opts, custo: escolha.c.total * l.ctes, atual: a.total * l.ctes };
+  });
+  return { linhas, total, base, economia: base - total };
+}
+function renderDecisao() {
+  const R = P.map((p) => resumo(p));
+  const melhor = R.reduce((b, r, i) => (r.comparavel < R[b].comparavel ? i : b), 0);
+  const us = document.getElementById("unica-sel");
+  if (!us.options.length) us.innerHTML = P.map((p, i) => `<option value="${i}" ${i === melhor ? "selected" : ""}>${p.nome}</option>`).join("");
+  document.getElementById("unica-box").style.display = modoAloc === "unica" ? "grid" : "none";
+  const a = alocacao(modoAloc, Number(us.value));
+  document.getElementById("tb-aloc").innerHTML = a.linhas.map((x) => `<tr><td>${x.l.nome}</td><td class="r">${n0(x.l.ctes)}</td>
+    <td>${modoAloc === "manual" ? `<select data-aloc="${x.l.id}">${x.opts.map((o) => `<option value="${o.i}" ${o.i === x.escolha.i ? "selected" : ""}>${P[o.i].nome}</option>`).join("")}</select>` : `<span style="display:inline-flex;gap:6px;align-items:center"><span class="dot" style="background:${P[x.escolha.i].cor}"></span>${P[x.escolha.i].nome}</span>${modoAloc === "unica" && x.escolha.i !== Number(us.value) ? ' <span class="chip vermelho">sem cobertura · fica com a atual</span>' : ""}`}</td>
+    <td class="r">${brl(x.custo)}</td><td class="r">${brl(x.atual)}</td><td class="r ${x.atual - x.custo > 0 ? "sobe" : ""}">${x.atual - x.custo > 0 ? "−" + brl(x.atual - x.custo) : "—"}</td></tr>`).join("");
+  const usadas = new Set(a.linhas.map((x) => x.escolha.i));
+  document.getElementById("totais").innerHTML = `
+    <div>Custo mensal<b>${brl(a.total)}</b></div><div>Atual mensal<b>${brl(a.base)}</b></div>
+    <div>Economia mensal<b class="sobe">${brl(a.economia)} (${pct((a.economia / a.base) * 100)})</b></div>
+    <div>Economia em 12 meses<b class="sobe">${brl(a.economia * 12)}</b></div>
+    <div>Transportadoras<b>${usadas.size}</b></div>`;
+}
+
+/* ======================= Navegação e eventos ======================= */
+function irPara(n) {
+  document.querySelectorAll(".etapa").forEach((s) => s.classList.toggle("on", s.dataset.etapa === String(n)));
+  document.querySelectorAll(".etapas button").forEach((b) => {
+    const e = Number(b.dataset.etapa);
+    b.setAttribute("aria-selected", String(e === n));
+    b.classList.toggle("feito", e < n);
+  });
+  renderTudo();
+  window.scrollTo({ top: document.querySelector(".etapas").offsetTop - 80, behavior: "smooth" });
+}
+function renderTudo() {
+  renderSlots(); renderCenario(); renderComparativo(); renderNegociacao(); renderDecisao();
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button,[data-ir]");
+  if (!t) return;
+  if (t.dataset.ir) return irPara(Number(t.dataset.ir));
+  if (t.closest(".etapas")) return irPara(Number(t.dataset.etapa));
+  if (t.dataset.slot !== undefined) { P[t.dataset.slot].tipo = t.dataset.tipo; return renderSlots(); }
+  if (t.dataset.m) { metrica = t.dataset.m; document.querySelectorAll("#seg-metrica button").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return renderComparativo(); }
+  if (t.dataset.a) { modoAloc = t.dataset.a; document.querySelectorAll("#seg-aloc button").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return renderDecisao(); }
+  if (t.dataset.tema) return tema(t.dataset.tema);
+  if (t.id === "recolher") { const r = document.documentElement.classList.toggle("menu-recolhido"); localStorage.setItem("dash-menu", r ? "recolhido" : "aberto"); return; }
+  if (t.id === "restaurar") { LANES = LANES0.map((l) => ({ ...l })); renderLanes(); return renderTudo(); }
+  if (t.closest(".seg") && !t.dataset.slot) { t.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.lane !== undefined) { LANES[t.dataset.lane][t.dataset.k] = Math.max(0, Number(t.value) || 0); renderCenario(); renderComparativo(); renderNegociacao(); renderDecisao(); }
+  if (t.dataset.peso) { pesos[t.dataset.peso] = Number(t.value); renderComparativo(); }
+  if (t.dataset.qual !== undefined) { P[t.dataset.qual].qual.nota = Math.min(10, Math.max(0, Number(t.value) || 0)); const N = notas(); renderComparativo(); }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.id === "curva-rota" || t.id === "curva-nf") renderCurva();
+  if (t.id === "contra-sel") renderNegociacao();
+  if (t.id === "unica-sel") renderDecisao();
+  if (t.dataset.aloc) { manual[t.dataset.aloc] = Number(t.value); renderDecisao(); }
+  if (t.dataset.atual !== undefined) { P.forEach((p, i) => (p.atual = i === Number(t.dataset.atual))); renderTudo(); }
+});
+function tema(m) {
+  if (m === "system") { document.documentElement.removeAttribute("data-theme"); localStorage.removeItem("dash-tema"); }
+  else { document.documentElement.setAttribute("data-theme", m); localStorage.setItem("dash-tema", m); }
+  document.querySelectorAll(".rail-theme button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tema === m)));
+}
+tema(localStorage.getItem("dash-tema") || "system");
+renderLanes();
+renderTudo();
+</script>
+</body>
+</html>
