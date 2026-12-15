@@ -70,3 +70,30 @@ com CT-e faltante é recusada (o app avisa e não grava nada).
 - Não conceder DELETE direto na tabela: a exclusão só acontece por essa função.
 - Regenerar `src/integrations/supabase/types.ts`.
 
+## 5. Gravação do BID de frete
+
+A aba BID calcula tudo na tela; hoje rodadas e decisão ficam só na memória e o botão
+"Aprovar BID" fica desabilitado. Para gravar:
+
+- Tabela `public.bids`: `id uuid pk default gen_random_uuid()`, `name text not null` (máx. 200),
+  `branch_id uuid not null references branches`, `period_from date not null`, `period_to date not null`
+  (check `period_from <= period_to`), `leg text not null` check `in ('todos','saida','entrada')`,
+  `weights jsonb not null` (pesos dos critérios), `status text not null default 'ABERTO'`
+  check `in ('ABERTO','APROVADO','CANCELADO')`, `decision jsonb null` (rota → participante),
+  `approved_by uuid null references auth.users`, `approved_at timestamptz null`,
+  `created_by uuid not null default auth.uid()`, `created_at`/`updated_at timestamptz not null default now()`.
+- Tabela `public.bid_participants`: `id uuid pk`, `bid_id uuid not null references bids on delete cascade`,
+  `slot smallint not null` check `between 1 and 3`, `kind text not null` check `in ('cadastrada','proposta')`,
+  `carrier_id uuid null references carriers`, `version_id uuid null references freight_table_versions`,
+  `name text not null`, `cnpj text null` check `cnpj ~ '^\d{14}$'`, `offer jsonb not null`
+  (ajuste, valores alterados e faixas), `lead_time numeric null`, `quality numeric null`,
+  `conditions numeric null`; único `(bid_id, slot)`.
+- Tabela `public.bid_rounds` (somente inserção): `id uuid pk`, `bid_id uuid not null references bids on delete cascade`,
+  `round smallint not null`, `snapshot jsonb not null` (custo, cobertura e nota de cada participante),
+  `created_by uuid not null default auth.uid()`, `created_at timestamptz not null default now()`; único `(bid_id, round)`.
+- RLS ligado nas três: select para `audit_can_read()`; insert/update para `audit_can_write()`;
+  `bid_rounds` sem update nem delete; `bids` não pode voltar de `APROVADO` para `ABERTO` (trigger).
+- Função `public.audit_approve_bid(_id uuid, _decision jsonb)` (security invoker): exige `audit_can_write()`,
+  status `ABERTO`; grava `decision`, `status = 'APROVADO'`, `approved_by = auth.uid()`, `approved_at = now()`.
+  Não cria tabela de frete: o cadastro da vencedora continua em Tabelas de Frete.
+- Regenerar `src/integrations/supabase/types.ts`.

@@ -72,6 +72,7 @@ import { UserMenu } from "./AuditGate";
 import { SquareEditor } from "./SquareEditor";
 import { FeeListsEditor } from "./FeeListsEditor";
 import { AlertCenter } from "./AlertCenter";
+import { BidWorkspace } from "./BidWorkspace";
 import {
   feeListsFromConfig,
   tdaToRows,
@@ -156,13 +157,14 @@ type LayoutNode =
   | string
   | { tag: string; attrs: Record<string, string | number | boolean>; children: LayoutNode[] };
 export type AuditView =
-  "overview" | "upload" | "invoices" | "ctes" | "tables" | "alerts" | "settings";
+  "overview" | "upload" | "invoices" | "ctes" | "tables" | "bid" | "alerts" | "settings";
 const destinations = {
   overview: "/",
   upload: "/importar-faturas",
   invoices: "/auditoria-faturas",
   ctes: "/auditoria-ctes",
   tables: "/tabelas-frete",
+  bid: "/bid",
   alerts: "/central-alertas",
   settings: "/configuracoes",
 } as const;
@@ -172,6 +174,7 @@ const names = {
   invoices: "Auditoria de Faturas",
   ctes: "Auditoria de CT-es",
   tables: "Tabelas de Frete",
+  bid: "BID de Frete",
   alerts: "Central de Alertas",
   settings: "Configurações",
 };
@@ -181,6 +184,7 @@ const icons = {
   invoices: Files,
   ctes: FileCheck,
   tables: TableProperties,
+  bid: Scale,
   alerts: Flag,
   settings: Settings,
 };
@@ -969,6 +973,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         </section>
       );
     if (cls === "modal-back" && modal !== id) return null;
+    if (cls === "content" && view === "bid")
+      return (
+        <div key={key} className="content">
+          <BidWorkspace />
+        </div>
+      );
     if (cls === "content" && view === "settings")
       return (
         <div key={key} className="content">
