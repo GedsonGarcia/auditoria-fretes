@@ -3,7 +3,7 @@ import Papa from "papaparse";
 /**
  * Leitura e geração de planilhas sem dependências: um .xlsx é um ZIP com XMLs dentro.
  * A leitura usa o DecompressionStream nativo (navegador e Node 18+); a geração grava o ZIP
- * sem compressão. Só a primeira aba é lida, como texto.
+ * sem compressão. As células são lidas como texto.
  */
 
 type ZipEntry = { name: string; method: number; size: number; offset: number };
@@ -83,25 +83,43 @@ const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).e
 const columnIndex = (ref: string) =>
   [...(ref.match(/^[A-Z]+/)?.[0] ?? "A")].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 
-/** Linhas da primeira aba de um .xlsx, como texto (células vazias = ""). */
-export async function readXlsxRows(input: ArrayBuffer | Uint8Array): Promise<string[][]> {
+/** Formatos de número embutidos do Excel que mostram percentual (0%, 0.00%). */
+const PERCENT_FORMATS = new Set([9, 10]);
+
+export type XlsxSheet = { name: string; rows: string[][] };
+
+/**
+ * Abas de um .xlsx, como texto (células vazias = ""). Com `percent`, células formatadas
+ * como percentual voltam como no Excel ("0,3%" e não "0.003").
+ */
+export async function readXlsxSheets(
+  input: ArrayBuffer | Uint8Array,
+  options: { percent?: boolean; all?: boolean } = {},
+): Promise<XlsxSheet[]> {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const entries = zipEntries(bytes);
   const find = (name: string) => entries.find((e) => e.name.toLowerCase() === name.toLowerCase());
-  let sheetPath = "xl/worksheets/sheet1.xml";
   const workbook = find("xl/workbook.xml");
   const rels = find("xl/_rels/workbook.xml.rels");
+  let sheets: { name: string; path: string }[] = [
+    { name: "Planilha", path: "xl/worksheets/sheet1.xml" },
+  ];
   if (workbook && rels) {
-    const firstSheet = /<(?:\w+:)?sheet\s[^>]*>/.exec(await readEntry(bytes, workbook))?.[0] ?? "";
-    const rid = attr(firstSheet, "r:id");
-    const rel = [...(await readEntry(bytes, rels)).matchAll(/<Relationship\s[^>]*>/g)]
+    const relTags = [...(await readEntry(bytes, rels)).matchAll(/<Relationship\s[^>]*>/g)].map(
+      (m) => m[0],
+    );
+    const listed = [...(await readEntry(bytes, workbook)).matchAll(/<(?:\w+:)?sheet\s[^>]*>/g)]
       .map((m) => m[0])
-      .find((r) => attr(r, "Id") === rid);
-    const target = rel && attr(rel, "Target");
-    if (target) sheetPath = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+      .flatMap((tag) => {
+        const rid = attr(tag, "r:id");
+        const target = attr(relTags.find((r) => attr(r, "Id") === rid) ?? "", "Target");
+        if (!target) return [];
+        const path = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+        return [{ name: decode(attr(tag, "name") ?? ""), path }];
+      });
+    if (listed.length) sheets = listed;
   }
-  const sheet = find(sheetPath);
-  if (!sheet) throw new Error("A planilha não tem nenhuma aba com dados.");
+  if (!options.all) sheets = sheets.slice(0, 1);
   const sharedEntry = find("xl/sharedStrings.xml");
   const shared = sharedEntry
     ? [
@@ -110,38 +128,76 @@ export async function readXlsxRows(input: ArrayBuffer | Uint8Array): Promise<str
         ),
       ].map((m) => textOf(m[1] ?? ""))
     : [];
-  const rows: string[][] = [];
-  const xml = await readEntry(bytes, sheet);
-  for (const rowMatch of xml.matchAll(
-    /<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g,
-  )) {
-    const rowNumber = Number(attr(rowMatch[1] ?? "", "r") ?? rows.length + 1);
-    const row: string[] = [];
-    let next = 0;
-    for (const cell of (rowMatch[2] ?? "").matchAll(
-      /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g,
-    )) {
-      const tag = cell[1] ?? "";
-      const ref = attr(tag, "r");
-      const index = ref ? columnIndex(ref) : next;
-      next = index + 1;
-      const body = cell[2] ?? "";
-      const type = attr(tag, "t");
-      const raw = /<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/.exec(body)?.[1];
-      const value =
-        type === "s"
-          ? (shared[Number(raw)] ?? "")
-          : type === "inlineStr"
-            ? textOf(body)
-            : raw === undefined
-              ? ""
-              : decode(raw);
-      row[index] = value.trim();
-    }
-    while (rows.length < rowNumber - 1) rows.push([]);
-    rows.push(Array.from(row, (v) => v ?? ""));
+  // Estilos com formato percentual (embutido ou personalizado com "%").
+  const percentStyles = new Set<number>();
+  const stylesEntry = options.percent ? find("xl/styles.xml") : undefined;
+  if (stylesEntry) {
+    const styles = await readEntry(bytes, stylesEntry);
+    const percentFormats = new Set(PERCENT_FORMATS);
+    for (const m of styles.matchAll(/<(?:\w+:)?numFmt\s[^>]*>/g))
+      if (
+        decode(attr(m[0], "formatCode") ?? "")
+          .replace(/"[^"]*"/g, "")
+          .includes("%")
+      )
+        percentFormats.add(Number(attr(m[0], "numFmtId")));
+    const xfs = /<(?:\w+:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:\w+:)?cellXfs>/.exec(styles)?.[1] ?? "";
+    [...xfs.matchAll(/<(?:\w+:)?xf\s[^>]*>/g)].forEach((m, i) => {
+      if (percentFormats.has(Number(attr(m[0], "numFmtId")))) percentStyles.add(i);
+    });
   }
-  return rows;
+  const result: XlsxSheet[] = [];
+  for (const { name, path } of sheets) {
+    const sheet = find(path);
+    if (!sheet) continue;
+    const rows: string[][] = [];
+    const xml = await readEntry(bytes, sheet);
+    for (const rowMatch of xml.matchAll(
+      /<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g,
+    )) {
+      const rowNumber = Number(attr(rowMatch[1] ?? "", "r") ?? rows.length + 1);
+      const row: string[] = [];
+      let next = 0;
+      for (const cell of (rowMatch[2] ?? "").matchAll(
+        /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g,
+      )) {
+        const tag = cell[1] ?? "";
+        const ref = attr(tag, "r");
+        const index = ref ? columnIndex(ref) : next;
+        next = index + 1;
+        const body = cell[2] ?? "";
+        const type = attr(tag, "t");
+        const raw = /<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/.exec(body)?.[1];
+        let value =
+          type === "s"
+            ? (shared[Number(raw)] ?? "")
+            : type === "inlineStr"
+              ? textOf(body)
+              : raw === undefined
+                ? ""
+                : decode(raw);
+        const style = Number(attr(tag, "s") ?? -1);
+        if (
+          percentStyles.has(style) &&
+          (type === undefined || type === "n") &&
+          value !== "" &&
+          Number.isFinite(Number(value))
+        )
+          value = `${String(Math.round(Number(value) * 1e10) / 1e8).replace(".", ",")}%`;
+        row[index] = value.trim();
+      }
+      while (rows.length < rowNumber - 1) rows.push([]);
+      rows.push(Array.from(row, (v) => v ?? ""));
+    }
+    result.push({ name, rows });
+  }
+  if (!result.length) throw new Error("A planilha não tem nenhuma aba com dados.");
+  return result;
+}
+
+/** Linhas da primeira aba de um .xlsx, como texto (células vazias = ""). */
+export async function readXlsxRows(input: ArrayBuffer | Uint8Array): Promise<string[][]> {
+  return (await readXlsxSheets(input))[0]?.rows ?? [];
 }
 
 /** Linhas de um .xlsx ou .csv (separador detectado automaticamente). */

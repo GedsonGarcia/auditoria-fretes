@@ -6789,3 +6789,210 @@ tr.cte-alert td button {
   min-width: 120px;
   max-width: 220px;
 }
+
+/* ---------- Importação de tabela da transportadora ---------- */
+.timp {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.timp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--borda-suave, #c9cfd1);
+  border-left: 4px solid var(--azul, #003a5d);
+  border-radius: 10px;
+  background: var(--fundo-2, #eef1f2);
+}
+.timp-bar > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.timp-bar b {
+  color: var(--titulo, #003a5d);
+  font-size: 13px;
+}
+.timp-bar span,
+.timp-note,
+.timp-actions > span {
+  font-size: 12px;
+  color: var(--texto-sec, #6e767b);
+}
+.timp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--azul, #003a5d);
+  border-radius: 9px;
+  background: var(--campo, #fff);
+  color: var(--azul, #003a5d);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.timp-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.timp-btn.primary {
+  background: var(--azul, #003a5d);
+  color: #fff;
+}
+.timp-btn.ghost {
+  border-color: var(--borda-suave, #c9cfd1);
+  color: var(--texto, #4b4f54);
+}
+.timp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.timp-error {
+  margin: 0;
+  color: var(--vermelho, #ce0e2d);
+  font-size: 13px;
+  font-weight: 700;
+}
+.timp-review {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--borda-suave, #c9cfd1);
+  border-left: 4px solid var(--verde, #3dae2b);
+  border-radius: 10px;
+  background: var(--cartao, #fff);
+}
+.timp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.timp-head b {
+  color: var(--titulo, #003a5d);
+}
+.timp-head span {
+  font-size: 12px;
+  color: var(--texto-sec, #6e767b);
+}
+.timp-close {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--texto-sec, #6e767b);
+  cursor: pointer;
+}
+.timp-close svg {
+  width: 16px;
+  height: 16px;
+}
+.timp h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--texto-sec, #6e767b);
+}
+.timp-warn {
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+  border-left: 4px solid var(--vermelho, #ce0e2d);
+  border-radius: 8px;
+  background: var(--fundo-2, #eef1f2);
+  font-size: 12px;
+}
+.timp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.timp-table th {
+  text-align: left;
+  padding: 6px 8px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--texto-sec, #6e767b);
+  border-bottom: 1px solid var(--borda-suave, #c9cfd1);
+}
+.timp-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--borda-suave, #c9cfd1);
+  vertical-align: top;
+}
+.timp-table td small,
+.timp-unknown small {
+  display: block;
+  color: var(--texto-sec, #6e767b);
+  font-size: 11px;
+}
+.timp-table .num {
+  font-weight: 700;
+  color: var(--titulo, #003a5d);
+}
+.timp-table .num small {
+  font-weight: 400;
+}
+.timp-table .src {
+  color: var(--texto-sec, #6e767b);
+}
+.timp-table select {
+  width: 100%;
+  min-width: 180px;
+  height: 30px;
+  border: 1px solid var(--borda-suave, #c9cfd1);
+  border-radius: 7px;
+  background: var(--campo, #fff);
+  color: var(--texto, #4b4f54);
+  font: inherit;
+}
+.timp-unknown summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--titulo, #003a5d);
+}
+.timp-unknown ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.timp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.timp-actions > span {
+  margin-right: auto;
+}
+.comm-card.is-imported {
+  border-color: var(--verde, #3dae2b);
+  box-shadow: inset 4px 0 0 var(--verde, #3dae2b);
+}
+.imp-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sobe, #2a7a1e);
+  cursor: help;
+}
+.theme-dark .imp-tag {
+  color: var(--verde, #3dae2b);
+}
+@media (max-width: 720px) {
+  .timp-bar,
+  .timp-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
