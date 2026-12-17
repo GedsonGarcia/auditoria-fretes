@@ -621,6 +621,54 @@ describe("TDA e TDE na auditoria", () => {
     });
   });
 
+  it("TDE/TDA em percentual sobre o frete base, com mínimo", () => {
+    // Frete base 60 (peso 50 + valor 10): TDE 20% = 12, abaixo do mínimo 15 → 15.
+    const pct = {
+      "TDE (%)": { value: 20, state: "provided" },
+      "TDE MÍNIMO": { value: 15, state: "provided" },
+    };
+    expect(audit(withConfig({}, pct)).audited).toEqual({ status: "informed", value: 83 });
+    // Valor fixo 7 e 20% (12): vale o maior.
+    const both = {
+      TDE: { value: 7, state: "provided" },
+      "TDE (%)": { value: 20, state: "provided" },
+    };
+    expect(audit(withConfig({}, both)).audited).toEqual({ status: "informed", value: 80 });
+    // Só o mínimo, sem valor nem %: TDE não se aplica.
+    const onlyMin = { "TDE MÍNIMO": { value: 15, state: "provided" } };
+    expect(audit(withConfig({}, onlyMin)).audited).toEqual({ status: "informed", value: 68 });
+  });
+
+  it("lista TDA/TDE com valor em branco usa a regra da Tabela Comercial (% e mínimo)", () => {
+    const tda = {
+      "TDA (%)": { value: 10, state: "provided" },
+      "TDA MÍNIMO": { value: 4, state: "provided" },
+    };
+    const a = audit(
+      withConfig(
+        { tda_list: [{ locality: "Cariacica/ES", cep_from: "", cep_to: "", value: null }] },
+        tda,
+      ),
+    );
+    expect(a.audited).toEqual({ status: "informed", value: 74 });
+    expect(a.calculationMemory).toContain("sem valor próprio");
+    // Destino fora da lista: não cobra, mesmo com % na Tabela Comercial.
+    const out = audit(
+      withConfig(
+        { tda_list: [{ locality: "Serra/ES", cep_from: "", cep_to: "", value: null }] },
+        tda,
+      ),
+    );
+    expect(out.audited).toEqual({ status: "informed", value: 68 });
+    const tde = audit(
+      withConfig(
+        { tde_list: [{ name: "REDE ANCORA ES", cnpj: BRANCH_CNPJ, value: null }] },
+        { "TDE (%)": { value: 20, state: "provided" } },
+      ),
+    );
+    expect(tde.audited).toEqual({ status: "informed", value: 80 });
+  });
+
   it("sem lista, usa a regra da Tabela Comercial; com lista, nunca soma a genérica", () => {
     const generic = { TDE: { value: 7, state: "provided" }, TDA: { value: 3, state: "provided" } };
     expect(audit(withConfig({}, generic)).audited).toEqual({ status: "informed", value: 78 });

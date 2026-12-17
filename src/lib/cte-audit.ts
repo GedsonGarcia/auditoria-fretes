@@ -54,8 +54,16 @@ export const aliasKey = (name: string) => {
 };
 
 /** Linha da memória de cálculo para TDA/TDE (lista específica ou regra comercial). */
-function feeNote(name: string, m: FeeMatch | null, lines: { key: string }[]): string | null {
+function feeNote(
+  name: string,
+  m: FeeMatch | "rule" | null,
+  lines: { key: string }[],
+): string | null {
   const charged = lines.some((l) => l.key === name.toLowerCase());
+  if (m === "rule")
+    return charged
+      ? `${name}: destino na lista ${name} sem valor próprio; usada a ${name} da Tabela Comercial (valor, % e mínimo).`
+      : `${name}: destino na lista ${name} sem valor próprio, mas a Tabela Comercial não tem valor nem percentual de ${name} — não cobrada.`;
   if (m?.kind === "none") return `${name} não cobrada: ${m.detail}.`;
   if (m) return null; // cobrada pela lista: aparece nas linhas acima
   return charged
@@ -296,14 +304,14 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   // TDA (destino da entrega) e TDE (destinatário): lista específica da tabela, se houver;
   // senão, a regra da Tabela Comercial. Sem dado para a lista, a auditoria fica pendente.
   const lists = feeListsFromConfig(version.configuration);
-  const tda: FeeMatch | null = lists.tda.length
+  const tda: FeeMatch | "rule" | null = lists.tda.length
     ? matchTda(lists.tda, {
         city: src.destinationCity ?? "",
         state: src.destinationState ?? "",
         cep: src.recipientCep ?? null,
       })
     : null;
-  const tde: FeeMatch | null = lists.tde.length
+  const tde: FeeMatch | "rule" | null = lists.tde.length
     ? matchTde(lists.tde, { cnpj: src.recipientCnpj, name: record.recipient })
     : null;
   // TRT só onde a lista da tabela indica (localidade ou faixa de CEP do destino): com valor,
@@ -315,12 +323,14 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
         cep: src.recipientCep ?? null,
       })
     : null;
-  if (tda?.kind === "pending") return pending(record, `TDA: ${tda.reason}`);
+  if (tda !== null && tda !== "rule" && tda.kind === "pending")
+    return pending(record, `TDA: ${tda.reason}`);
   if (trt !== null && trt !== "rule" && trt.kind === "pending")
     return pending(record, `TRT: ${trt.reason}`);
-  if (tde?.kind === "pending") return pending(record, `TDE: ${tde.reason}`);
-  const decision = (m: FeeMatch | null) =>
-    !m
+  if (tde !== null && tde !== "rule" && tde.kind === "pending")
+    return pending(record, `TDE: ${tde.reason}`);
+  const decision = (m: FeeMatch | "rule" | null) =>
+    !m || m === "rule"
       ? ("rule" as const)
       : m.kind === "charge"
         ? { value: m.value, detail: m.detail }

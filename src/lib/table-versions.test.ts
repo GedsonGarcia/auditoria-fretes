@@ -23,6 +23,26 @@ const other: VersionLike = {
   created_at: "2026-01-05",
 };
 
+describe("TDE/TDA gravadas antes do percentual", () => {
+  it("regra padrão antiga ganha percentual e mínimo; personalizada fica como está", () => {
+    const form = versionToForm({
+      ...v1,
+      calculation_rules: [
+        { component: "tde", mode: "padrao", type: "fixo", rate: "TDE", applies: "condicional" },
+        { component: "tda", mode: "personalizado", type: "fixo", rate: "TDA", applies: "sempre" },
+      ],
+    });
+    const tde = form.rules.find((r) => r.key === "tde")!;
+    expect([tde.altRate, tde.minimum, tde.altBase]).toEqual([
+      "TDE (%)",
+      "TDE MÍNIMO",
+      "frete_base",
+    ]);
+    const tda = form.rules.find((r) => r.key === "tda")!;
+    expect([tda.altRate, tda.minimum, tda.applies]).toEqual(["", "", "sempre"]);
+  });
+});
+
 describe("versões", () => {
   it("lista só a versão atual de cada tabela e monta o histórico", () => {
     expect(currentVersions([v1, v2, other]).map((v) => v.id)).toEqual(["v2", "x1"]);

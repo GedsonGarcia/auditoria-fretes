@@ -166,7 +166,9 @@ describe("Lista TDE", () => {
       kind: "charge",
       value: 15,
     });
-    expect(matchTde(list, { cnpj: "07523452000105", name: "Fulano" }).kind).toBe("none");
+    expect(matchTde(list, { cnpj: "07523452000105", name: "Fulano" })).toMatchObject({
+      kind: "none",
+    });
   });
 });
 
@@ -184,8 +186,12 @@ describe("TDA na auditoria", () => {
       kind: "charge",
       value: 9,
     });
-    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: "29200000" }).kind).toBe("none");
-    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: null }).kind).toBe("pending");
+    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: "29200000" })).toMatchObject({
+      kind: "none",
+    });
+    expect(matchTda(list, { city: "VITORIA", state: "ES", cep: null })).toMatchObject({
+      kind: "pending",
+    });
   });
 });
 
@@ -296,5 +302,27 @@ describe("Lista TRT", () => {
     expect(matchTrt(entries, { city: "Serra", state: "ES", cep: null })).toMatchObject({
       kind: "pending",
     });
+  });
+});
+
+describe("valor em branco nas listas TDA e TDE", () => {
+  it("aceita linha sem valor e devolve a regra da Tabela Comercial", () => {
+    const tda = validateTda([{ locality: "Cariacica/ES", cepFrom: "", cepTo: "", value: "" }]);
+    expect(tda.errors).toEqual([]);
+    expect(tda.entries[0]?.value).toBeNull();
+    expect(matchTda(tda.entries, { city: "CARIACICA", state: "ES", cep: null })).toBe("rule");
+    const tde = validateTde([{ name: "Cliente X", cnpj: CNPJ, value: "" }]);
+    expect(tde.errors).toEqual([]);
+    expect(matchTde(tde.entries, { cnpj: CNPJ, name: "" })).toBe("rule");
+    expect(parseTdePaste(`Cliente X\t${CNPJ}`).rows).toEqual([
+      { name: "Cliente X", cnpj: CNPJ, value: "" },
+    ]);
+    expect(parseTdaPaste("Cariacica/ES").rows[0]).toMatchObject({
+      locality: "Cariacica/ES",
+      value: "",
+    });
+    expect(
+      validateTda([{ locality: "Serra", cepFrom: "", cepTo: "", value: "abc" }]).errors,
+    ).toHaveLength(1);
   });
 });
