@@ -215,9 +215,9 @@ describe("leitura de tabelas", () => {
   });
 
   it("avisa valor em unidade errada e tabela sem taxas", () => {
-    const r = parseFreightTable(sheet([["TDE", "20%"]]));
-    expect(r.defaults["TDE"]).toBeUndefined();
-    expect(r.warnings.join(" ")).toMatch(/TDE: veio em %/);
+    const r = parseFreightTable(sheet([["Taxa de despacho", "20%"]]));
+    expect(r.defaults["DESPACHO (OU COLETA)"]).toBeUndefined();
+    expect(r.warnings.join(" ")).toMatch(/DESPACHO \(OU COLETA\): veio em %/);
     expect(parseFreightTable(sheet([["Nada aqui"]])).warnings[0]).toMatch(/Nenhuma taxa/);
   });
 });
@@ -240,6 +240,26 @@ describe("praças", () => {
       { id: "b", name: "RAPIDO VELOSTER- INTERIOR", state: "SP" },
     ];
     expect(matchSquare({ label: "Interior - SP", state: "SP" }, named)?.id).toBe("b");
+  });
+});
+
+describe("TDE e TDA com percentual e mínimo", () => {
+  it("lê valor fixo, percentual e mínimo", () => {
+    const r = parseFreightTable(
+      sheet([
+        ["TDE: 20% sobre o frete, mínimo R$ 80,00"],
+        ["TDA", "R$ 45,00"],
+        ["Difícil acesso (%)", "10"],
+        ["TDA mínima", "R$ 30,00"],
+      ]),
+    );
+    expect(values(r.defaults)).toEqual({
+      "TDE (%)": "20",
+      "TDE MÍNIMO": "80",
+      TDA: "45",
+      "TDA (%)": "10",
+      "TDA MÍNIMO": "30",
+    });
   });
 });
 

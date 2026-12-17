@@ -96,6 +96,20 @@ export function versionToForm(v: VersionLike): {
   const rules = DEFAULT_RULES.map((d) => {
     const r = saved.get(d.key);
     if (!r) return { ...d };
+    // TDE/TDA gravadas antes do percentual e do mínimo: regra padrão antiga (só valor fixo)
+    // passa a ter os novos termos, que ficam em branco (não mudam o cálculo antigo).
+    const legacyFixed =
+      (d.key === "tde" || d.key === "tda") &&
+      str(r["mode"]) !== "personalizado" &&
+      str(r["type"]) === "fixo" &&
+      !str(r["alt_type"]) &&
+      !str(r["minimum"]);
+    if (legacyFixed)
+      return {
+        ...d,
+        applies: (str(r["applies"]) || d.applies) as Applies,
+        skipWhen: parseSkipWhen(str(r["skip_when"])),
+      };
     return {
       ...d,
       mode: str(r["mode"]) === "personalizado" ? ("personalizado" as const) : ("padrao" as const),

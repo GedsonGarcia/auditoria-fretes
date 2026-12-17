@@ -26,9 +26,9 @@ type Props =
 const COPY = {
   tda: {
     title: "TDA por localidade / CEP",
-    sub: "Valores de TDA desta transportadora por localidade, CEP ou faixa de CEP. Quando há lista, ela substitui a TDA genérica da Tabela Comercial (nunca somam).",
+    sub: "Onde esta transportadora cobra TDA, por localidade, CEP ou faixa de CEP. Com valor, a auditoria cobra esse valor; com o valor em branco, usa a TDA da Tabela Comercial (valor fixo, percentual e mínimo). Quando há lista, ela substitui a TDA genérica (nunca somam).",
     button: "Importar lista TDA",
-    help: "Copie do Excel 2 colunas (LOCALIDADE | VALOR) ou 3 colunas (CEP INICIAL | CEP FINAL | VALOR), com ou sem cabeçalho. A localidade pode trazer a UF (ex.: Cariacica/ES). Se alguma linha estiver errada, nada é importado.",
+    help: "Copie do Excel 2 colunas (LOCALIDADE | VALOR) ou 3 colunas (CEP INICIAL | CEP FINAL | VALOR), com ou sem cabeçalho. A localidade pode trazer a UF (ex.: Cariacica/ES). O valor pode ficar em branco. Se alguma linha estiver errada, nada é importado.",
     empty: "Nenhuma localidade na lista. Sem lista, vale a regra de TDA da Tabela Comercial.",
   },
   trt: {
@@ -41,9 +41,9 @@ const COPY = {
   },
   tde: {
     title: "TDE por destinatário",
-    sub: "Valores de TDE por destinatário (pelo CNPJ ou CPF). Quando há lista, ela substitui a TDE genérica da Tabela Comercial (nunca somam).",
+    sub: "Destinatários em que esta transportadora cobra TDE (pelo CNPJ ou CPF). Com valor, a auditoria cobra esse valor; com o valor em branco, usa a TDE da Tabela Comercial (valor fixo, percentual e mínimo). Quando há lista, ela substitui a TDE genérica (nunca somam).",
     button: "Importar lista TDE",
-    help: "Copie do Excel 3 colunas: NOME DO DESTINATÁRIO | CNPJ ou CPF | VALOR, com ou sem cabeçalho. Se alguma linha estiver errada, nada é importado.",
+    help: "Copie do Excel 3 colunas: NOME DO DESTINATÁRIO | CNPJ ou CPF | VALOR, com ou sem cabeçalho. O valor pode ficar em branco. Se alguma linha estiver errada, nada é importado.",
     empty: "Nenhum destinatário na lista. Sem lista, vale a regra de TDE da Tabela Comercial.",
   },
 } as const;
@@ -232,15 +232,7 @@ export function FeeListsEditor(props: Props) {
                     <td>{input(i, "locality", r.locality, "Localidade", "Cidade ou Cidade/UF")}</td>
                     <td>{input(i, "cepFrom", r.cepFrom, "CEP inicial", "00000-000")}</td>
                     <td>{input(i, "cepTo", r.cepTo, "CEP final", "00000-000")}</td>
-                    <td>
-                      {input(
-                        i,
-                        "value",
-                        r.value,
-                        "Valor",
-                        kind === "trt" ? "Em branco: Tabela Comercial" : "0,00",
-                      )}
-                    </td>
+                    <td>{input(i, "value", r.value, "Valor", "Em branco: Tabela Comercial")}</td>
                     <td>
                       <button
                         type="button"
@@ -259,7 +251,7 @@ export function FeeListsEditor(props: Props) {
                   <tr key={i}>
                     <td>{input(i, "name", r.name, "Nome")}</td>
                     <td>{input(i, "cnpj", r.cnpj, "CNPJ ou CPF", "00.000.000/0000-00")}</td>
-                    <td>{input(i, "value", r.value, "Valor", "0,00")}</td>
+                    <td>{input(i, "value", r.value, "Valor", "Em branco: Tabela Comercial")}</td>
                     <td>
                       <button
                         type="button"

@@ -128,8 +128,16 @@ const FAMILIES: Family[] = [
     test: /\btac\b|adicional (de )?frete|adicional emergencial|combustivel|\bbunker\b/,
     pick: (c) => (c.money && !c.percent ? TAC_FIXED_FIELD : TAC_PERCENT_FIELD),
   },
-  { key: "tde", test: /\btde\b|dificuldade (de )?entrega/, pick: () => "TDE" },
-  { key: "tda", test: /\btda\b|dificil acesso/, pick: () => "TDA" },
+  {
+    key: "tde",
+    test: /\btde\b|dificuldade (de )?entrega/,
+    pick: (c) => (c.min ? "TDE MÍNIMO" : c.percent ? "TDE (%)" : "TDE"),
+  },
+  {
+    key: "tda",
+    test: /\btda\b|dificil acesso/,
+    pick: (c) => (c.min ? "TDA MÍNIMO" : c.percent ? "TDA (%)" : "TDA"),
+  },
   {
     key: "seccat",
     test: /\bsec\b|\bcat\b|\bseccat\b|emissao (de |do )?(cte|ct e|conhecimento)|taxa (de |do )?(cte|ct e|conhecimento)/,

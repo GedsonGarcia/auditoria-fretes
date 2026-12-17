@@ -81,7 +81,11 @@ export const COMMERCIAL_FIELDS = [
   "DESPACHO (OU COLETA)",
   "FATOR DE CUBAGEM",
   "TDE",
+  "TDE (%)",
+  "TDE MÍNIMO",
   "TDA",
+  "TDA (%)",
+  "TDA MÍNIMO",
   "SEC/CAT",
   "TAS",
   "TRT",
@@ -99,6 +103,9 @@ export const COMMERCIAL_FIELDS = [
 export const TAC_KEY = "tac";
 export const TAC_PERCENT_FIELD = "ADICIONAL DE FRETE - TAC (%)";
 export const TAC_FIXED_FIELD = "ADICIONAL DE FRETE - TAC (R$)";
+/** TDE e TDA: valor fixo por CT-e, percentual sobre o frete base, ou os dois (vale o maior), com mínimo. */
+export const TDE_PERCENT_FIELD = "TDE (%)";
+export const TDA_PERCENT_FIELD = "TDA (%)";
 
 /** Unidade esperada de cada campo, mostrada na aba 1. */
 export function fieldUnit(field: string) {
@@ -107,6 +114,8 @@ export function fieldUnit(field: string) {
   if (field === TAC_PERCENT_FIELD)
     return "% sobre o frete sem imposto (frete + taxas) (ex.: 2 para 2%)";
   if (field === TAC_FIXED_FIELD) return "R$ por CT-e";
+  if (field === TDE_PERCENT_FIELD || field === TDA_PERCENT_FIELD)
+    return "% sobre o frete base (peso + valor) (ex.: 20 para 20%)";
   if (field.includes("R$/100KG") || field === "PEDÁGIO") return "R$ por fração de 100 kg";
   if (field.includes("%") || ["TRT"].includes(field)) return "% (ex.: 0,30 para 0,30%)";
   return "R$ por CT-e";
@@ -181,8 +190,22 @@ export const DEFAULT_RULES: FeeRule[] = [
   rule("despacho", "Despacho / Coleta", "fixo", "DESPACHO (OU COLETA)"),
   rule("sec_cat", "SEC/CAT", "fixo", "SEC/CAT"),
   rule("tas", "TAS", "fixo", "TAS"),
-  rule("tde", "TDE — dificuldade de entrega", "fixo", "TDE", { applies: "condicional" }),
-  rule("tda", "TDA — difícil acesso", "fixo", "TDA", { applies: "condicional" }),
+  rule("tde", "TDE — dificuldade de entrega", "fixo", "TDE", {
+    altType: "percentual",
+    altBase: "frete_base",
+    altRate: TDE_PERCENT_FIELD,
+    minimum: "TDE MÍNIMO",
+    applies: "condicional",
+    note: "Valor fixo por CT-e e/ou percentual sobre o frete base; com os dois, vale o maior. O mínimo vale quando há valor ou percentual.",
+  }),
+  rule("tda", "TDA — difícil acesso", "fixo", "TDA", {
+    altType: "percentual",
+    altBase: "frete_base",
+    altRate: TDA_PERCENT_FIELD,
+    minimum: "TDA MÍNIMO",
+    applies: "condicional",
+    note: "Valor fixo por CT-e e/ou percentual sobre o frete base; com os dois, vale o maior. O mínimo vale quando há valor ou percentual.",
+  }),
   rule("trt", "TRT — restrição de trânsito", "percentual", "TRT", {
     base: "frete_peso",
     minimum: "TRT MÍNIMO",
