@@ -36,6 +36,7 @@ import { Overview } from "./Overview";
 import { InvoiceImport } from "./InvoiceImport";
 import { DashRail, DashTopo, useMenuCollapsed } from "./DashShell";
 import { TacCommercialCard } from "./TacCommercialCard";
+import { TableImport, type ImportPlan } from "./TableImport";
 import { RegionBar } from "./RegionBar";
 import {
   bandsToRecord,
@@ -269,6 +270,8 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const [activeRegion, setActiveRegion] = useState("");
   // Valores salvos de cada aba (botão "Salvar valores da praça"); "" = Padrão.
   const [savedSlots, setSavedSlots] = useState<Record<string, string>>({});
+  /** Valores preenchidos pela importação ("praça|campo"), para marcar "Importado" no formulário. */
+  const [importedMarks, setImportedMarks] = useState<Record<string, { value: string; source: string; note?: string }>>({});
   const [rules, setRules] = useState<FeeRule[]>(() => DEFAULT_RULES.map((r) => ({ ...r })));
   const [freightConfig, setFreightConfig] = useState<FreightConfig>(DEFAULT_CONFIG);
   const [tableSearch, setTableSearch] = useState("");
@@ -408,6 +411,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       ...Object.fromEntries(regions.map((r) => [r.squareId, slotKey(r)])),
     });
     setEditingVersion(version?.id ?? null);
+    setImportedMarks({});
     // A nova versão herda as listas TDA/TDE/TRT da versão de origem.
     const feeLists = feeListsFromConfig(version?.configuration);
     setTdaRows(tdaToRows(feeLists.tda));
@@ -510,6 +514,39 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     setRegionOrder((old) => old.filter((r) => r !== id));
     setSavedSlots(({ [id]: _gone, ...rest }) => rest);
     showRegion(activeRegion === id ? "" : activeRegion, slots);
+  };
+  /** Preenche o formulário com a leitura da tabela importada (sem gravar nada). */
+  const applyImport = (plan: ImportPlan) => {
+    const slots: Record<string, RegionSlot> = allRegionSlots();
+    const order = [...regionOrder];
+    const marks: typeof importedMarks = {};
+    const fill = (id: string, values: ImportPlan["defaults"]["values"], newBands: RegionSlot["bands"]) => {
+      const slot = slots[id] ?? { values: {}, bands: [] };
+      const next: CommercialValues = { ...slot.values };
+      for (const [name, v] of Object.entries(values)) {
+        next[name] = { value: v.value, na: false };
+        marks[`${id}|${name}`] = v;
+      }
+      slots[id] = { values: next, bands: newBands.length ? newBands.map((b) => ({ ...b })) : slot.bands };
+    };
+    const regionIds = Object.keys(plan.regions);
+    for (const id of regionIds) if (!order.includes(id)) order.push(id);
+    if (!order.length) fill("", plan.defaults.values, plan.defaults.bands);
+    else {
+      // Valores gerais valem para todas as praças; os da praça têm prioridade.
+      for (const id of order) {
+        const own = plan.regions[id];
+        fill(id, { ...plan.defaults.values, ...(own?.values ?? {}) }, own?.bands.length ? own.bands : plan.defaults.bands);
+      }
+      if (!regionOrder.length && activeRegion === "") slots[""] = { values: {}, bands: [{ weight: "", value: "" }] };
+      const single = document.getElementById("rule-square");
+      if (single instanceof HTMLSelectElement) single.value = "";
+    }
+    setRegionOrder(order);
+    setImportedMarks(marks);
+    showRegion(order.length ? (regionIds[0] ?? order[0] ?? "") : "", slots);
+    const count = Object.keys(marks).length;
+    setMessage(`${count} valor(es) preenchido(s) pela importação${regionIds.length ? ` em ${order.length} praça(s)` : ""}. Confira os campos marcados como “Importado” e salve a tabela.`);
   };
   /** Abas com valores alterados desde o último "Salvar valores" ("" = Padrão). */
   const unsavedRegions = () => {
@@ -1051,6 +1088,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     if (id === "commercial-components")
       return (
         <Fragment key={key}>
+        <TableImport
+          disabled={!canWrite}
+          squares={data.squares.filter((sq) => sq.carrier_id === filters["rule-carrier"])}
+          onApply={applyImport}
+        />
         <RegionBar
           regions={regionOrder}
           active={activeRegion}
@@ -1084,13 +1126,20 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             const item = commercialValues[name];
             // Campo em branco = taxa não aplicável (não precisa marcar nada).
             const blank = !item || item.na || item.value.trim() === "";
+            const mark = importedMarks[`${activeRegion}|${name}`];
+            const imported = mark && !blank && mark.value === item.value ? mark : null;
             return (
-              <div className={`comm-card ${blank ? "is-na" : ""}`} key={name}>
+              <div className={`comm-card ${blank ? "is-na" : ""} ${imported ? "is-imported" : ""}`} key={name}>
                 <div className="comm-head">
                   <label className="comm-name" htmlFor={`commercial-${i}`}>
                     {name}
                   </label>
                   {blank && <span className="na-tag">Não aplicável</span>}
+                  {imported && (
+                    <span className="imp-tag" title={`${imported.source}${imported.note ? ` · ${imported.note}` : ""}`}>
+                      Importado
+                    </span>
+                  )}
                 </div>
                 <input
                   id={`commercial-${i}`}
