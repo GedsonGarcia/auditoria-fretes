@@ -24,6 +24,7 @@ import {
   History,
   Truck,
   MapPin,
+  PiggyBank,
   Scale,
   Trash2,
   type LucideIcon,
@@ -74,6 +75,7 @@ import { SquareEditor } from "./SquareEditor";
 import { FeeListsEditor } from "./FeeListsEditor";
 import { AlertCenter } from "./AlertCenter";
 import { BidWorkspace } from "./BidWorkspace";
+import { SavingWorkspace } from "./SavingWorkspace";
 import {
   feeListsFromConfig,
   tdaToRows,
@@ -158,7 +160,7 @@ type LayoutNode =
   | string
   | { tag: string; attrs: Record<string, string | number | boolean>; children: LayoutNode[] };
 export type AuditView =
-  "overview" | "upload" | "invoices" | "ctes" | "tables" | "bid" | "alerts" | "settings";
+  "overview" | "upload" | "invoices" | "ctes" | "tables" | "bid" | "saving" | "alerts" | "settings";
 const destinations = {
   overview: "/",
   upload: "/importar-faturas",
@@ -166,6 +168,7 @@ const destinations = {
   ctes: "/auditoria-ctes",
   tables: "/tabelas-frete",
   bid: "/bid",
+  saving: "/saving",
   alerts: "/central-alertas",
   settings: "/configuracoes",
 } as const;
@@ -176,6 +179,7 @@ const names = {
   ctes: "Auditoria de CT-es",
   tables: "Tabelas de Frete",
   bid: "BID de Frete",
+  saving: "Saving de Frete",
   alerts: "Central de Alertas",
   settings: "Configurações",
 };
@@ -186,6 +190,7 @@ const icons = {
   ctes: FileCheck,
   tables: TableProperties,
   bid: Scale,
+  saving: PiggyBank,
   alerts: Flag,
   settings: Settings,
 };
@@ -1019,6 +1024,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       return (
         <div key={key} className="content">
           <BidWorkspace />
+        </div>
+      );
+    if (cls === "content" && view === "saving")
+      return (
+        <div key={key} className="content">
+          <SavingWorkspace />
         </div>
       );
     if (cls === "content" && view === "settings")

@@ -16,6 +16,7 @@ import { Route as BidRouteImport } from './routes/bid'
 import { Route as CentralAlertasRouteImport } from './routes/central-alertas'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as ImportarFaturasRouteImport } from './routes/importar-faturas'
+import { Route as SavingRouteImport } from './routes/saving'
 import { Route as TabelasFreteRouteImport } from './routes/tabelas-frete'
 
 const IndexRoute = IndexRouteImport.update({
@@ -53,6 +54,11 @@ const ImportarFaturasRoute = ImportarFaturasRouteImport.update({
   path: '/importar-faturas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SavingRoute = SavingRouteImport.update({
+  id: '/saving',
+  path: '/saving',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TabelasFreteRoute = TabelasFreteRouteImport.update({
   id: '/tabelas-frete',
   path: '/tabelas-frete',
@@ -67,6 +73,7 @@ export interface FileRoutesByFullPath {
   '/central-alertas': typeof CentralAlertasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
+  '/saving': typeof SavingRoute
   '/tabelas-frete': typeof TabelasFreteRoute
 }
 export interface FileRoutesByTo {
@@ -77,6 +84,7 @@ export interface FileRoutesByTo {
   '/central-alertas': typeof CentralAlertasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
+  '/saving': typeof SavingRoute
   '/tabelas-frete': typeof TabelasFreteRoute
 }
 export interface FileRoutesById {
@@ -88,6 +96,7 @@ export interface FileRoutesById {
   '/central-alertas': typeof CentralAlertasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
+  '/saving': typeof SavingRoute
   '/tabelas-frete': typeof TabelasFreteRoute
 }
 export interface FileRouteTypes {
@@ -100,6 +109,7 @@ export interface FileRouteTypes {
     | '/central-alertas'
     | '/configuracoes'
     | '/importar-faturas'
+    | '/saving'
     | '/tabelas-frete'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -110,6 +120,7 @@ export interface FileRouteTypes {
     | '/central-alertas'
     | '/configuracoes'
     | '/importar-faturas'
+    | '/saving'
     | '/tabelas-frete'
   id:
     | '__root__'
@@ -120,6 +131,7 @@ export interface FileRouteTypes {
     | '/central-alertas'
     | '/configuracoes'
     | '/importar-faturas'
+    | '/saving'
     | '/tabelas-frete'
   fileRoutesById: FileRoutesById
 }
@@ -131,6 +143,7 @@ export interface RootRouteChildren {
   CentralAlertasRoute: typeof CentralAlertasRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   ImportarFaturasRoute: typeof ImportarFaturasRoute
+  SavingRoute: typeof SavingRoute
   TabelasFreteRoute: typeof TabelasFreteRoute
 }
 
@@ -185,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportarFaturasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/saving': {
+      id: '/saving'
+      path: '/saving'
+      fullPath: '/saving'
+      preLoaderRoute: typeof SavingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabelas-frete': {
       id: '/tabelas-frete'
       path: '/tabelas-frete'
@@ -203,6 +223,7 @@ const rootRouteChildren: RootRouteChildren = {
   CentralAlertasRoute: CentralAlertasRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   ImportarFaturasRoute: ImportarFaturasRoute,
+  SavingRoute: SavingRoute,
   TabelasFreteRoute: TabelasFreteRoute,
 }
 export const routeTree = rootRouteImport
