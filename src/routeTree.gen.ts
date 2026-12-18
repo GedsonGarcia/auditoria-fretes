@@ -17,6 +17,7 @@ import { Route as CentralAlertasRouteImport } from './routes/central-alertas'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as ImportarFaturasRouteImport } from './routes/importar-faturas'
 import { Route as TabelasFreteRouteImport } from './routes/tabelas-frete'
+import { Route as ApiAutomacaoImportarEmailRouteImport } from './routes/api/automacao/importar-email'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,12 @@ const TabelasFreteRoute = TabelasFreteRouteImport.update({
   path: '/tabelas-frete',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAutomacaoImportarEmailRoute =
+  ApiAutomacaoImportarEmailRouteImport.update({
+    id: '/api/automacao/importar-email',
+    path: '/api/automacao/importar-email',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
   '/tabelas-frete': typeof TabelasFreteRoute
+  '/api/automacao/importar-email': typeof ApiAutomacaoImportarEmailRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +86,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
   '/tabelas-frete': typeof TabelasFreteRoute
+  '/api/automacao/importar-email': typeof ApiAutomacaoImportarEmailRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +98,7 @@ export interface FileRoutesById {
   '/configuracoes': typeof ConfiguracoesRoute
   '/importar-faturas': typeof ImportarFaturasRoute
   '/tabelas-frete': typeof TabelasFreteRoute
+  '/api/automacao/importar-email': typeof ApiAutomacaoImportarEmailRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +111,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/importar-faturas'
     | '/tabelas-frete'
+    | '/api/automacao/importar-email'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +122,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/importar-faturas'
     | '/tabelas-frete'
+    | '/api/automacao/importar-email'
   id:
     | '__root__'
     | '/'
@@ -121,6 +133,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/importar-faturas'
     | '/tabelas-frete'
+    | '/api/automacao/importar-email'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +145,7 @@ export interface RootRouteChildren {
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   ImportarFaturasRoute: typeof ImportarFaturasRoute
   TabelasFreteRoute: typeof TabelasFreteRoute
+  ApiAutomacaoImportarEmailRoute: typeof ApiAutomacaoImportarEmailRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +206,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabelasFreteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/automacao/importar-email': {
+      id: '/api/automacao/importar-email'
+      path: '/api/automacao/importar-email'
+      fullPath: '/api/automacao/importar-email'
+      preLoaderRoute: typeof ApiAutomacaoImportarEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +225,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfiguracoesRoute: ConfiguracoesRoute,
   ImportarFaturasRoute: ImportarFaturasRoute,
   TabelasFreteRoute: TabelasFreteRoute,
+  ApiAutomacaoImportarEmailRoute: ApiAutomacaoImportarEmailRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
