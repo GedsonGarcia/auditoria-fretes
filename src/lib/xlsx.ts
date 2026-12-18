@@ -203,12 +203,32 @@ export async function readXlsxRows(input: ArrayBuffer | Uint8Array): Promise<str
 /** Linhas de um .xlsx ou .csv (separador detectado automaticamente). */
 export async function readSpreadsheetRows(file: File): Promise<string[][]> {
   if (/\.xlsx$/i.test(file.name)) return readXlsxRows(await file.arrayBuffer());
-  if (/\.xls$/i.test(file.name))
-    throw new Error("Salve a planilha no formato .xlsx (Excel atual) e importe de novo.");
-  const parsed = Papa.parse<string[]>((await file.text()).replace(/^\uFEFF/, ""), {
-    skipEmptyLines: "greedy",
-  });
+  if (/\.xls$/i.test(file.name)) throw new Error(XLS_NOT_SUPPORTED);
+  return csvRows(await file.text());
+}
+
+const XLS_NOT_SUPPORTED = "Salve a planilha no formato .xlsx (Excel atual) e importe de novo.";
+
+function csvRows(text: string): string[][] {
+  const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: "greedy" });
   return parsed.data.map((r) => r.map((v) => String(v ?? "").trim()));
+}
+
+/**
+ * Mesma leitura de `readSpreadsheetRows`, a partir do nome e do conteúdo do arquivo (usada no
+ * servidor, onde a planilha chega em base64). CSV em UTF-8 ou, se não for, em Windows-1252.
+ */
+export async function readSpreadsheetBytes(name: string, bytes: Uint8Array): Promise<string[][]> {
+  if (/\.xlsx$/i.test(name)) return readXlsxRows(bytes);
+  if (/\.xls$/i.test(name)) throw new Error(XLS_NOT_SUPPORTED);
+  if (!/\.csv$/i.test(name)) throw new Error("Envie a planilha em .xlsx ou .csv.");
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder("windows-1252").decode(bytes);
+  }
+  return csvRows(text);
 }
 
 // ---- geração (.xlsx sem compressão) ----

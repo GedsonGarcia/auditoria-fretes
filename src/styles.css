@@ -2222,6 +2222,37 @@ td {
   background: var(--white);
   border-top: 2px solid var(--blue);
 }
+.email-imports-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.email-imports-filter select {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  padding: 8px 10px;
+}
+.email-imports-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.email-imports-details {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.email-imports-details ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.email-imports-details li {
+  margin-bottom: 6px;
+}
 .pagination {
   display: flex;
   justify-content: space-between;

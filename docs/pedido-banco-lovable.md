@@ -97,3 +97,25 @@ A aba BID calcula tudo na tela; hoje rodadas e decisão ficam só na memória e 
   status `ABERTO`; grava `decision`, `status = 'APROVADO'`, `approved_by = auth.uid()`, `approved_at = now()`.
   Não cria tabela de frete: o cadastro da vencedora continua em Tabelas de Frete.
 - Regenerar `src/integrations/supabase/types.ts`.
+
+## 6. Importação automática por e-mail
+
+A rotina diária que lê a pasta "Faturas" do Outlook envia cada e-mail para
+`POST /api/automacao/importar-email`. A rota roda no servidor sem usuário logado (service role) e
+precisa de um registro por e-mail. O SQL completo está em `docs/importacao-email.sql`: aplique-o
+como uma migration.
+
+- Tabela `public.email_imports` (registro por e-mail): `message_id` único, `received_at`,
+  `subject`, `sender`, `files jsonb` (lista), `status` (`processando`, `ok`, `parcial`, `erro`),
+  `result jsonb`, `messages text[]`, `created_at`, `finished_at`. RLS ligado: select para
+  `audit_can_write()` (administradores e Transportes); sem insert/update/delete para usuários;
+  `grant all` para `service_role`.
+- `public.audit_can_write()`: **manter a lógica atual** e acrescentar
+  `OR coalesce(auth.role(), '') = 'service_role'`. Conceder `execute` a `service_role` em
+  `audit_can_write`, `audit_import_ctes` e `audit_import_invoices`.
+- Origem da importação: coluna `imported_via text not null default 'Portal'` em
+  `invoice_imports` e `imported_ctes` (valores `Portal` ou `Rotina de e-mail`), preenchida por
+  trigger (`Rotina de e-mail` quando `auth.role() = 'service_role'`). Em `invoice_imports`,
+  `imported_by` passa a aceitar nulo só quando a origem é a rotina (check).
+- Não alterar as demais políticas nem a lógica de `audit_import_ctes` e `audit_import_invoices`.
+- Regenerar `src/integrations/supabase/types.ts`.

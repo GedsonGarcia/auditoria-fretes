@@ -1,4 +1,4 @@
-import { parseCteXml, type ImportedCte } from "./cte-xml";
+import { parseCteXml, type ImportedCte, type XmlParser } from "./cte-xml";
 import { readZip } from "./zip-reader";
 
 export type XmlFile = { name: string; text: string };
@@ -41,12 +41,12 @@ export async function readXmlFiles(
 }
 
 /** Lê os XMLs e separa os CT-es válidos (um por chave) dos arquivos recusados, com o motivo. */
-export function collectCtes(xmls: XmlFile[]): CollectedCtes {
+export function collectCtes(xmls: XmlFile[], parser?: XmlParser): CollectedCtes {
   const byKey = new Map<string, ImportedCte>();
   const rejected: RejectedXml[] = [];
   let duplicates = 0;
   for (const file of xmls) {
-    const result = parseCteXml(file.text);
+    const result = parseCteXml(file.text, parser);
     if (!result.ok) {
       rejected.push({ name: file.name, error: result.error });
       continue;

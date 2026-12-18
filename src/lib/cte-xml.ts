@@ -94,6 +94,12 @@ export type ImportedCte = z.infer<typeof importedCteSchema>;
 
 export type CteXmlResult = { ok: true; cte: ImportedCte } | { ok: false; error: string };
 
+/**
+ * Leitor de XML usado na leitura. No navegador é o DOMParser nativo; no servidor (Worker, sem
+ * DOMParser) a rotina de importação por e-mail passa o leitor de `cte-xml.server.ts`.
+ */
+export type XmlParser = { parseFromString(source: string, type: "application/xml"): Document };
+
 type El = Element;
 
 /** Filho direto pelo nome local (ignora namespace). */
@@ -161,16 +167,20 @@ function readIcms(inf: El): ImportedCte["icms"] {
  * Lê um XML de CT-e. Aceita só o XML autorizado (cteProc com protocolo cStat 100),
  * modelo 57, com uma empresa da Rede ANCORA como tomadora do frete.
  */
-export function parseCteXml(xml: string): CteXmlResult {
+export function parseCteXml(xml: string, parser?: XmlParser): CteXmlResult {
   let dom: Document;
   try {
-    dom = new DOMParser().parseFromString(xml.replace(/^\uFEFF/, ""), "application/xml");
+    dom = (parser ?? new DOMParser()).parseFromString(
+      xml.replace(/^\uFEFF/, ""),
+      "application/xml",
+    );
   } catch {
     return { ok: false, error: "arquivo não é um XML válido" };
   }
   if (dom.getElementsByTagName("parsererror").length)
     return { ok: false, error: "arquivo não é um XML válido" };
   const root = dom.documentElement;
+  if (!root) return { ok: false, error: "arquivo não é um XML válido" };
   if (root.localName === "procEventoCTe" || root.localName === "eventoCTe")
     return { ok: false, error: "XML de evento (cancelamento, carta de correção…), não de CT-e" };
   if (root.localName === "nfeProc" || root.localName === "NFe")

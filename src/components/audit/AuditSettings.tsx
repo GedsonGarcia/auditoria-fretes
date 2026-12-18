@@ -11,6 +11,7 @@ import {
   ChevronRight,
   X,
   Link2,
+  MailCheck,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { CteImportStatusPanel } from "./CteImportStatusPanel";
+import { EmailImportLog } from "./EmailImportLog";
 import { errorMessage } from "@/lib/audit-schemas";
 
 const sections = [
@@ -27,6 +29,7 @@ const sections = [
   { id: "parameters", label: "Parametrizações", icon: SlidersHorizontal },
   { id: "access", label: "Acessos e histórico", icon: ShieldCheck },
   { id: "connection", label: "Conexões", icon: Link2 },
+  { id: "email-imports", label: "Importações automáticas", icon: MailCheck },
 ] as const;
 type Section = (typeof sections)[number]["id"];
 const forms = {
@@ -56,7 +59,10 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
   const [editing, setEditing] = useState<Record<string, string> | null>(null);
   const [page, setPage] = useState(1);
   const [section, setSection] = useState<Section>(admin ? "users" : "branches");
-  const visibleSections = sections.filter((item) => item.id !== "users" || admin);
+  // Usuários: só administradores. Importações automáticas: administradores e Transportes.
+  const visibleSections = sections.filter(
+    (item) => (item.id !== "users" || admin) && (item.id !== "email-imports" || canWrite),
+  );
   const [registration, setRegistration] = useState<Registration | null>(null);
   const [search, setSearch] = useState("");
   const form =
@@ -239,6 +245,14 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
           <h3>Histórico de alterações</h3>
           <p className="empty">Nenhuma alteração disponível na base conectada.</p>
         </div>
+      ) : section === "email-imports" ? (
+        canWrite ? (
+          <EmailImportLog />
+        ) : (
+          <p className="empty">
+            Somente administradores e o time de Transportes veem as importações automáticas.
+          </p>
+        )
       ) : (
         <div className="settings-section">
           <h2>Base de documentos e cadastros</h2>
