@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -25,10 +25,12 @@ export function AuditSessionProvider({ children }: { children: ReactNode }) {
   const [recovery, setRecovery] = useState(false);
   const client = useQueryClient();
   const router = useRouter();
+  const userId = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
     void supabase.auth.getUser().then(({ data }) => {
       if (active) {
+        userId.current ??= data.user?.id ?? null;
         setUser(data.user);
         setPending(false);
       }
@@ -36,6 +38,11 @@ export function AuditSessionProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") setRecovery(true);
       if (!["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED", "PASSWORD_RECOVERY"].includes(event)) return;
+      const nextId = session?.user?.id ?? null;
+      // A Supabase repete SIGNED_IN toda vez que a aba volta a ficar visível (e ao renovar a
+      // sessão). Mesmo usuário: nada mudou, então não relê todos os dados do portal.
+      if (event === "SIGNED_IN" && nextId !== null && nextId === userId.current) return;
+      userId.current = nextId;
       setUser(session?.user ?? null);
       setPending(false);
       void router.invalidate();

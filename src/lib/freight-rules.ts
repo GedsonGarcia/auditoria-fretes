@@ -235,9 +235,15 @@ export const DEFAULT_RULES: FeeRule[] = [
 
 export const defaultRule = (key: string) => DEFAULT_RULES.find((r) => r.key === key);
 
-const brl = (n: number) =>
-  n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 });
-const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
+// Formatadores reutilizados: toLocaleString cria um formatador novo a cada chamada.
+const BRL = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  minimumFractionDigits: 2,
+});
+const PCT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
+const brl = (n: number) => BRL.format(n);
+const pct = (n: number) => `${PCT.format(n)}%`;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Campo da tabela comercial sem valor: em branco (ou marcado antes como não aplicável). */
