@@ -649,26 +649,14 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       return;
     setModal(null);
   };
-  function render(node: LayoutNode, key: string): ReactNode {
-    if (typeof node === "string") {
-      if (node.includes("Campos legados preservados")) return null;
-      if (view === "ctes" && node.trim() === "Base ilustrativa")
-        return "CT-es importados por XML · guardados por 6 meses";
-      return node.replaceAll("Nenhum registro disponível. Base não conectada.", "Nenhum registro disponível.");
-    }
-    const { tag, attrs, children } = node;
-    const id = String(attrs["id"] || "");
-    const cls = String(attrs["class"] || "");
-    if (cls === "topright") return null;
-    if (["carrier-list", "square-list", "rule-list", "invoice-list", "upload-history", "rule-history-list"].includes(id)) {
-      if (id === "carrier-list") return <tbody key={key}>{data.carriers.filter((c) => carrierMatches(c, tableSearch)).length ? data.carriers.filter((c) => carrierMatches(c, tableSearch)).map((c) => <tr key={c.id}><td>{c.legal_name}</td><td>{c.cnpj}</td><td>{c.display_name}</td><td>{new Date(c.created_at).toLocaleDateString("pt-BR")}</td><td>{c.active ? "Ativo" : "Inativo"}</td><td><Button variant="outline" disabled={!canWrite} onClick={() => { setModal("modal-carrier"); setTimeout(() => { for (const [id, value] of Object.entries({ "carrier-edit-id": c.id, "carrier-legal": c.legal_name, "carrier-cnpj": c.cnpj, "carrier-short": c.display_name, "carrier-active": c.active ? "Ativo" : "Inativo" })) { const e = document.getElementById(id); if (e instanceof HTMLInputElement || e instanceof HTMLSelectElement) e.value = value; } }, 0); }}>Editar</Button></td></tr>) : emptyRow(6, tableSearch ? "Nenhuma transportadora encontrada para a pesquisa." : undefined)}</tbody>;
-      if (id === "square-list") return <tbody key={key}>{data.squares.length ? data.squares.map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.state}</td><td>{s.code}</td><td>{s.notes}</td><td>Cadastrada</td><td>—</td></tr>) : emptyRow(6)}</tbody>;
-      if (id === "rule-list") {
+  // Lista de tabelas: só muda com os cadastros ou a pesquisa. Sem o memo, era remontada
+  // (com regiões, versão e status de cada tabela) a cada tecla digitada no formulário.
+  const ruleListBody = useMemo(() => {
         const list = currentVersions(data.versions).filter((v) =>
           carrierMatches(data.carriers.find((c) => c.id === v.carrier_id), tableSearch),
         );
         return (
-          <tbody key={key}>
+          <tbody key="rule-list">
             {list.length
               ? list.map((v) => {
                   const carrier = data.carriers.find((c) => c.id === v.carrier_id);
@@ -728,7 +716,24 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
               : emptyRow(10, tableSearch ? "Nenhuma tabela encontrada para a pesquisa." : undefined)}
           </tbody>
         );
-      }
+    // emptyRow, openRuleEditor e squareNameOf só leem os cadastros (data) e setters estáveis.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, tableSearch, canWrite, loading, error, user]);
+  function render(node: LayoutNode, key: string): ReactNode {
+    if (typeof node === "string") {
+      if (node.includes("Campos legados preservados")) return null;
+      if (view === "ctes" && node.trim() === "Base ilustrativa")
+        return "CT-es importados por XML · guardados por 6 meses";
+      return node.replaceAll("Nenhum registro disponível. Base não conectada.", "Nenhum registro disponível.");
+    }
+    const { tag, attrs, children } = node;
+    const id = String(attrs["id"] || "");
+    const cls = String(attrs["class"] || "");
+    if (cls === "topright") return null;
+    if (["carrier-list", "square-list", "rule-list", "invoice-list", "upload-history", "rule-history-list"].includes(id)) {
+      if (id === "carrier-list") return <tbody key={key}>{data.carriers.filter((c) => carrierMatches(c, tableSearch)).length ? data.carriers.filter((c) => carrierMatches(c, tableSearch)).map((c) => <tr key={c.id}><td>{c.legal_name}</td><td>{c.cnpj}</td><td>{c.display_name}</td><td>{new Date(c.created_at).toLocaleDateString("pt-BR")}</td><td>{c.active ? "Ativo" : "Inativo"}</td><td><Button variant="outline" disabled={!canWrite} onClick={() => { setModal("modal-carrier"); setTimeout(() => { for (const [id, value] of Object.entries({ "carrier-edit-id": c.id, "carrier-legal": c.legal_name, "carrier-cnpj": c.cnpj, "carrier-short": c.display_name, "carrier-active": c.active ? "Ativo" : "Inativo" })) { const e = document.getElementById(id); if (e instanceof HTMLInputElement || e instanceof HTMLSelectElement) e.value = value; } }, 0); }}>Editar</Button></td></tr>) : emptyRow(6, tableSearch ? "Nenhuma transportadora encontrada para a pesquisa." : undefined)}</tbody>;
+      if (id === "square-list") return <tbody key={key}>{data.squares.length ? data.squares.map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.state}</td><td>{s.code}</td><td>{s.notes}</td><td>Cadastrada</td><td>—</td></tr>) : emptyRow(6)}</tbody>;
+      if (id === "rule-list") return ruleListBody;
       if (id === "rule-history-list") {
         const chain = editingVersion ? versionChain(data.versions, editingVersion) : [];
         return (

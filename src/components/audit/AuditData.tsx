@@ -67,6 +67,10 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
     queryFn: () => read(),
     enabled: Boolean(user),
     retry: false,
+    // Cadastros mudam pelo próprio portal (cada gravação já relê os dados). Não relê tudo a
+    // cada volta para a aba do navegador: era uma das causas da lentidão.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
   const data = user ? (query.data ?? empty) : empty;
   const admin = data.roles.includes("admin");

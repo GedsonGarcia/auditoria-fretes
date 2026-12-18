@@ -26,9 +26,11 @@ export type AuditContext = {
 };
 
 const digits = (v: string | undefined | null) => (v ?? "").replace(/\D/g, "");
-const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const kg = (n: number) =>
-  `${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
+// Formatadores reutilizados: toLocaleString cria um formatador novo a cada chamada.
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const KG = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const brl = (n: number) => BRL.format(n);
+const kg = (n: number) => `${KG.format(n)} kg`;
 const dateBr = (iso: string) => iso.split("-").reverse().join("/");
 
 /** Nomes com que os componentes aparecem nos CT-es, para comparar lado a lado. */
@@ -142,6 +144,49 @@ function pending(record: CteRecord, reason: string): CteRecord {
 }
 
 type Square = AuditContext["squares"][number];
+
+/**
+ * Índices do contexto, montados uma vez por lista. Os cadastros vêm do cache do React Query
+ * (as listas só mudam quando os dados são relidos), então a auditoria de milhares de CT-es
+ * não relê nem normaliza localidades, regiões, regras e listas TDA/TDE/TRT a cada CT-e.
+ */
+function cached<K extends object, V>(cache: WeakMap<K, V>, key: K, make: () => V): V {
+  let value = cache.get(key);
+  if (value === undefined) {
+    value = make();
+    cache.set(key, value);
+  }
+  return value;
+}
+type PlaceIndex = Map<string, { names: Set<string>; general: boolean }>;
+const placeCache = new WeakMap<AuditContext["localities"], PlaceIndex>();
+const squareCache = new WeakMap<AuditContext["squares"], Map<string, Square>>();
+const currentCache = new WeakMap<AuditVersion[], AuditVersion[]>();
+const regionCache = new WeakMap<AuditVersion, RegionForm[]>();
+const formCache = new WeakMap<AuditVersion, ReturnType<typeof versionToForm>>();
+const listCache = new WeakMap<AuditVersion, ReturnType<typeof feeListsFromConfig>>();
+
+const placesOf = (ctx: AuditContext) =>
+  cached(placeCache, ctx.localities, () => {
+    const index: PlaceIndex = new Map();
+    for (const l of ctx.localities) {
+      let entry = index.get(l.square_id);
+      if (!entry) index.set(l.square_id, (entry = { names: new Set(), general: false }));
+      entry.names.add(normalizeLocality(l.name));
+      if (l.name === GENERAL_LOCALITY) entry.general = true;
+    }
+    return index;
+  });
+const squaresOf = (ctx: AuditContext) =>
+  cached(squareCache, ctx.squares, () => new Map(ctx.squares.map((s) => [s.id, s])));
+const currentOf = (ctx: AuditContext) =>
+  cached(currentCache, ctx.versions, () => currentVersions(ctx.versions));
+/** Regiões da versão (somente leitura: o resultado é compartilhado entre os CT-es). */
+const regionsOf = (version: AuditVersion) =>
+  cached(regionCache, version, () => regionsFromVersion(version));
+const formOf = (version: AuditVersion) => cached(formCache, version, () => versionToForm(version));
+const listsOf = (version: AuditVersion) =>
+  cached(listCache, version, () => feeListsFromConfig(version.configuration));
 type Match = {
   version: AuditVersion;
   level: number;
@@ -156,11 +201,12 @@ function squareLevel(
   city: string,
   state: string,
 ): { level: number; square: Square } | null {
-  const square = ctx.squares.find((s) => s.id === squareId);
+  const square = squaresOf(ctx).get(squareId);
   if (!square || square.state.trim().toUpperCase() !== state) return null;
-  const names = ctx.localities.filter((l) => l.square_id === square.id).map((l) => l.name);
-  if (city && names.some((n) => normalizeLocality(n) === city)) return { level: 3, square };
-  if (names.includes(GENERAL_LOCALITY)) return { level: 2, square };
+  const place = placesOf(ctx).get(square.id);
+  if (!place) return null;
+  if (city && place.names.has(city)) return { level: 3, square };
+  if (place.general) return { level: 2, square };
   return null;
 }
 
@@ -177,7 +223,7 @@ export function findTableVersion(
   issuedOn: string,
   place: { city: string; state: string },
 ): { match?: Match; reason?: string } {
-  const candidates = currentVersions(ctx.versions).filter(
+  const candidates = currentOf(ctx).filter(
     (v) =>
       v.carrier_id === carrierId &&
       v.branch_id === branchId &&
@@ -189,7 +235,7 @@ export function findTableVersion(
   const state = place.state.trim().toUpperCase();
   const matches: Match[] = [];
   for (const version of candidates) {
-    const regions = regionsFromVersion(version);
+    const regions = regionsOf(version);
     if (regions.length) {
       // Tabela com valores por praça: só vale para as cidades das praças. Fora delas não
       // usa os valores gerais (eles não substituem uma praça cadastrada).
@@ -216,9 +262,9 @@ export function findTableVersion(
       (sq) =>
         sq.state.trim().toUpperCase() !== state &&
         candidates.some(
-          (v) => v.square_id === sq.id || regionsFromVersion(v).some((r) => r.squareId === sq.id),
+          (v) => v.square_id === sq.id || regionsOf(v).some((r) => r.squareId === sq.id),
         ) &&
-        ctx.localities.some((l) => l.square_id === sq.id && normalizeLocality(l.name) === city),
+        Boolean(placesOf(ctx).get(sq.id)?.names.has(city)),
     );
     return {
       reason: wrongUf
@@ -296,14 +342,15 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   const found = findTableVersion(ctx, carrier.id, branch.id, src.issuedOn, place);
   if (!found.match) return pending(record, found.reason ?? "tabela não identificada");
   const { version, square, region } = found.match;
-  const form = versionToForm(version);
+  // Cópia rasa: o formulário em cache é compartilhado entre os CT-es da mesma tabela.
+  const form = { ...formOf(version) };
   if (region) {
     form.values = region.values;
     form.bands = region.bands;
   }
   // TDA (destino da entrega) e TDE (destinatário): lista específica da tabela, se houver;
   // senão, a regra da Tabela Comercial. Sem dado para a lista, a auditoria fica pendente.
-  const lists = feeListsFromConfig(version.configuration);
+  const lists = listsOf(version);
   const tda: FeeMatch | "rule" | null = lists.tda.length
     ? matchTda(lists.tda, {
         city: src.destinationCity ?? "",
@@ -456,7 +503,7 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
 
   const placeLabel = square
     ? `${region ? "região" : "praça"} ${square.name} · ${square.state}`
-    : regionsFromVersion(version).length
+    : regionsOf(version).length
       ? "valores padrão (fora das regiões)"
       : "todas as praças";
   const validity = `${dateBr(version.valid_from)} a ${version.valid_until ? dateBr(version.valid_until) : "sem término"}`;

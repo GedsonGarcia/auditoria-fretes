@@ -451,6 +451,18 @@ export function matchTrt(
   return matchPlace(list, place, "TRT", true);
 }
 
+type ParsedPlace<V> = { entry: PlaceEntry<V>; city: string; state: string };
+/** Localidades da lista já normalizadas (uma vez por lista, não a cada CT-e). */
+const parsedPlaces = new WeakMap<object, ParsedPlace<unknown>[]>();
+function parsePlaces<V>(list: PlaceEntry<V>[]): ParsedPlace<V>[] {
+  let parsed = parsedPlaces.get(list) as ParsedPlace<V>[] | undefined;
+  if (!parsed) {
+    parsed = list.map((entry) => ({ entry, ...splitLocality(entry.locality) }));
+    parsedPlaces.set(list, parsed as ParsedPlace<unknown>[]);
+  }
+  return parsed;
+}
+
 function matchPlace<V extends number | null>(
   list: PlaceEntry<V>[],
   place: { city: string; state: string; cep: string | null },
@@ -471,11 +483,9 @@ function matchPlace<V extends number | null>(
   // TRT: linha com localidade casa pela localidade; sem localidade, pela faixa de CEP.
   // TDA: linha com CEP casa pelo CEP (a localidade é só o nome da faixa).
   const byLocality = (e: PlaceEntry<V>) => Boolean(e.locality) && (localityFirst || !e.cep_from);
-  const byCity = list.filter((e) => {
-    if (!byLocality(e)) return false;
-    const loc = splitLocality(e.locality);
-    return loc.city === city && (!loc.state || loc.state === state);
-  });
+  const byCity = parsePlaces(list)
+    .filter((p) => byLocality(p.entry) && p.city === city && (!p.state || p.state === state))
+    .map((p) => p.entry);
   if (byCity.length) {
     const values = new Set(byCity.map((e) => e.value));
     if (values.size > 1)
@@ -504,15 +514,40 @@ function matchPlace<V extends number | null>(
  * TDE do CT-e pela lista de destinatários: o CNPJ exato decide. Pelo nome só quando o CT-e
  * não traz o CNPJ do destinatário. Nome igual com CNPJ diferente não cobra e fica anotado.
  */
+type TdeIndex = {
+  byCnpj: Map<string, { entry: TdeEntry; at: number }>;
+  byName: Map<string, TdeEntry[]>;
+};
+/** Índice da lista TDE por documento e por nome (uma vez por lista, não a cada CT-e). */
+const tdeIndexes = new WeakMap<TdeEntry[], TdeIndex>();
+function tdeIndex(list: TdeEntry[]): TdeIndex {
+  let index = tdeIndexes.get(list);
+  if (!index) {
+    index = { byCnpj: new Map(), byName: new Map() };
+    for (const [at, e] of list.entries()) {
+      if (!index.byCnpj.has(e.cnpj)) index.byCnpj.set(e.cnpj, { entry: e, at });
+      const key = norm(e.name);
+      if (key) index.byName.set(key, [...(index.byName.get(key) ?? []), e]);
+    }
+    tdeIndexes.set(list, index);
+  }
+  return index;
+}
+
 export function matchTde(
   list: TdeEntry[],
   recipient: { cnpj: string; name: string },
 ): FeeMatch | "rule" {
   const cnpj = recipient.cnpj.replace(/\D/g, "");
   const name = norm(recipient.name);
+  const index = tdeIndex(list);
   if (cnpj.length === 14 || cnpj.length === 11) {
     const keys = documentKeys(cnpj);
-    const hit = list.find((e) => keys.includes(e.cnpj));
+    // Mesma escolha da busca linear: a primeira linha da lista que casa com o documento.
+    const hit = keys
+      .map((k) => index.byCnpj.get(k))
+      .filter((h) => h !== undefined)
+      .sort((a, b) => a.at - b.at)[0]?.entry;
     if (hit && hit.value === null) return "rule";
     if (hit && hit.value !== null)
       return {
@@ -520,7 +555,7 @@ export function matchTde(
         value: hit.value,
         detail: `lista TDE da tabela (destinatário ${hit.name || hit.cnpj})`,
       };
-    const sameName = name && list.find((e) => norm(e.name) === name);
+    const sameName = name ? index.byName.get(name)?.[0] : undefined;
     return {
       kind: "none",
       detail: sameName
@@ -528,7 +563,7 @@ export function matchTde(
         : "destinatário não está na lista TDE da tabela",
     };
   }
-  const byName = name ? list.filter((e) => norm(e.name) === name) : [];
+  const byName = name ? (index.byName.get(name) ?? []) : [];
   if (byName.length === 1 && byName[0]!.value === null) return "rule";
   if (byName.length === 1)
     return {

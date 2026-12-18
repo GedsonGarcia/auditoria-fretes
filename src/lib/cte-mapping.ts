@@ -51,8 +51,28 @@ export function splitSourceList(value: string | null | undefined): string[] {
   return raw ? raw.split(LIST_SEPARATOR).filter(Boolean) : [];
 }
 
-const numberBr = (value: number, digits: number) =>
-  value.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+// Formatadores reutilizados: toLocaleString cria um formatador novo a cada chamada.
+const numberFormats = new Map<number, Intl.NumberFormat>();
+const numberBr = (value: number, digits: number) => {
+  let format = numberFormats.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat("pt-BR", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    numberFormats.set(digits, format);
+  }
+  return format.format(value);
+};
+const ISSUED_AT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const ISSUED_ON = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
 
 /** Data e hora de emissão no horário de Brasília (dd/mm/aaaa hh:mm). */
 export function formatIssuedAt(value: string | null | undefined): string {
@@ -60,14 +80,7 @@ export function formatIssuedAt(value: string | null | undefined): string {
   if (!raw) return NOT_INFORMED;
   const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`);
   if (Number.isNaN(date.getTime())) return raw;
-  return date.toLocaleString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return ISSUED_AT.format(date);
 }
 
 type Quantity = { name: string; value: number | null };
@@ -183,9 +196,7 @@ export function issuedOnDate(value: string | null | undefined): string {
   const raw = value?.trim();
   if (!raw) return "";
   const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return Number.isNaN(date.getTime()) ? "" : ISSUED_ON.format(date);
 }
 
 function formatVolumes(quantities: Quantity[]): string {
