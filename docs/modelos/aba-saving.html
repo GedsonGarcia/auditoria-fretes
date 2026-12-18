@@ -135,9 +135,9 @@ button,input,select,textarea{ font:inherit; color:inherit; }
 .dot{ width:10px; height:10px; border-radius:3px; display:inline-block; flex:none; }
 
 /* ---- Cores das origens de saving (validadas p/ daltonismo; legenda + rótulos diretos) ---- */
-:root{ --o-aud:#003A5D; --o-sub:#99B0BE; --o-bid:#3DAE2B; --neutro:#CCD8DF; --sobe-custo:#9AA2A5; }
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --o-aud:#CCD8DF; --o-sub:#668A9E; --o-bid:#3DAE2B; --neutro:#4B4F54; --sobe-custo:#6E767B; }}
-:root[data-theme="dark"]{ --o-aud:#CCD8DF; --o-sub:#668A9E; --o-bid:#3DAE2B; --neutro:#4B4F54; --sobe-custo:#6E767B; }
+:root{ --o-aud:#003A5D; --o-sub:#668A9E; --o-bid:#3DAE2B; --o-neg:#CCD8DF; --neutro:#CCD8DF; --sobe-custo:#9AA2A5; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --o-aud:#CCD8DF; --o-sub:#4E6E82; --o-bid:#3DAE2B; --o-neg:#9AA2A5; --neutro:#4B4F54; --sobe-custo:#6E767B; }}
+:root[data-theme="dark"]{ --o-aud:#CCD8DF; --o-sub:#4E6E82; --o-bid:#3DAE2B; --o-neg:#9AA2A5; --neutro:#4B4F54; --sobe-custo:#6E767B; }
 
 /* ---- Filtros ---- */
 .filtros{ display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:12px 16px; margin-bottom:16px; }
@@ -165,7 +165,7 @@ button,input,select,textarea{ font:inherit; color:inherit; }
 .sobe{ color:var(--sobe); } .desce{ color:var(--desce); }
 
 /* ---- Origens ---- */
-.origens{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:16px; margin-bottom:16px; }
+.origens{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr)); gap:16px; margin-bottom:16px; }
 .origem{ position:relative; overflow:hidden; padding:14px 18px 14px 22px; cursor:pointer; text-align:left; width:100%; font:inherit; }
 .origem:before{ content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--cor); }
 .origem[aria-pressed="true"]{ border-color:var(--verde); box-shadow:inset 0 0 0 1px var(--verde), var(--sombra); }
@@ -245,6 +245,26 @@ table.inic{ width:100%; border-collapse:collapse; font-size:13px; min-width:1040
 .alerta svg{ flex:none; width:16px; height:16px; color:var(--desce); margin-top:1px; }
 .veu{ position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.25); display:none; }
 .veu.on{ display:block; }
+
+/* Contorno para a cor mais clara (reajuste) não sumir no fundo branco */
+.chart rect[style*="o-neg"], .sw[style*="o-neg"]{ stroke:var(--q3); stroke-width:1; box-shadow:inset 0 0 0 1px var(--q3); }
+
+/* ---- Simulador de reajuste ---- */
+.sim{ display:grid; grid-template-columns:minmax(260px,330px) 1fr; gap:22px; }
+.sim .form{ grid-template-columns:1fr 1fr; align-content:start; }
+.sim .form .pctin{ position:relative; } .sim .form .pctin input{ width:100%; padding-right:26px; } .sim .form .pctin:after{ content:"%"; position:absolute; right:10px; bottom:9px; color:var(--texto-sec); }
+.comp{ display:grid; gap:10px; }
+.comp-l{ display:grid; grid-template-columns:150px 1fr 150px; gap:12px; align-items:center; font-size:13px; }
+.comp-l > span{ color:var(--texto-sec); } .comp-l > span b{ display:block; color:var(--titulo); font-size:13.5px; }
+.comp-l .trilho{ height:26px; border-radius:6px; background:var(--fundo-2); overflow:hidden; }
+.comp-l .trilho i{ display:block; height:100%; border-radius:0 4px 4px 0; }
+.comp-l .v{ text-align:right; } .comp-l .v b{ display:block; color:var(--titulo); font-size:15px; } .comp-l .v small{ color:var(--texto-sec); }
+.economia{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:14px; }
+.economia div{ padding:12px 14px; border-radius:10px; background:var(--fundo-2); font-size:11.5px; color:var(--texto-sec); text-transform:uppercase; letter-spacing:.05em; }
+.economia div.dest{ background:rgba(61,174,43,.14); box-shadow:inset 4px 0 0 var(--verde); }
+.economia b{ display:block; margin-top:3px; font-size:20px; color:var(--titulo); text-transform:none; letter-spacing:0; }
+.economia small{ display:block; margin-top:2px; text-transform:none; letter-spacing:0; font-size:12px; }
+@media (max-width:1000px){ .sim{ grid-template-columns:1fr; } .comp-l{ grid-template-columns:110px 1fr 120px; } .economia{ grid-template-columns:1fr; } }
 
 /* ---- Metodologia ---- */
 .metodo{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:14px; }
@@ -335,7 +355,7 @@ table.inic{ width:100%; border-collapse:collapse; font-size:13px; min-width:1040
     <div class="page-head">
       <div>
         <h2>Saving de Frete</h2>
-        <p>Quanto a Rede ANCORA economizou (realizado) e vai economizar (projetado) com troca de transportadora, BID e correções da auditoria. Cada valor é comparado com o que seria pago sem a iniciativa, sobre os mesmos CT-es.</p>
+        <p>Quanto a Rede ANCORA economizou (realizado) e vai economizar (projetado) com troca de transportadora, BID, negociação de reajuste e correções da auditoria. Cada valor é comparado com o que seria pago sem a iniciativa, sobre os mesmos CT-es.</p>
       </div>
       <div class="acoes">
         <button class="btn" type="button" id="exportar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Exportar Excel</button>
@@ -360,6 +380,7 @@ table.inic{ width:100%; border-collapse:collapse; font-size:13px; min-width:1040
           <button type="button" data-origem="aud"><i class="sw" style="background:var(--o-aud)"></i>Auditoria</button>
           <button type="button" data-origem="sub"><i class="sw" style="background:var(--o-sub)"></i>Troca de transp.</button>
           <button type="button" data-origem="bid"><i class="sw" style="background:var(--o-bid)"></i>BID</button>
+          <button type="button" data-origem="neg"><i class="sw" style="background:var(--o-neg)"></i>Reajuste</button>
         </div>
       </div>
       <div class="filtro">Tipo
@@ -403,6 +424,34 @@ table.inic{ width:100%; border-collapse:collapse; font-size:13px; min-width:1040
       </article>
     </section>
 
+    <!-- Simulador de reajuste -->
+    <section class="card" style="margin-bottom:16px" id="sec-sim">
+      <div class="card-head">
+        <div><div class="card-title">Simulador de negociação de reajuste</div><div class="card-sub">Quanto ficaria o frete com o reajuste pedido, quanto fica com o negociado e a economia projetada, sobre os CT-es reais dos últimos 12 meses</div></div>
+        <button class="btn btn-sm" type="button" id="sim-reg" title="Sem gravação neste modelo">Registrar negociação</button>
+      </div>
+      <div class="card-body sim">
+        <div class="form">
+          <label class="full">Transportadora<select id="sim-t"></select></label>
+          <label class="pctin">Reajuste pedido<input id="sim-p" type="number" step="0.1" min="0" value="9"></label>
+          <label class="pctin">Reajuste negociado<input id="sim-a" type="number" step="0.1" min="0" value="5"></label>
+          <label class="full">Aplicar o reajuste sobre<select id="sim-s">
+            <option value="tudo">Tabela inteira (todas as taxas)</option>
+            <option value="pv">Frete peso e frete valor</option>
+            <option value="p">Só frete peso</option>
+          </select></label>
+          <label>Início da vigência<input type="date" value="2027-01-02"></label>
+          <label>Base de cálculo<input readonly id="sim-b"></label>
+        </div>
+        <div>
+          <div class="comp" id="sim-comp"></div>
+          <div class="economia" id="sim-eco"></div>
+          <details class="tabela-ver"><summary class="link">Ver por componente do frete</summary><div id="sim-tab"></div></details>
+          <p class="nota">No portal, o reajuste é aplicado aos campos da tabela comercial vigente e o motor da auditoria recalcula cada CT-e dos últimos 12 meses (mínimos, praças, TAC por último e ICMS). Depois da vigência, o realizado é medido mês a mês: custo com o reajuste pedido − custo real com o negociado.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- Iniciativas -->
     <section class="card" style="margin-bottom:16px">
       <div class="card-head">
@@ -437,6 +486,7 @@ table.inic{ width:100%; border-collapse:collapse; font-size:13px; min-width:1040
         <div><h4><i>2</i>Só efeito preço</h4><p><b>Saving = Σ (custo baseline − custo novo)</b> por CT-e. Como o volume é o mesmo dos dois lados, mais ou menos embarques não inflam nem reduzem o saving; isso aparece só na ponte de custo.</p></div>
         <div><h4><i>3</i>Projetado × realizado</h4><p><b>Projetado</b>: a diferença simulada sobre os últimos 12 meses de CT-es, antes da vigência. <b>Realizado</b>: medido mês a mês depois da vigência. <b>Captura</b> = realizado ÷ projetado proporcional; abaixo de 85% o portal mostra a causa.</p></div>
         <div><h4><i>4</i>Redução × custo evitado</h4><p><b>Redução</b>: o custo pago caiu (troca, BID, crédito recuperado). <b>Custo evitado</b>: um aumento não aconteceu (reajuste contido, cobrança barrada antes do pagamento). Auditoria só vira realizado quando a divergência está <b>resolvida</b>; em contestação fica no projetado.</p></div>
+        <div><h4><i>5</i>Negociação de reajuste</h4><p>A tabela vigente recebe os dois percentuais sobre os mesmos CT-es. <b>Saving = Σ (custo com o reajuste pedido − custo com o negociado)</b>, como custo evitado. O aumento que foi aceito não é saving: aparece na ponte como reajuste.</p></div>
       </div>
     </section>
   </main>
@@ -482,13 +532,18 @@ const ORIG = {
   aud: { nome: "Auditoria", cor: "var(--o-aud)", pat: "p-aud" },
   sub: { nome: "Troca de transportadora", cor: "var(--o-sub)", pat: "p-sub" },
   bid: { nome: "BID", cor: "var(--o-bid)", pat: "p-bid" },
+  neg: { nome: "Negociação de reajuste", cor: "var(--o-neg)", pat: "p-neg" },
 };
 const arr = (v) => Object.fromEntries(v.map((x, i) => [i, x]));
 const INIC = [
   { id: "BID-01", nome: "BID ES · RJ 2026", origem: "bid", tipo: "hard", de: "Transportadora Alfa", para: "Beta Cargas + Gama Logística", filial: "CD Serra/ES", inicio: 3, proj: 226400, base12: 1820000, ctes12: 9840, red: -12.4,
     fonte: "BID 2026-02 aprovado em 12/03/2026", real: { 3: 16200, 4: 17800, 5: 18900, 6: 19400, 7: 18100, 8: 19900, 9: 20300, 10: 19600 } },
-  { id: "BID-02", nome: "Reajuste Delta contido (pedido 9,0% → acordado 4,2%)", origem: "bid", tipo: "evitado", de: "Delta Express", para: "Delta Express · tabela v4", filial: "CD Contagem/MG", inicio: 5, proj: 61800, base12: 1349000, ctes12: 6120, red: -4.4,
-    fonte: "Rodada de negociação registrada no BID 2026-04", real: { 5: 4900, 6: 5200, 7: 5000, 8: 5400, 9: 5300, 10: 5100 } },
+  { id: "NEG-01", nome: "Reajuste Delta: pedido 9,0% → negociado 4,2%", origem: "neg", tipo: "evitado", de: "Delta Express", para: "Delta Express · +4,2%", filial: "CD Contagem/MG", inicio: 5, ped: 9.0, neg: 4.2, base12: 1287500, ctes12: 6120, proj: 61800,
+    fonte: "Negociação registrada em 28/05/2026 · tabela inteira", real: { 5: 4900, 6: 5200, 7: 5000, 8: 5400, 9: 5300, 10: 5100 } },
+  { id: "NEG-02", nome: "Reajuste Beta: pedido 9,0% → negociado 5,0%", origem: "neg", tipo: "evitado", de: "Beta Cargas", para: "Beta Cargas · +5,0%", filial: "CD Duque de Caxias/RJ", inicio: 9, ped: 9.0, neg: 5.0, base12: 980000, ctes12: 4150, proj: 39200,
+    fonte: "Negociação registrada em 22/09/2026 · tabela inteira", real: { 9: 3200, 10: 3350 } },
+  { id: "NEG-03", nome: "Reajuste Gama: pedido 7,5% → contraproposta 3,5%", origem: "neg", tipo: "evitado", de: "Gama Logística", para: "Gama Logística · +3,5%", filial: "CD Serra/ES", inicio: 13, ped: 7.5, neg: 3.5, base12: 640000, ctes12: 2380, proj: 25600,
+    fonte: "Em negociação · contraproposta enviada em 02/12/2026", real: {} },
   { id: "SUB-01", nome: "Troca Alfa → Beta · MG Leste", origem: "sub", tipo: "hard", de: "Transportadora Alfa", para: "Beta Cargas", filial: "CD Contagem/MG", inicio: 6, proj: 64000, base12: 512000, ctes12: 1320,
     fonte: "Troca registrada em 20/06/2026", real: { 6: 4800, 7: 5500, 8: 5100, 9: 5600, 10: 5300 } },
   { id: "SUB-02", nome: "Troca Alfa → Gama · BA Sul", origem: "sub", tipo: "hard", de: "Transportadora Alfa", para: "Gama Logística", filial: "CD Serra/ES", inicio: 8, proj: 48000, base12: 341000, ctes12: 840,
@@ -593,7 +648,7 @@ function renderOrigens() {
   const card = (o, nums, txt) => `<button type="button" class="card hov origem" data-origem="${o}" aria-pressed="${F.origem === o}" style="--cor:${ORIG[o].cor}">
       <div class="origem-top"><i class="sw" style="background:${ORIG[o].cor}"></i><b>${ORIG[o].nome}</b><span class="chip">${L.filter((i) => i.origem === o).length} iniciativas</span></div>
       <div class="origem-num">${nums.map(([k, v, c]) => `<span>${k}<b class="${c || ""}">${v}</b></span>`).join("")}</div><p>${txt}</p></button>`;
-  const A = L.filter((i) => i.origem === "aud"), S = L.filter((i) => i.origem === "sub"), D = L.filter((i) => i.origem === "bid");
+  const A = L.filter((i) => i.origem === "aud"), S = L.filter((i) => i.origem === "sub"), D = L.filter((i) => i.origem === "bid"), N = L.filter((i) => i.origem === "neg"), NV = N.filter((i) => status(i) !== "proj");
   const capOf = (xs) => { const c = xs.filter((i) => captura(i) != null); return c.length ? pct(soma(c, realP) / soma(c, (i) => (i.proj / 12) * mesesAtivos(i))) : "—"; };
   const ap = soma(A, (i) => i.apont), rs = soma(A, (i) => i.resolv);
   const comRed = D.filter((i) => i.red && status(i) !== "proj");
@@ -603,7 +658,9 @@ function renderOrigens() {
     card("sub", [["Realizado", mil(soma(S, realP)), "sobe"], ["Projetado 12m", mil(soma(S, proj12))], ["Captura", capOf(S)]],
       `${S.filter((i) => status(i) === "capt").length} trocas em vigor e ${S.filter((i) => status(i) === "proj").length} aprovada para começar. Baseline: a tabela da transportadora substituída nos mesmos CT-es.`) +
     card("bid", [["Realizado", mil(soma(D, realP)), "sobe"], ["Projetado 12m", mil(soma(D, proj12))], ["Tarifa média", comRed.length ? `${n1.format(soma(comRed, (i) => i.red * i.base12) / soma(comRed, (i) => i.base12))}%` : "—"]],
-      `Entra sozinho quando a escolha do BID é aprovada. Inclui reajuste contido na negociação como custo evitado.`);
+      `Entra sozinho quando a escolha do BID é aprovada. Baseline: o que se pagava antes, nos mesmos CT-es.`) +
+    card("neg", [["Realizado", mil(soma(N, realP)), "sobe"], ["Projetado 12m", mil(soma(N, proj12))], ["Pedido → aceito", NV.length ? `${n1.format(soma(NV, (i) => i.ped * i.base12) / soma(NV, (i) => i.base12))}% → ${n1.format(soma(NV, (i) => i.neg * i.base12) / soma(NV, (i) => i.base12))}%` : "—"]],
+      `Custo evitado: a diferença entre o frete com o reajuste pedido e com o negociado, nos mesmos CT-es. Média ponderada pelo custo.`);
 }
 
 /* ======================= Gráfico mensal ======================= */
@@ -618,7 +675,7 @@ function eixoY(max, h) {
   return { top, g };
 }
 function renderMensal() {
-  const L = lista(), ords = ["aud", "sub", "bid"].filter((o) => !F.origem || F.origem === o);
+  const L = lista(), ords = ["aud", "sub", "bid", "neg"].filter((o) => !F.origem || F.origem === o);
   const h = H - PAD.t - PAD.b;
   $("leg-mensal").innerHTML = ords.map((o) => `<span><i class="sw" style="background:${ORIG[o].cor}"></i>${ORIG[o].nome}</span>`).join("") + `<span><i class="sw proj"></i>Projetado (hachurado)</span>`;
   if (F.vis === "mes") {
@@ -670,7 +727,7 @@ function renderPonte() {
     { k: "Custo 2025", v: B.c25, tipo: "total" },
     { k: "Volume e mix", v: B.vol, tipo: "mais" },
     { k: "Reajustes", v: B.reaj, tipo: "mais" },
-    ...["bid", "sub", "aud"].filter((o) => !F.origem || F.origem === o).map((o) => ({ k: o === "sub" ? "Troca transp." : ORIG[o].nome, v: -sv(o), tipo: "saving", o })),
+    ...["bid", "neg", "sub", "aud"].filter((o) => !F.origem || F.origem === o).map((o) => ({ k: { sub: "Troca transp.", neg: "Reaj. evitado" }[o] || ORIG[o].nome, v: -sv(o), tipo: "saving", o })),
   ];
   const fim = soma(passos, (p) => p.v); passos.push({ k: "Custo 2026", v: fim, tipo: "total" });
   const h = H - PAD.t - PAD.b, bw = (W - PAD.l - PAD.r) / passos.length;
@@ -726,6 +783,14 @@ function abrir(id) {
       <div><span>Em contestação <small>entra no realizado quando resolvida</small></span><b>${brl0.format(i.pend)}</b></div>
       <div><span>Saving realizado no período</span><b class="sobe">${brl0.format(r)}</b></div>`;
     formula = `<code>Saving = Σ (valor cobrado − valor auditado)</code> nas divergências <b>resolvidas</b>. O valor auditado é o que o motor calcula pela tabela comercial vigente no CT-e.`;
+  } else if (i.origem === "neg") {
+    const k = n ? n / 12 : 1, b0 = i.base12 * k, cp = b0 * (1 + i.ped / 100), ca = n ? cp - r : b0 * (1 + i.neg / 100);
+    memo = `<div><span>CT-es ${n ? `no período <small>volume real, ${n} ${n > 1 ? "meses" : "mês"} em vigor</small>` : "de referência <small>últimos 12 meses</small>"}</span><b>${n0.format(Math.round(i.ctes12 * k))}</b></div>
+      <div><span>Custo sem reajuste <small>tabela anterior × mesmos CT-es</small></span><b>${brl0.format(b0)}</b></div>
+      <div><span>Com o reajuste pedido <small>+${n1.format(i.ped)}% sobre a tabela</small></span><b>${brl0.format(cp)}</b></div>
+      <div><span>${n ? "Custo real com o negociado" : "Com o reajuste negociado"} <small>+${n1.format(i.neg)}% · aumento aceito ${brl0.format(ca - b0)} (não é saving)</small></span><b>${brl0.format(ca)}</b></div>
+      <div><span>${n ? "Saving realizado" : "Saving projetado 12 meses"} · ${pct((cp - ca) / cp)} do custo com o pedido</span><b class="sobe">${brl0.format(cp - ca)}</b></div>`;
+    formula = `<code>Saving = Σ (custo com +${n1.format(i.ped)}% − custo com +${n1.format(i.neg)}%)</code> sobre os CT-es reais de cada mês. ${pct((i.ped - i.neg) / i.ped)} do aumento pedido foi evitado.`;
   } else {
     const ctes = Math.round((i.ctes12 / 12) * n), baseP = (i.base12 / 12) * n, novo = baseP - r;
     memo = n ? `<div><span>CT-es no período <small>volume real, ${n} ${n > 1 ? "meses" : "mês"} em vigor</small></span><b>${n0.format(ctes)}</b></div>
@@ -736,9 +801,7 @@ function abrir(id) {
       <div><span>Custo baseline 12 meses <small>${i.de}</small></span><b>${brl0.format(i.base12)}</b></div>
       <div><span>Custo simulado 12 meses <small>${i.para}</small></span><b>${brl0.format(i.base12 - i.proj)}</b></div>
       <div><span>Saving projetado · ${pct(i.proj / i.base12)}</span><b>${brl0.format(i.proj)}</b></div>`;
-    formula = i.tipo === "evitado"
-      ? `<code>Saving = Σ (custo com o reajuste pedido − custo com o reajuste acordado)</code> sobre os CT-es reais de cada mês.`
-      : `<code>Saving = Σ (custo baseline − custo novo)</code> CT-e a CT-e. Volume e mix são os mesmos dos dois lados, então não afetam o resultado.`;
+    formula = `<code>Saving = Σ (custo baseline − custo novo)</code> CT-e a CT-e. Volume e mix são os mesmos dos dois lados, então não afetam o resultado.`;
   }
   const mm = []; for (let m = Math.min(i.inicio, 11); m <= Math.min(17, Math.max(FECHADO + 3, i.inicio + 3)); m++) mm.push(m);
   const vals = mm.map((m) => ({ m, r: m <= FECHADO ? i.real[m] || 0 : 0, p: projMes(i, m) }));
@@ -763,6 +826,31 @@ function abrir(id) {
   $("painel").classList.add("aberto"); $("veu").classList.add("on");
 }
 function fechar() { $("painel").classList.remove("aberto"); $("veu").classList.remove("on"); $("modal").classList.remove("on"); F.sel = null; renderTabela(); }
+
+/* ======================= Simulador de reajuste ======================= */
+const SIM_T = { "Beta Cargas": { c: 980000, n: 4150 }, "Delta Express": { c: 1287500, n: 6120 }, "Gama Logística": { c: 640000, n: 2380 }, "Transportadora Alfa": { c: 2640000, n: 11200 } };
+const PARTES = [ { k: "Frete peso", sh: 0.58, g: ["tudo", "pv", "p"] }, { k: "Frete valor", sh: 0.17, g: ["tudo", "pv"] }, { k: "GRIS", sh: 0.06, g: ["tudo"] }, { k: "Pedágio", sh: 0.07, g: ["tudo"] }, { k: "Taxas (TDE, TDA, TAS, despacho)", sh: 0.12, g: ["tudo"] } ];
+function renderSim() {
+  const t = SIM_T[$("sim-t").value], p = Math.max(0, Number($("sim-p").value) || 0) / 100, a = Math.max(0, Number($("sim-a").value) || 0) / 100, esc = $("sim-s").value;
+  $("sim-b").value = `12 meses · ${n0.format(t.n)} CT-es`;
+  const linhas = PARTES.map((x) => { const v = t.c * x.sh, on = x.g.includes(esc); return { k: x.k, v, p: on ? v * (1 + p) : v, a: on ? v * (1 + a) : v, on }; });
+  const c0 = t.c, cp = soma(linhas, (l) => l.p), ca = soma(linhas, (l) => l.a), eco = cp - ca, max = Math.max(cp, ca, c0);
+  const row = (rot, sub, v, cor, d) => `<div class="comp-l"><span><b>${rot}</b>${sub}</span><div class="trilho"><i style="width:${(v / max) * 100}%;background:${cor}"></i></div><div class="v"><b>${brl0.format(v)}</b><small>${d}</small></div></div>`;
+  $("sim-comp").innerHTML =
+    row("Custo atual", "tabela vigente", c0, "var(--q2)", "base 12 meses") +
+    row("Com o pedido", `+${n1.format(p * 100)}%`, cp, "var(--cinza-claro)", `+${brl0.format(cp - c0)} no ano`) +
+    row("Com o negociado", `+${n1.format(a * 100)}%`, ca, "var(--verde)", `+${brl0.format(ca - c0)} no ano`);
+  const evit = cp - c0 > 0 ? eco / (cp - c0) : 0;
+  $("sim-eco").innerHTML = a > p
+    ? `<div class="dest" style="grid-column:1/-1;background:rgba(206,14,45,.1);box-shadow:inset 4px 0 0 var(--vermelho)">Atenção<b class="desce">O negociado está acima do pedido</b></div>`
+    : `<div class="dest">Economia projetada · 12 meses<b class="sobe">${brl0.format(eco)}</b><small>${brl0.format(eco / 12)} por mês</small></div>
+       <div>Aumento evitado<b>${pct(evit)}</b><small>do aumento pedido</small></div>
+       <div>Aumento real aceito<b>${brl0.format(ca - c0)}</b><small>${pct((ca - c0) / c0)} sobre o custo atual · não é saving</small></div>`;
+  $("sim-tab").innerHTML = `<table class="mini-tab"><thead><tr><th>Componente</th><th>Atual</th><th>Com pedido</th><th>Com negociado</th><th>Economia</th></tr></thead><tbody>${linhas.map((l) => `<tr><td>${l.k}${l.on ? "" : " (sem reajuste)"}</td><td>${brl0.format(l.v)}</td><td>${brl0.format(l.p)}</td><td>${brl0.format(l.a)}</td><td>${brl0.format(l.p - l.a)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${brl0.format(c0)}</b></td><td><b>${brl0.format(cp)}</b></td><td><b>${brl0.format(ca)}</b></td><td><b>${brl0.format(eco)}</b></td></tr></tbody></table>`;
+}
+$("sim-t").innerHTML = Object.keys(SIM_T).map((k) => `<option>${k}</option>`).join("");
+["sim-t", "sim-p", "sim-a", "sim-s"].forEach((id) => $(id).addEventListener("input", renderSim));
+renderSim();
 
 /* ======================= Exportar (CSV) ======================= */
 function exportar() {
