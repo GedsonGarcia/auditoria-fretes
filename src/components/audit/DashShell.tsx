@@ -7,6 +7,7 @@ import {
   Flag,
   LayoutDashboard,
   Monitor,
+  PiggyBank,
   Scale,
   Moon,
   Settings,
@@ -30,7 +31,7 @@ export const TOPO_TOOLS_ID = "topo-tools";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type DashView =
-  "overview" | "upload" | "invoices" | "ctes" | "tables" | "bid" | "alerts" | "settings";
+  "overview" | "upload" | "invoices" | "ctes" | "tables" | "bid" | "saving" | "alerts" | "settings";
 
 const tabs: { view: DashView; to: string; name: string; Icon: LucideIcon }[] = [
   { view: "overview", to: "/", name: "Visão Geral", Icon: LayoutDashboard },
@@ -38,6 +39,7 @@ const tabs: { view: DashView; to: string; name: string; Icon: LucideIcon }[] = [
   { view: "ctes", to: "/auditoria-ctes", name: "Auditoria de CT-es", Icon: FileCheck },
   { view: "tables", to: "/tabelas-frete", name: "Tabelas de Frete", Icon: TableProperties },
   { view: "bid", to: "/bid", name: "BID", Icon: Scale },
+  { view: "saving", to: "/saving", name: "Saving", Icon: PiggyBank },
   { view: "alerts", to: "/central-alertas", name: "Central de Alertas", Icon: Flag },
   { view: "settings", to: "/configuracoes", name: "Configurações", Icon: Settings },
 ];

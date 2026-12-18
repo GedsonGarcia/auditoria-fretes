@@ -97,3 +97,37 @@ A aba BID calcula tudo na tela; hoje rodadas e decisão ficam só na memória e 
   status `ABERTO`; grava `decision`, `status = 'APROVADO'`, `approved_by = auth.uid()`, `approved_at = now()`.
   Não cria tabela de frete: o cadastro da vencedora continua em Tabelas de Frete.
 - Regenerar `src/integrations/supabase/types.ts`.
+
+## 6. Iniciativas de saving (aba Saving)
+
+A aba Saving mede o saving da auditoria pelas ocorrências resolvidas (item 2) e calcula na tela
+o simulador de reajuste. Para registrar troca de transportadora, BID e negociação de reajuste
+(e medir o realizado mês a mês), o app precisa de:
+
+- Tabela `public.saving_initiatives`:
+
+| coluna          | tipo                                       | regra                                                                  |
+| --------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| id              | uuid primary key default gen_random_uuid() |                                                                        |
+| kind            | text not null                              | check `kind in ('troca','bid','reajuste')`                             |
+| name            | text not null                              | 1 a 160 caracteres                                                     |
+| branch_id       | uuid null references branches              | obrigatório quando `kind <> 'reajuste'` (check)                        |
+| carrier_from_id | uuid not null references carriers          | transportadora anterior (no reajuste, a própria)                       |
+| carrier_to_id   | uuid not null references carriers          | check: no reajuste, igual a `carrier_from_id`                          |
+| requested_pct   | numeric(7,3) null                          | check `between 0 and 100`; obrigatório no reajuste                     |
+| negotiated_pct  | numeric(7,3) null                          | check `between 0 and 100`; obrigatório no reajuste                     |
+| scope           | text null                                  | check `scope in ('tudo','peso_valor','peso')`; obrigatório no reajuste |
+| start_on        | date not null                              | início da vigência                                                     |
+| projected_12m   | numeric(14,2) not null                     | saving projetado em 12 meses (simulado pelo app)                       |
+| base_ctes       | integer not null default 0                 | CT-es usados na simulação                                              |
+| base_cost       | numeric(14,2) not null default 0           | custo baseline da simulação (12 meses)                                 |
+| notes           | text not null default ''                   | máx. 1000 caracteres                                                   |
+| created_by      | uuid not null default auth.uid()           |                                                                        |
+| created_at      | timestamptz not null default now()         |                                                                        |
+
+- Índices em `(start_on)` e `(carrier_to_id)`.
+- RLS ligado: select para `audit_can_read()`; insert para `audit_can_write()`; **sem update e sem
+  delete** (o registro é histórico; para corrigir, registra-se outra iniciativa).
+- Função `public.audit_save_saving_initiative(item jsonb)` (security invoker): exige
+  `audit_can_write()`, valida os checks acima, insere a linha e devolve o `id`.
+- Regenerar `src/integrations/supabase/types.ts`.
