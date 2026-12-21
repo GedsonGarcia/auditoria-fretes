@@ -1,7 +1,8 @@
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, Download, Plus, X } from "lucide-react";
+import { AlertTriangle, Download, FileText, Plus, X } from "lucide-react";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { SectionHead } from "./DashShell";
@@ -13,9 +14,14 @@ import { listSavingInitiatives, saveSavingInitiative } from "@/lib/saving.functi
 import { errorMessage } from "@/lib/audit-schemas";
 import { tariffRoute } from "@/lib/cte-audit";
 import { buildXlsx } from "@/lib/xlsx";
+import { buildSavingReport } from "@/lib/saving-report";
+import { downloadHtml } from "@/lib/report-html";
 import {
   ORIGIN_NAMES,
+  FEE_GROUPS,
   SCOPE_NAMES,
+  feeLabel,
+  initiativeFees,
   activeMonths,
   annualize,
   auditSavingItems,
@@ -428,6 +434,48 @@ export function SavingWorkspace() {
       [40, 22, 34, 24, 12, 18, 18, 10, 14],
     );
 
+  // Relatório de saving: realizado e previsto com os filtros da tela, para enviar à gestão.
+  const exportReport = () => {
+    const detailOf = (r: Row) => {
+      const i = r.init;
+      if (!i) return r.audit ? `${r.audit.resolved} resolvida(s) · ${r.audit.open} em aberto` : "";
+      if (i.kind !== "reajuste") return i.notes ?? "";
+      const fees = i.scope === "nao_linear" ? (i.fees ?? []).map(feeLabel).join(", ") : "";
+      return `pedido ${pct(i.requested_pct ?? 0)} → negociado ${pct(i.negotiated_pct ?? 0)} · ${fees ? `não linear: ${fees}` : "linear"}`;
+    };
+    const filters = [
+      branchId ? branchName(branchId) : "Todas as filiais",
+      carrierId ? carrierName(carrierId) : "todas as transportadoras",
+      origin ? ORIGIN_NAMES[origin] : "todas as origens",
+    ].join(" · ");
+    const html = buildSavingReport({
+      generatedAt: new Date(),
+      from: `${keys[0]}-01`,
+      to: today,
+      filters,
+      rows: tableRows.map((r) => ({
+        origin: r.origin,
+        name: r.name,
+        carriers: r.carriers,
+        branch: r.branch,
+        start: r.start,
+        projected: r.projected,
+        realized: r.realized,
+        capture: r.capture,
+        status: STATUS_NAMES[r.status],
+        detail: detailOf(r),
+      })),
+      months: chart,
+      realized,
+      projectedActive: projVigente,
+      projectedFuture: projFutura,
+      contested: contestacao,
+      capture: captureAll,
+      initiativesAvailable,
+    });
+    downloadHtml(`relatorio-saving-${today}.html`, html);
+  };
+
   return (
     <div className="sav">
       <SectionHead
@@ -437,6 +485,15 @@ export function SavingWorkspace() {
           <div className="bid-actions">
             <button className="btn" type="button" onClick={exportRows} disabled={!tableRows.length}>
               <Download size={15} /> Exportar Excel
+            </button>
+            <button
+              className="btn"
+              type="button"
+              onClick={exportReport}
+              disabled={loadingAny || (!tableRows.length && !realized)}
+              title="Relatório em HTML com o saving realizado e previsto, para enviar à gestão"
+            >
+              <FileText size={15} /> Gerar relatório de saving
             </button>
             <button
               className="btn btn-primary"
@@ -958,7 +1015,10 @@ function AdjustmentSimulator({
   const [branchId, setBranchId] = useState("");
   const [requested, setRequested] = useState("9");
   const [negotiated, setNegotiated] = useState("5");
-  const [scope, setScope] = useState<AdjustScope>("tudo");
+  const [scope, setScope] = useState<AdjustScope>("linear");
+  const [fees, setFees] = useState<string[]>([]);
+  const [feeModal, setFeeModal] = useState(false);
+  const feeSel = scope === "linear" ? null : fees;
   const [start, setStart] = useState(today);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -969,7 +1029,7 @@ function AdjustmentSimulator({
       .sort((a, b) => carrierName(a.id).localeCompare(carrierName(b.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.versions, data.carriers]);
-  const input = useDeferredValue({ carrierId, branchId, requested, negotiated, scope });
+  const input = useDeferredValue({ carrierId, branchId, requested, negotiated, feeSel });
   const ped = toNum(input.requested);
   const neg = toNum(input.negotiated);
 
@@ -981,13 +1041,14 @@ function AdjustmentSimulator({
   const result = useMemo(() => {
     if (!input.carrierId || ped === null || neg === null || !base.length) return null;
     const tables = tablesFor(data, input.carrierId, input.branchId || null, today);
-    return simulateAdjustment(base, tables, ped, neg, input.scope, data);
-  }, [base, data, input.carrierId, input.branchId, input.scope, ped, neg, today]);
+    return simulateAdjustment(base, tables, ped, neg, input.feeSel, data);
+  }, [base, data, input.carrierId, input.branchId, input.feeSel, ped, neg, today]);
   const first = base.reduce((m, r) => (r.source!.issuedOn! < m ? r.source!.issuedOn! : m), today);
   const months = spanMonths(first < windowFrom ? windowFrom : first, today);
   const y = (v: number) => annualize(v, months);
   const max = result ? Math.max(result.atual, result.pedido, result.negociado, 1) : 1;
   const invalid = ped !== null && neg !== null && neg > ped;
+  const feeNote = feeSel ? ` em ${feeSel.length} taxa(s)` : "";
 
   const row = (label: string, sub: string, value: number, cls: string, foot: string) => (
     <div className="sav-comp">
@@ -1029,6 +1090,7 @@ function AdjustmentSimulator({
                 requested_pct: ped,
                 negotiated_pct: neg,
                 scope,
+                fees: feeSel,
                 start_on: start,
                 projected_12m: y(result.saving),
                 base_ctes: result.ctes,
@@ -1087,16 +1149,37 @@ function AdjustmentSimulator({
               onChange={(e) => setNegotiated(e.target.value)}
             />
           </label>
-          <label className="bid-field full">
-            <span>Aplicar o reajuste sobre</span>
-            <select value={scope} onChange={(e) => setScope(e.target.value as AdjustScope)}>
-              {(Object.keys(SCOPE_NAMES) as AdjustScope[]).map((s) => (
-                <option key={s} value={s}>
-                  {SCOPE_NAMES[s]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="bid-field full">
+            <label className="bid-field">
+              <span>Tipo de reajuste</span>
+              <select
+                value={scope}
+                onChange={(e) => {
+                  const next = e.target.value as AdjustScope;
+                  setScope(next);
+                  if (next === "nao_linear") setFeeModal(true);
+                }}
+              >
+                {(Object.keys(SCOPE_NAMES) as AdjustScope[]).map((s) => (
+                  <option key={s} value={s}>
+                    {s === "linear" ? SCOPE_NAMES[s] : "Reajuste não linear"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {scope === "nao_linear" && (
+              <div className="sav-fees-sum">
+                <span>
+                  {fees.length
+                    ? `${fees.length} taxa(s): ${fees.map(feeLabel).join(", ")}`
+                    : "Nenhuma taxa marcada"}
+                </span>
+                <button className="link" type="button" onClick={() => setFeeModal(true)}>
+                  Escolher taxas
+                </button>
+              </div>
+            )}
+          </div>
           <label className="bid-field full">
             <span>Início da vigência</span>
             <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
@@ -1123,14 +1206,14 @@ function AdjustmentSimulator({
               {row("Custo atual", "tabela vigente", result.atual, "atual", "base 12 meses")}
               {row(
                 "Com o pedido",
-                `+${pct(ped ?? 0)}`,
+                `+${pct(ped ?? 0)}${feeNote}`,
                 result.pedido,
                 "pedido",
                 `+${fmtBrl(y(result.pedido - result.atual))} no ano`,
               )}
               {row(
                 "Com o negociado",
-                `+${pct(neg ?? 0)}`,
+                `+${pct(neg ?? 0)}${feeNote}`,
                 result.negociado,
                 "negociado",
                 `+${fmtBrl(y(result.negociado - result.atual))} no ano`,
@@ -1176,7 +1259,101 @@ function AdjustmentSimulator({
           )}
         </div>
       </div>
+      {feeModal && (
+        <FeePicker
+          initial={fees}
+          onCancel={() => {
+            setFeeModal(false);
+            if (!fees.length) setScope("linear");
+          }}
+          onConfirm={(list) => {
+            setFees(list);
+            setFeeModal(false);
+          }}
+        />
+      )}
     </Panel>
+  );
+}
+
+/** Janela do reajuste não linear: marca as taxas que recebem o reajuste. */
+function FeePicker({
+  initial,
+  onCancel,
+  onConfirm,
+}: {
+  initial: string[];
+  onCancel: () => void;
+  onConfirm: (fees: string[]) => void;
+}) {
+  const [picked, setPicked] = useState<string[]>(initial);
+  const toggle = (key: string) =>
+    setPicked((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]));
+  // Fora do painel (portal): o cartão com animação não pode ser a referência da janela fixa.
+  return createPortal(
+    <div className="sav-modal" role="dialog" aria-modal="true" aria-labelledby="sav-fee-title">
+      <div className="panel sav-modal-box sav-fee-box">
+        <div className="panel-head">
+          <div>
+            <div className="panel-title" id="sav-fee-title">
+              Reajuste não linear
+            </div>
+            <div className="panel-sub">
+              Marque as taxas que sofrerão o reajuste. As demais ficam com o valor atual da tabela.
+            </div>
+          </div>
+          <button className="btn btn-sm" type="button" onClick={onCancel} aria-label="Fechar">
+            <X size={15} />
+          </button>
+        </div>
+        <div className="panel-body">
+          <div className="sav-fee-actions">
+            <button
+              className="link"
+              type="button"
+              onClick={() => setPicked(FEE_GROUPS.map((g) => g.key))}
+            >
+              Marcar todas
+            </button>
+            <button className="link" type="button" onClick={() => setPicked([])}>
+              Limpar
+            </button>
+          </div>
+          <div className="sav-fee-list">
+            {FEE_GROUPS.map((g) => (
+              <label key={g.key} className={picked.includes(g.key) ? "on" : ""}>
+                <input
+                  type="checkbox"
+                  checked={picked.includes(g.key)}
+                  onChange={() => toggle(g.key)}
+                />
+                <span>{g.label}</span>
+              </label>
+            ))}
+          </div>
+          <p className="bid-note">
+            Frete peso inclui as faixas de peso e o excedente. TDE, TDA e TRT incluem os valores das
+            listas por cidade, CEP ou CNPJ. O fator de cubagem não é reajustado.
+          </p>
+        </div>
+        <div className="sav-modal-foot">
+          <button className="btn" type="button" onClick={onCancel}>
+            Cancelar
+          </button>
+          <button
+            className="btn btn-primary"
+            type="button"
+            disabled={!picked.length}
+            onClick={() =>
+              onConfirm(FEE_GROUPS.map((g) => g.key).filter((k) => picked.includes(k)))
+            }
+          >
+            Aplicar {picked.length ? `(${picked.length})` : ""}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.querySelector(".app.dash") ?? document.body,
   );
 }
 
@@ -1390,6 +1567,7 @@ function NewInitiative({
                   requested_pct: null,
                   negotiated_pct: null,
                   scope: null,
+                  fees: null,
                   start_on: start,
                   projected_12m: annualize(result.saving, months),
                   base_ctes: result.ctes,
@@ -1462,7 +1640,11 @@ function Detail({
             Saving = Σ (custo com +{pct(init.requested_pct ?? 0)} − custo com +
             {pct(init.negotiated_pct ?? 0)})
           </code>{" "}
-          sobre os CT-es reais de cada mês ({SCOPE_NAMES[init.scope ?? "tudo"].toLowerCase()}).
+          sobre os CT-es reais de cada mês (
+          {initiativeFees(init)
+            ? `não linear: ${initiativeFees(init)!.map(feeLabel).join(", ")}`
+            : "linear, sobre todas as taxas"}
+          ).
         </>
       );
     } else {

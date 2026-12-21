@@ -7577,7 +7577,7 @@ tr.cte-alert td button {
   padding: 16px;
   background: rgb(0 0 0 / 0.35);
 }
-.sav .sav-modal-box {
+.sav-modal .sav-modal-box {
   width: min(760px, 100%);
   max-height: 92vh;
   margin: 0;
@@ -7604,4 +7604,61 @@ tr.cte-alert td button {
   .sav-sim-form {
     grid-template-columns: 1fr;
   }
+}
+
+/* Reajuste não linear: escolha das taxas */
+.sav-fees-sum {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--texto-sec);
+}
+.sav-fees-sum .link,
+.sav-fee-actions .link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--primario);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sav-modal .sav-fee-box {
+  width: min(620px, 100%);
+}
+.sav-fee-actions {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+.sav-fee-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+.sav-fee-list label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--borda-suave);
+  border-radius: 9px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.sav-fee-list label.on {
+  border-color: var(--verde);
+  background: rgb(61 174 43 / 0.1);
+  color: var(--titulo);
+  font-weight: 700;
+}
+.sav-fee-list input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--verde);
 }

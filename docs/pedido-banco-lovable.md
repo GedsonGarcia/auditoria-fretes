@@ -106,24 +106,25 @@ o simulador de reajuste. Para registrar troca de transportadora, BID e negociaç
 
 - Tabela `public.saving_initiatives`:
 
-| coluna          | tipo                                       | regra                                                                  |
-| --------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
-| id              | uuid primary key default gen_random_uuid() |                                                                        |
-| kind            | text not null                              | check `kind in ('troca','bid','reajuste')`                             |
-| name            | text not null                              | 1 a 160 caracteres                                                     |
-| branch_id       | uuid null references branches              | obrigatório quando `kind <> 'reajuste'` (check)                        |
-| carrier_from_id | uuid not null references carriers          | transportadora anterior (no reajuste, a própria)                       |
-| carrier_to_id   | uuid not null references carriers          | check: no reajuste, igual a `carrier_from_id`                          |
-| requested_pct   | numeric(7,3) null                          | check `between 0 and 100`; obrigatório no reajuste                     |
-| negotiated_pct  | numeric(7,3) null                          | check `between 0 and 100`; obrigatório no reajuste                     |
-| scope           | text null                                  | check `scope in ('tudo','peso_valor','peso')`; obrigatório no reajuste |
-| start_on        | date not null                              | início da vigência                                                     |
-| projected_12m   | numeric(14,2) not null                     | saving projetado em 12 meses (simulado pelo app)                       |
-| base_ctes       | integer not null default 0                 | CT-es usados na simulação                                              |
-| base_cost       | numeric(14,2) not null default 0           | custo baseline da simulação (12 meses)                                 |
-| notes           | text not null default ''                   | máx. 1000 caracteres                                                   |
-| created_by      | uuid not null default auth.uid()           |                                                                        |
-| created_at      | timestamptz not null default now()         |                                                                        |
+| coluna          | tipo                                       | regra                                                                                                                         |
+| --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| id              | uuid primary key default gen_random_uuid() |                                                                                                                               |
+| kind            | text not null                              | check `kind in ('troca','bid','reajuste')`                                                                                    |
+| name            | text not null                              | 1 a 160 caracteres                                                                                                            |
+| branch_id       | uuid null references branches              | obrigatório quando `kind <> 'reajuste'` (check)                                                                               |
+| carrier_from_id | uuid not null references carriers          | transportadora anterior (no reajuste, a própria)                                                                              |
+| carrier_to_id   | uuid not null references carriers          | check: no reajuste, igual a `carrier_from_id`                                                                                 |
+| requested_pct   | numeric(7,3) null                          | check `between 0 and 100`; obrigatório no reajuste                                                                            |
+| negotiated_pct  | numeric(7,3) null                          | check `between 0 and 100`; obrigatório no reajuste                                                                            |
+| scope           | text null                                  | check `scope in ('linear','nao_linear')`; obrigatório no reajuste                                                             |
+| fees            | text[] null                                | taxas do reajuste não linear (chaves do app, ex. `frete_peso`, `gris`); obrigatório e não vazio quando `scope = 'nao_linear'` |
+| start_on        | date not null                              | início da vigência                                                                                                            |
+| projected_12m   | numeric(14,2) not null                     | saving projetado em 12 meses (simulado pelo app)                                                                              |
+| base_ctes       | integer not null default 0                 | CT-es usados na simulação                                                                                                     |
+| base_cost       | numeric(14,2) not null default 0           | custo baseline da simulação (12 meses)                                                                                        |
+| notes           | text not null default ''                   | máx. 1000 caracteres                                                                                                          |
+| created_by      | uuid not null default auth.uid()           |                                                                                                                               |
+| created_at      | timestamptz not null default now()         |                                                                                                                               |
 
 - Índices em `(start_on)` e `(carrier_to_id)`.
 - RLS ligado: select para `audit_can_read()`; insert para `audit_can_write()`; **sem update e sem

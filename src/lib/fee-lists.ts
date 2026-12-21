@@ -118,7 +118,7 @@ const UFS = new Set(
 );
 
 /** Cidade e UF opcional de uma localidade ("Curitiba", "Curitiba/PR", "Curitiba - PR"). */
-function splitLocality(text: string): { city: string; state: string } {
+export function splitLocality(text: string): { city: string; state: string } {
   const m = /^(.*?)(?:\s*[/\-–]\s*|\s+)([A-Za-z]{2})$/.exec(text.trim());
   if (m && m[1] && m[1].trim().length > 1 && UFS.has(m[2]!.toUpperCase()))
     return { city: normalizeLocality(m[1]), state: m[2]!.toUpperCase() };
@@ -311,15 +311,30 @@ const cepLike = (cell: string) => {
  * O valor pode ficar vazio (usa o TRT da Tabela Comercial). Cabeçalho detectado. Tudo ou nada.
  */
 export function parseTrtPaste(text: string): { rows: TrtRow[]; error?: string } {
-  const lines = pastedRows(text);
   const format =
     "Formato esperado: LOCALIDADE | VALOR, CEP INICIAL | CEP FINAL | VALOR ou LOCALIDADE | CEP INICIAL | CEP FINAL | VALOR. O valor pode ficar vazio: aí vale o TRT percentual e o TRT mínimo da Tabela Comercial.";
+  const parsed = pastedPlaceRows(text, /localidade|cidade|municipio|cep|valor|trt/, format);
+  if (parsed.error) return parsed;
+  const { errors } = validateTrt(parsed.rows);
+  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
+  return parsed;
+}
+
+/**
+ * Linhas por localidade ou CEP coladas do Excel. Cada linha pode ser: LOCALIDADE | VALOR,
+ * só LOCALIDADE, CEP INICIAL | CEP FINAL | VALOR, CEP | VALOR ou
+ * LOCALIDADE | CEP INICIAL | CEP FINAL | VALOR. Cabeçalho detectado. Não valida os valores.
+ */
+export function pastedPlaceRows(
+  text: string,
+  header: RegExp,
+  format: string,
+): { rows: TdaRow[]; error?: string } {
+  const lines = pastedRows(text);
   if (!lines.length) return { rows: [], error: `Nada para importar. ${format}` };
-  const body = looksHeader(lines[0]!, /localidade|cidade|municipio|cep|valor|trt/)
-    ? lines.slice(1)
-    : lines;
+  const body = looksHeader(lines[0]!, header) ? lines.slice(1) : lines;
   if (!body.length) return { rows: [], error: `Só há cabeçalho. ${format}` };
-  const rows: TrtRow[] = [];
+  const rows: TdaRow[] = [];
   for (const [i, cells] of body.entries()) {
     // Colunas vazias no fim (valor em branco) não mudam o formato da linha.
     const c = [...cells];
@@ -348,8 +363,6 @@ export function parseTrtPaste(text: string): { rows: TrtRow[]; error?: string } 
     else if (c.length === 4) rows.push({ locality: a, cepFrom: b, cepTo: d, value: e });
     else return { rows: [], error: `Linha ${i + 1}: ${c.length} colunas é demais. ${format}` };
   }
-  const { errors } = validateTrt(rows);
-  if (errors.length) return { rows: [], error: `${errors.slice(0, 5).join(" ")} ${format}` };
   return { rows };
 }
 

@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
-import { Download, Plus, Trash2, Trophy } from "lucide-react";
+import { Download, FileText, Plus, Trash2, Trophy } from "lucide-react";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { SectionHead } from "./DashShell";
@@ -15,6 +15,10 @@ import { currentVersions, versionNumber, versionToForm } from "@/lib/table-versi
 import { regionsFromVersion } from "@/lib/table-regions";
 import { COMMERCIAL_FIELDS, fieldUnit, type WeightBand } from "@/lib/freight-rules";
 import { buildXlsx } from "@/lib/xlsx";
+import { leadTimesFromConfig, type LeadTimeEntry } from "@/lib/lead-times";
+import { CURRENT_COLOR, cteLeadTime, leadStats, type BidReportScenario } from "@/lib/bid-report";
+import { SERIES } from "@/lib/report-html";
+import { BidReportDialog, type BidReportBase } from "./BidReportDialog";
 import {
   BID_MAX_SLOTS,
   DEFAULT_WEIGHTS,
@@ -289,6 +293,7 @@ export function BidWorkspace() {
   const [manual, setManual] = useState<Record<string, BidSlotKey | "atual">>({});
   const [counterKey, setCounterKey] = useState<BidSlotKey | "">("");
   const [curveLane, setCurveLane] = useState("");
+  const [report, setReport] = useState<BidReportBase | null>(null);
 
   const branch = data.branches.find((b) => b.id === branchId);
   const enabled = Boolean(user) && data.roles.length > 0 && Boolean(branch);
@@ -431,6 +436,148 @@ export function BidWorkspace() {
     return { lane, key, cost, paid: paidLane };
   });
   const allocTotal = allocation.reduce((t, a) => t + a.cost, 0);
+
+  // Análise para aprovação: monta os cenários (pago hoje, propostas e decisão) sob demanda.
+  const openReport = () => {
+    if (!branch || !scenario.length || !active.length) return;
+    const index = new Map(scenario.map((r, i) => [r, i]));
+    // Prazo atual: lista de prazos da tabela vigente da transportadora que levou o CT-e.
+    const listOf = new Map<string, LeadTimeEntry[]>();
+    const currentList = (cnpj: string | undefined) => {
+      const key = digits(cnpj);
+      if (!listOf.has(key)) {
+        const carrier = data.carriers.find((c) => digits(c.cnpj) === key);
+        const own = carrier ? versions.filter((v) => v.carrier_id === carrier.id) : [];
+        const v = own.find((x) => x.branch_id === branch.id) ?? own[0];
+        listOf.set(key, v ? leadTimesFromConfig(v.configuration) : []);
+      }
+      return listOf.get(key)!;
+    };
+    const currentLeads = scenario.map((r) =>
+      cteLeadTime(r, currentList(r.source?.carrierCnpj), data),
+    );
+    // Prazo da proposta: guia 8 da tabela cadastrada; sem ela, o prazo médio informado no BID.
+    const slotLeads = new Map(
+      active.map((x) => {
+        const manual = toNum(x.slot.leadTime);
+        const list =
+          x.slot.kind === "cadastrada" ? leadTimesFromConfig(x.version.configuration) : [];
+        const days = scenario.map(
+          (r) => (list.length ? cteLeadTime(r, list, data) : null) ?? manual,
+        );
+        const source = list.length ? "tabela (guia 8)" : manual !== null ? "informado no BID" : "—";
+        return [x.slot.key, { days, source }];
+      }),
+    );
+    const laneAvg = (lane: Lane, days: (number | null)[]) => {
+      const known = lane.records
+        .map((r) => days[index.get(r)!])
+        .filter((d): d is number => d !== null);
+      return known.length ? known.reduce((t, d) => t + d, 0) / known.length : null;
+    };
+    const nameOfKey = (key: BidSlotKey | "atual") =>
+      key === "atual" ? "Mantém hoje" : slotName(active.find((x) => x.slot.key === key)!.slot);
+    const keys = new Set(allocation.map((a) => a.key));
+    const single = keys.size === 1 && !keys.has("atual") ? [...keys][0] : null;
+    const decisionDays = scenario.map((r, i) => {
+      const a = allocation.find((x) => x.lane.records.includes(r));
+      return !a || a.key === "atual" ? currentLeads[i]! : (slotLeads.get(a.key)?.days[i] ?? null);
+    });
+    const adjust = (s: BidSlot) => (toNum(s.adjustPct) ? `ajuste ${s.adjustPct}%` : "sem ajuste");
+    const scenarios: BidReportScenario[] = [
+      {
+        id: "atual",
+        name: "Hoje",
+        sub: "pago nos CT-es",
+        color: CURRENT_COLOR,
+        cost: paidTotal,
+        covered: scenario.length,
+        current: true,
+        lead: leadStats(currentLeads, currentLeads),
+        leadSource: "tabela atual (guia 8)",
+      },
+      ...active.map((x, k) => ({
+        id: x.slot.key,
+        name: slotName(x.slot),
+        sub:
+          x.slot.kind === "cadastrada"
+            ? `cadastrada · ${adjust(x.slot)}`
+            : `proposta · ${adjust(x.slot)}`,
+        color: SERIES[k % SERIES.length]!,
+        cost: comparable(x.result),
+        covered: x.result.covered,
+        chosen: single === x.slot.key,
+        lead: leadStats(currentLeads, slotLeads.get(x.slot.key)!.days),
+        leadSource: slotLeads.get(x.slot.key)!.source,
+      })),
+    ];
+    if (!single)
+      scenarios.push({
+        id: "decisao",
+        name: [...keys].map(nameOfKey).join(" + "),
+        sub: allocMode === "manual" ? "alocação manual" : "melhor por rota",
+        color: "#3DAE2B",
+        cost: allocTotal,
+        covered: scenario.length,
+        chosen: true,
+        lead: leadStats(currentLeads, decisionDays),
+        leadSource: "conforme a alocação",
+      });
+    const monthsPaid = new Map<string, number>();
+    for (const r of scenario) {
+      const m = r.source!.issuedOn!.slice(0, 7);
+      monthsPaid.set(m, (monthsPaid.get(m) ?? 0) + paid(r));
+    }
+    const sameCarrier =
+      active.length > 0 &&
+      active.every(
+        (x) => x.slot.kind === "cadastrada" && x.slot.carrierId === active[0]!.slot.carrierId,
+      );
+    setReport({
+      suggestedKind: sameCarrier ? "reajuste" : "bid",
+      suggestedHeading: sameCarrier
+        ? `${carrierName(active[0]!.slot.carrierId)} · ${branch.name}`
+        : `${branch.name}${leg !== "todos" ? ` · ${leg}` : ""}`,
+      branch: branch.name,
+      from: period.from,
+      to: period.to,
+      months,
+      generatedAt: new Date(),
+      ctes: scenario.length,
+      nf: scenario.reduce((t, r) => t + nfOf(r), 0),
+      kg: scenario.reduce((t, r) => t + kgOf(r), 0),
+      laneLabel: laneMode === "uf" ? "UF de destino" : "Cidade de destino",
+      scenarios,
+      lanes: allocation.map((a) => ({
+        label: a.lane.label,
+        ctes: a.lane.records.length,
+        nf: a.lane.records.reduce((t, r) => t + nfOf(r), 0),
+        chosen: nameOfKey(a.key),
+        cells: Object.fromEntries([
+          ["atual", { cost: a.paid, lead: laneAvg(a.lane, currentLeads) }],
+          ...active.map((x) => {
+            const r = x.result.lanes[a.lane.key]!;
+            return [
+              x.slot.key,
+              {
+                cost: r.covered ? comparable(r) : null,
+                lead: laneAvg(a.lane, slotLeads.get(x.slot.key)!.days),
+              },
+            ];
+          }),
+          ["decisao", { cost: a.cost, lead: laneAvg(a.lane, decisionDays) }],
+        ]),
+      })),
+      history: [...monthsPaid.entries()].sort().map(([month, v]) => ({ month, paid: v })),
+      rounds,
+      allocation:
+        allocMode === "unica"
+          ? `vencedora única (${nameOfKey(single ?? "atual")})`
+          : allocMode === "manual"
+            ? "rota a rota, escolhida manualmente"
+            : "a proposta mais barata em cada rota",
+    });
+  };
 
   const exportComparison = () => {
     const header = [
@@ -1562,7 +1709,10 @@ export function BidWorkspace() {
             Enquanto isso:
           </p>
           <ol>
-            <li>Exporte o comparativo para registrar a decisão.</li>
+            <li>
+              Gere a análise para aprovação e envie ao gestor; exporte o comparativo para registrar
+              a decisão.
+            </li>
             <li>
               Cadastre a transportadora vencedora (se for nova) e a tabela em{" "}
               <Link to="/tabelas-frete">Tabelas de Frete</Link>, com a vigência combinada.
@@ -1570,6 +1720,9 @@ export function BidWorkspace() {
             <li>A auditoria passa a conferir os CT-es emitidos a partir da vigência.</li>
           </ol>
           <div className="bid-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={openReport}>
+              <FileText aria-hidden="true" /> Gerar análise para aprovação
+            </button>
             <button type="button" className="btn btn-sm" onClick={exportComparison}>
               <Download aria-hidden="true" /> Exportar comparativo (.xlsx)
             </button>
@@ -1601,9 +1754,20 @@ export function BidWorkspace() {
         title="BID de Frete"
         text="Compare até 3 transportadoras — cadastradas ou com proposta nova — calculando as tabelas sobre os CT-es reais da filial, negocie por rodadas e decida a alocação das rotas."
         actions={
-          <button type="button" className="btn" disabled={noData} onClick={exportComparison}>
-            <Download aria-hidden="true" /> Exportar comparativo
-          </button>
+          <div className="bid-actions">
+            <button type="button" className="btn" disabled={noData} onClick={exportComparison}>
+              <Download aria-hidden="true" /> Exportar comparativo
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={noData}
+              onClick={openReport}
+              title="Gera um arquivo HTML com o comparativo para o gestor aprovar"
+            >
+              <FileText aria-hidden="true" /> Gerar análise para aprovação
+            </button>
+          </div>
         }
       />
       <nav className="bid-steps" role="tablist" aria-label="Etapas do BID">
@@ -1627,6 +1791,7 @@ export function BidWorkspace() {
       <section className="bid-step" key={step}>
         {body}
       </section>
+      {report && <BidReportDialog base={report} onClose={() => setReport(null)} />}
       <div className="bid-nav">
         {step > 1 ? (
           <button type="button" className="btn" onClick={() => setStep((step - 1) as Step)}>

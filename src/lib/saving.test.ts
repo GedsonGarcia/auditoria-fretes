@@ -3,6 +3,7 @@ import type { AuditContext, AuditVersion } from "./cte-audit";
 import { mapSilverCte } from "./cte-mapping";
 import { GENERAL_LOCALITY } from "./square-localities";
 import type { StoredOccurrence } from "./audit-occurrences";
+import { COMMERCIAL_FIELDS, CUBAGE_FIELD } from "./freight-rules";
 import {
   activeMonths,
   annualize,
@@ -14,6 +15,7 @@ import {
   dayBefore,
   initiativeMonths,
   monthRange,
+  FEE_GROUPS,
   scaleVersion,
   simulateAdjustment,
   sumMonths,
@@ -133,6 +135,7 @@ const init = (over: Partial<SavingInitiative> = {}): SavingInitiative => ({
   requested_pct: null,
   negotiated_pct: null,
   scope: null,
+  fees: null,
   start_on: "2026-11-01",
   projected_12m: 1200,
   base_ctes: 10,
@@ -147,13 +150,37 @@ describe("Saving de frete", () => {
     expect(costWith(record, [version()], context())).toBe(68);
   });
 
-  it("aplica o reajuste só nos campos do escopo (faixas de peso sempre)", () => {
+  it("reajuste linear em todas as taxas; não linear só nas marcadas", () => {
     const ctx = context();
-    const cost = (scope: "tudo" | "peso_valor" | "peso") =>
-      costWith(record, [scaleVersion(version(), 10, scope, "t")], ctx);
-    expect(cost("tudo")).toBeCloseTo(74.8, 2); // 55 + 11 + 3,3 + 5,5
-    expect(cost("peso_valor")).toBeCloseTo(74, 2); // 55 + 11 + 3 + 5
-    expect(cost("peso")).toBeCloseTo(73, 2); // 55 + 10 + 3 + 5
+    const cost = (fees: string[] | null) =>
+      costWith(record, [scaleVersion(version(), 10, fees, "t")], ctx);
+    expect(cost(null)).toBeCloseTo(74.8, 2); // 55 + 11 + 3,3 + 5,5
+    expect(cost(["frete_peso", "frete_valor"])).toBeCloseTo(74, 2); // 55 + 11 + 3 + 5
+    expect(cost(["frete_peso"])).toBeCloseTo(73, 2); // 55 + 10 + 3 + 5
+    expect(cost(["gris", "pedagio"])).toBeCloseTo(68.8, 2); // 50 + 10 + 3,3 + 5,5
+  });
+
+  it("todas as taxas da tabela comercial estão no reajuste, menos o fator de cubagem", () => {
+    const fields = new Set(FEE_GROUPS.flatMap((g) => g.fields));
+    expect(COMMERCIAL_FIELDS.filter((f) => !fields.has(f))).toEqual([CUBAGE_FIELD]);
+    expect([...fields].every((f) => (COMMERCIAL_FIELDS as readonly string[]).includes(f))).toBe(
+      true,
+    );
+  });
+
+  it("reajusta os valores das listas de TDE, TDA e TRT junto com a taxa", () => {
+    const v = version({
+      configuration: {
+        ...(version().configuration as Record<string, unknown>),
+        tda_list: [{ locality: "Itajaí", cep_from: "", cep_to: "", value: 20 }],
+        tde_list: [{ name: "X", cnpj: "", value: null }],
+      },
+    } as Partial<AuditVersion>);
+    const c = (fees: string[] | null) =>
+      scaleVersion(v, 10, fees, "t").configuration as Record<string, { value: number | null }[]>;
+    expect(c(null)["tda_list"]![0]!.value).toBe(22);
+    expect(c(null)["tde_list"]![0]!.value).toBeNull();
+    expect(c(["gris"])["tda_list"]![0]!.value).toBe(20);
   });
 
   it("não reajusta o fator de cubagem", () => {
@@ -161,14 +188,14 @@ describe("Saving de frete", () => {
     const v = version({
       commercial: { ...commercial, "FATOR DE CUBAGEM": { value: 300, state: "provided" } },
     } as Partial<AuditVersion>);
-    const scaled = scaleVersion(v, 10, "tudo", "t").commercial as Record<string, unknown>;
+    const scaled = scaleVersion(v, 10, null, "t").commercial as Record<string, unknown>;
     expect(scaled["FATOR DE CUBAGEM"]).toMatchObject({
       value: 300,
     });
   });
 
   it("simula o reajuste pedido e o negociado sobre os mesmos CT-es", () => {
-    const r = simulateAdjustment([record, record], [version()], 10, 5, "peso", context());
+    const r = simulateAdjustment([record, record], [version()], 10, 5, ["frete_peso"], context());
     // Pedido: 73 por CT-e; negociado: faixa 52,5 → 70,5.
     expect(r).toMatchObject({ ctes: 2, skipped: 0, atual: 136, pedido: 146, negociado: 141 });
     expect(r.saving).toBe(5);
@@ -213,7 +240,8 @@ describe("Saving de frete", () => {
         carrier_to_id: "c1",
         requested_pct: 10,
         negotiated_pct: 5,
-        scope: "peso",
+        scope: "nao_linear",
+        fees: ["frete_peso"],
       }),
       [record],
       context(),
