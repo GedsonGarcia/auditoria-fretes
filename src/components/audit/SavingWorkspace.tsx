@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, Download, Plus, X } from "lucide-react";
+import { AlertTriangle, Download, FileText, Plus, X } from "lucide-react";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { SectionHead } from "./DashShell";
@@ -14,6 +14,8 @@ import { listSavingInitiatives, saveSavingInitiative } from "@/lib/saving.functi
 import { errorMessage } from "@/lib/audit-schemas";
 import { tariffRoute } from "@/lib/cte-audit";
 import { buildXlsx } from "@/lib/xlsx";
+import { buildSavingReport } from "@/lib/saving-report";
+import { downloadHtml } from "@/lib/report-html";
 import {
   ORIGIN_NAMES,
   FEE_GROUPS,
@@ -432,6 +434,48 @@ export function SavingWorkspace() {
       [40, 22, 34, 24, 12, 18, 18, 10, 14],
     );
 
+  // Relatório de saving: realizado e previsto com os filtros da tela, para enviar à gestão.
+  const exportReport = () => {
+    const detailOf = (r: Row) => {
+      const i = r.init;
+      if (!i) return r.audit ? `${r.audit.resolved} resolvida(s) · ${r.audit.open} em aberto` : "";
+      if (i.kind !== "reajuste") return i.notes ?? "";
+      const fees = i.scope === "nao_linear" ? (i.fees ?? []).map(feeLabel).join(", ") : "";
+      return `pedido ${pct(i.requested_pct ?? 0)} → negociado ${pct(i.negotiated_pct ?? 0)} · ${fees ? `não linear: ${fees}` : "linear"}`;
+    };
+    const filters = [
+      branchId ? branchName(branchId) : "Todas as filiais",
+      carrierId ? carrierName(carrierId) : "todas as transportadoras",
+      origin ? ORIGIN_NAMES[origin] : "todas as origens",
+    ].join(" · ");
+    const html = buildSavingReport({
+      generatedAt: new Date(),
+      from: `${keys[0]}-01`,
+      to: today,
+      filters,
+      rows: tableRows.map((r) => ({
+        origin: r.origin,
+        name: r.name,
+        carriers: r.carriers,
+        branch: r.branch,
+        start: r.start,
+        projected: r.projected,
+        realized: r.realized,
+        capture: r.capture,
+        status: STATUS_NAMES[r.status],
+        detail: detailOf(r),
+      })),
+      months: chart,
+      realized,
+      projectedActive: projVigente,
+      projectedFuture: projFutura,
+      contested: contestacao,
+      capture: captureAll,
+      initiativesAvailable,
+    });
+    downloadHtml(`relatorio-saving-${today}.html`, html);
+  };
+
   return (
     <div className="sav">
       <SectionHead
@@ -441,6 +485,15 @@ export function SavingWorkspace() {
           <div className="bid-actions">
             <button className="btn" type="button" onClick={exportRows} disabled={!tableRows.length}>
               <Download size={15} /> Exportar Excel
+            </button>
+            <button
+              className="btn"
+              type="button"
+              onClick={exportReport}
+              disabled={loadingAny || (!tableRows.length && !realized)}
+              title="Relatório em HTML com o saving realizado e previsto, para enviar à gestão"
+            >
+              <FileText size={15} /> Gerar relatório de saving
             </button>
             <button
               className="btn btn-primary"
