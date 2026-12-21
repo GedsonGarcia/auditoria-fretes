@@ -11,12 +11,13 @@ import {
   type TdaRow,
   type TdeRow,
 } from "@/lib/fee-lists";
+import { parseLeadTimePaste, validateLeadTimes } from "@/lib/lead-times";
 
 type Notice = { tone: "ok" | "error"; text: string } | null;
 
 type Props =
   | {
-      kind: "tda" | "trt";
+      kind: "tda" | "trt" | "prazo";
       rows: TdaRow[];
       onChange: (rows: TdaRow[]) => void;
       canWrite: boolean;
@@ -39,6 +40,14 @@ const COPY = {
     empty:
       "Nenhuma localidade na lista. Sem lista, a TRT segue a Regra de Cálculo (condicional: não cobrada na auditoria).",
   },
+  prazo: {
+    title: "Prazos de entrega",
+    sub: "Prazo de entrega desta transportadora em dias úteis, por cidade, cidade/UF, UF inteira, CEP ou faixa de CEP do destino. Não entra no cálculo do frete: serve para comparar prazos no BID e na troca de transportadora. A cidade vale antes da faixa de CEP, e a faixa de CEP antes da UF.",
+    button: "Importar prazos",
+    help: "Copie do Excel: LOCALIDADE | PRAZO, CEP INICIAL | CEP FINAL | PRAZO ou LOCALIDADE | CEP INICIAL | CEP FINAL | PRAZO, com ou sem cabeçalho. A localidade pode ser a cidade (Serra/ES) ou só a UF (ES). Prazo em dias úteis (3, 3 dias ou D+3). Se alguma linha estiver errada, nada é importado.",
+    empty:
+      "Nenhum prazo cadastrado. Sem prazos, o BID e a troca mostram o prazo como não informado.",
+  },
   tde: {
     title: "TDE por destinatário",
     sub: "Destinatários em que esta transportadora cobra TDE (pelo CNPJ ou CPF). Com valor, a auditoria cobra esse valor; com o valor em branco, usa a TDE da Tabela Comercial (valor fixo, percentual e mínimo). Quando há lista, ela substitui a TDE genérica (nunca somam).",
@@ -48,7 +57,7 @@ const COPY = {
   },
 } as const;
 
-/** Guias 5 (TDA), 6 (TDE) e 7 (TRT) da tabela de frete: lista editável e importação colada do Excel. */
+/** Guias 5 (TDA), 6 (TDE), 7 (TRT) e 8 (prazos de entrega) da tabela de frete: lista editável e importação colada do Excel. */
 export function FeeListsEditor(props: Props) {
   const { kind, canWrite } = props;
   const copy = COPY[kind];
@@ -59,7 +68,9 @@ export function FeeListsEditor(props: Props) {
       ? validateTde(props.rows).errors
       : props.kind === "trt"
         ? validateTrt(props.rows).errors
-        : validateTda(props.rows).errors;
+        : props.kind === "prazo"
+          ? validateLeadTimes(props.rows).errors
+          : validateTda(props.rows).errors;
   const byPlace = props.kind !== "tde";
 
   const importText = (text: string) => {
@@ -68,7 +79,9 @@ export function FeeListsEditor(props: Props) {
         ? parseTdaPaste(text)
         : kind === "trt"
           ? parseTrtPaste(text)
-          : parseTdePaste(text);
+          : kind === "prazo"
+            ? parseLeadTimePaste(text)
+            : parseTdePaste(text);
     if (parsed.error) {
       setNotice({ tone: "error", text: `Nada foi importado. ${parsed.error}` });
       return;
@@ -207,7 +220,7 @@ export function FeeListsEditor(props: Props) {
                   <th>Localidade</th>
                   <th>CEP inicial</th>
                   <th>CEP final</th>
-                  <th>Valor</th>
+                  <th>{kind === "prazo" ? "Prazo (dias úteis)" : "Valor"}</th>
                   <th />
                 </tr>
               ) : (
@@ -229,10 +242,22 @@ export function FeeListsEditor(props: Props) {
               ) : props.kind !== "tde" ? (
                 props.rows.map((r, i) => (
                   <tr key={i}>
-                    <td>{input(i, "locality", r.locality, "Localidade", "Cidade ou Cidade/UF")}</td>
+                    <td>
+                      {input(
+                        i,
+                        "locality",
+                        r.locality,
+                        "Localidade",
+                        kind === "prazo" ? "Cidade/UF ou só a UF" : "Cidade ou Cidade/UF",
+                      )}
+                    </td>
                     <td>{input(i, "cepFrom", r.cepFrom, "CEP inicial", "00000-000")}</td>
                     <td>{input(i, "cepTo", r.cepTo, "CEP final", "00000-000")}</td>
-                    <td>{input(i, "value", r.value, "Valor", "Em branco: Tabela Comercial")}</td>
+                    <td>
+                      {kind === "prazo"
+                        ? input(i, "value", r.value, "Prazo", "ex.: 3")
+                        : input(i, "value", r.value, "Valor", "Em branco: Tabela Comercial")}
+                    </td>
                     <td>
                       <button
                         type="button"
