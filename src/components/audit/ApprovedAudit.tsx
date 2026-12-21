@@ -73,6 +73,7 @@ import { useAuditSession } from "./AuditSession";
 import { UserMenu } from "./AuditGate";
 import { SquareEditor } from "./SquareEditor";
 import { FeeListsEditor } from "./FeeListsEditor";
+import { SaveAsNewTableDialog, type SaveAsNewChoice } from "./SaveAsNewTableDialog";
 import { leadTimesFromConfig, leadTimesToRows, validateLeadTimes } from "@/lib/lead-times";
 import { AlertCenter } from "./AlertCenter";
 import { BidWorkspace } from "./BidWorkspace";
@@ -105,6 +106,8 @@ import {
   carrierMatches,
   currentVersions,
   nextFocusable,
+  carrierSquareRename,
+  planSquareCopy,
   versionChain,
   versionNumber,
   versionToForm,
@@ -237,7 +240,10 @@ function Options({ values }: { values: string[] }) {
 }
 const dateBrIso = (value: string) => value.split("-").reverse().join("/");
 export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: CteRecord[] }) {
-  const { data, canWrite, save, importFile, error, loading, deleteVersion, updatedAt } = useAuditData();
+  const { data, canWrite, save, saveSquare, importFile, error, loading, deleteVersion, updatedAt } = useAuditData();
+  const [saveAsNew, setSaveAsNew] = useState<{ from: string; to: string; squaresToCopy: number; resolve: (choice: SaveAsNewChoice) => void } | null>(null);
+  const askSaveAsNew = (from: string, to: string, squaresToCopy: number) =>
+    new Promise<SaveAsNewChoice>((resolve) => setSaveAsNew({ from, to, squaresToCopy, resolve }));
   const [historyNotice, setHistoryNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
   const removeVersion = async (v: { id: string; valid_from: string; valid_until: string | null }, label: string) => {
@@ -616,14 +622,51 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           )
         )
           return;
+        // Tabela em edição com a transportadora trocada: pergunta se é uma tabela nova
+        // (a de origem continua valendo) ou uma nova versão da mesma tabela.
+        const sourceVersion = editingVersion ? data.versions.find((v) => v.id === editingVersion) : undefined;
+        const targetCarrier = field("rule-carrier");
+        const squareMap = new Map<string, string>();
+        let asNewTable = false;
+        let newTableNote = "";
+        if (sourceVersion && targetCarrier && sourceVersion.carrier_id !== targetCarrier) {
+          const carrierName = (carrierId: string) => {
+            const c = data.carriers.find((x) => x.id === carrierId);
+            return c?.display_name || c?.legal_name || "transportadora removida";
+          };
+          const usedSquares = regionOrder.length ? regionOrder : [field("rule-square")].filter(Boolean);
+          const fromCarrier = data.carriers.find((c) => c.id === sourceVersion.carrier_id);
+          const rename = carrierSquareRename([fromCarrier?.display_name ?? "", fromCarrier?.legal_name ?? ""], carrierName(targetCarrier));
+          const plan = planSquareCopy(usedSquares, targetCarrier, data.squares, rename);
+          const choice = await askSaveAsNew(carrierName(sourceVersion.carrier_id), carrierName(targetCarrier), plan.create.length);
+          if (!choice) return;
+          asNewTable = choice === "nova";
+          if (asNewTable) {
+            for (const [from, to] of plan.reuse) squareMap.set(from, to);
+            for (const { square, name } of plan.create) {
+              const localities = data.localities.filter((l) => l.square_id === square.id).map((l) => l.name);
+              if (!localities.length) throw new Error(`A praça ${square.name} · ${square.state} não tem localidades para copiar. Ajuste a praça antes de salvar.`);
+              squareMap.set(square.id, await saveSquare({ name, state: square.state, carrier_id: targetCarrier, localities }));
+            }
+            newTableNote = `Nova tabela salva para ${carrierName(targetCarrier)}. A tabela de ${carrierName(sourceVersion.carrier_id)} continua como estava.${
+              plan.create.length ? ` ${plan.create.length} praça(s) criada(s) para ${carrierName(targetCarrier)} com as mesmas localidades.` : ""
+            }`;
+          }
+        }
+        const mapSquare = (squareId: string) => squareMap.get(squareId) ?? squareId;
         const slots = allRegionSlots();
         const base = slots[""] ?? { values: {}, bands: [] };
         const commercialRecord = commercialToRecord(base.values);
         const regions = regionsToRecord(
-          regionOrder.map((squareId) => ({ squareId, ...(slots[squareId] ?? { values: {}, bands: [] }) })),
+          regionOrder.map((squareId) => ({ ...(slots[squareId] ?? { values: {}, bands: [] }), squareId: mapSquare(squareId) })),
         );
         const calculation_rules = rules.map((r) => ruleToRecord(r, base.values));
-        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") || null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente", tda_list: tda.entries, tde_list: tde.entries, trt_list: trt.entries, prazo_list: prazo.entries }, notes: field("rule-notes"), previous_version_id: field("rule-edit-id") || null } });
+        await save({ kind: "version", value: { carrier_id: field("rule-carrier"), branch_id: field("rule-branch"), square_id: regionOrder.length ? null : field("rule-square") ? mapSquare(field("rule-square")) : null, destination: field("rule-destination"), valid_from: field("rule-start"), valid_until: field("rule-end") || null, commercial: commercialRecord, calculation_rules, weight_bands: bandsToRecord(base.bands), regions, configuration: { max_freight: freightConfig.composicao === "maior", mode: field("rule-mode"), min_goods: field("rule-min-goods") ? Number(field("rule-min-goods")) : null, peso_considerado: freightConfig.peso, composicao: freightConfig.composicao, frete_minimo_sobre: freightConfig.minimoSobre, icms: freightConfig.icms, weight_integration: "faixa_peso_com_excedente", tda_list: tda.entries, tde_list: tde.entries, trt_list: trt.entries, prazo_list: prazo.entries }, notes: field("rule-notes"), previous_version_id: asNewTable ? null : field("rule-edit-id") || null } });
+        if (asNewTable) {
+          setMessage(newTableNote);
+          setModal(null);
+          return;
+        }
       } else if (file) {
         const result = await importFile(file);
         setImportResult(result);
@@ -994,6 +1037,17 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             onClose={() => setOpenInvoiceId(null)}
           />
           <CteDetails record={selectedCte} onClose={() => setSelectedCte(null)} />
+          {saveAsNew && (
+            <SaveAsNewTableDialog
+              from={saveAsNew.from}
+              to={saveAsNew.to}
+              squaresToCopy={saveAsNew.squaresToCopy}
+              onChoose={(choice) => {
+                saveAsNew.resolve(choice);
+                setSaveAsNew(null);
+              }}
+            />
+          )}
           {message && (
             <div role="status" className="audit-status" onClick={() => setMessage("")}>
               {message}

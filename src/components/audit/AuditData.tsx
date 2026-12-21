@@ -44,7 +44,8 @@ const DataContext = createContext<{
   updatedAt: number;
   error: string;
   save: (value: unknown) => Promise<void>;
-  saveSquare: (value: unknown) => Promise<void>;
+  /** Grava a praça e devolve o id dela. */
+  saveSquare: (value: unknown) => Promise<string>;
   updateSquare: (value: unknown) => Promise<void>;
   deleteSquare: (id: string) => Promise<void>;
   deleteVersion: (id: string) => Promise<void>;
@@ -90,8 +91,9 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
         },
         saveSquare: async (value) => {
           const checked = squareImportSchema.parse(value);
-          await squareFn({ data: checked });
+          const saved = await squareFn({ data: checked });
           await client.invalidateQueries({ queryKey: ["audit-data"] });
+          return String(saved.id);
         },
         updateSquare: async (value) => {
           await updateSquareFn({ data: squareUpdateSchema.parse(value) });
