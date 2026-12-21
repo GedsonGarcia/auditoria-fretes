@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aprovação · Negociação de reajuste · Beta Cargas | Rede ANCORA (modelo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   MODELO PARA VALIDAÇÃO — dash de análise gerencial gerado pela aba Saving
+   do portal Auditoria Inteligente de Fretes, para o gerente autorizar uma
+   negociação de reajuste (o mesmo modelo serve para troca de transportadora
+   e BID). Arquivo único, sem dependências: abre no navegador e imprime em PDF.
+   Dados fictícios.
+   ===================================================================== */
+:root{
+  --azul:#003A5D; --verde:#3DAE2B; --vermelho:#CE0E2D; --cinza:#4B4F54; --cinza-claro:#9AA2A5;
+  --fundo:#F5F5F5; --fundo-2:#EEF1F2; --cartao:#FFFFFF; --borda:rgba(154,162,165,.4);
+  --texto:#4B4F54; --texto-sec:#6E767B; --titulo:#003A5D; --sobe:#2A7A1E; --desce:#CE0E2D;
+  --q1:#CCD8DF; --q2:#99B0BE; --q3:#668A9E; --grid:rgba(154,162,165,.32);
+  --raio:12px; --sombra:0 1px 0 rgba(0,58,93,.04), 0 6px 18px -10px rgba(0,58,93,.22);
+}
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--fundo); color:var(--texto); font-family:"Roboto Condensed","Arial Narrow",Arial,sans-serif; font-size:14px; }
+.num, td, .kpi-val{ font-variant-numeric:tabular-nums; }
+.pagina{ max-width:1120px; margin:0 auto; padding:0 20px 40px; }
+
+/* Topo no padrão do portal: faixa Azul com linha Verde */
+.topo{ background:var(--azul); border-bottom:3px solid var(--verde); color:#fff; }
+.topo-in{ max-width:1120px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; gap:18px; }
+.topo img{ width:120px; height:auto; }
+.topo .marca{ display:grid; gap:2px; padding-left:18px; border-left:1px solid rgba(255,255,255,.22); }
+.topo .marca b{ font-size:17px; letter-spacing:.02em; text-transform:uppercase; }
+.topo .marca span{ font-size:12px; color:rgba(255,255,255,.78); letter-spacing:.08em; text-transform:uppercase; }
+.topo .meta{ margin-left:auto; text-align:right; font-size:12px; color:rgba(255,255,255,.82); line-height:1.55; }
+.topo .meta b{ color:#fff; }
+
+.cabeca{ display:flex; justify-content:space-between; align-items:flex-end; gap:20px; flex-wrap:wrap; margin:22px 0 16px; }
+.cabeca h1{ margin:4px 0 4px; font-size:26px; color:var(--verde); text-transform:uppercase; letter-spacing:.01em; }
+.cabeca .tipo{ font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--texto-sec); }
+.cabeca p{ margin:0; color:var(--texto-sec); font-size:13.5px; }
+.cabeca p b{ color:var(--titulo); }
+.selo{ display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(0,58,93,.08); color:var(--titulo); font-weight:700; font-size:12.5px; }
+.selo i{ width:8px; height:8px; border-radius:50%; background:#E0A100; }
+.acoes{ display:flex; gap:8px; align-items:center; }
+.btn{ display:inline-flex; align-items:center; gap:7px; padding:8px 14px; border:1px solid var(--azul); border-radius:11px; background:var(--azul); color:#fff; font:inherit; font-weight:700; font-size:13px; cursor:pointer; }
+
+/* Cartões: cor só na lateral esquerda */
+.card{ position:relative; background:var(--cartao); border:1px solid var(--borda); border-radius:var(--raio); box-shadow:var(--sombra); overflow:hidden; }
+.card.lado:before{ content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--cor,var(--azul)); }
+.card-head{ padding:14px 18px 4px; }
+.card-title{ font-size:12px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--texto-sec); }
+.card-sub{ font-size:12.5px; color:var(--texto-sec); margin-top:3px; }
+.card-body{ padding:10px 18px 16px; }
+.grade{ display:grid; gap:16px; margin-bottom:16px; }
+.g2{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+.g4{ grid-template-columns:repeat(4,minmax(0,1fr)); }
+
+/* Recomendação */
+.veredito{ display:grid; grid-template-columns:auto 1fr; gap:18px; padding:16px 20px 16px 24px; margin-bottom:16px; --cor:var(--verde); }
+.veredito .ic{ width:52px; height:52px; border-radius:14px; display:grid; place-items:center; background:rgba(61,174,43,.15); color:var(--verde); }
+.veredito .ic svg{ width:28px; height:28px; }
+.veredito h2{ margin:0 0 6px; font-size:18px; color:var(--titulo); }
+.veredito ul{ margin:0; padding-left:18px; display:grid; gap:3px; font-size:13.5px; }
+.veredito li b{ color:var(--titulo); }
+
+/* KPIs */
+.kpi{ padding:14px 16px 14px 20px; }
+.kpi-rot{ font-size:11.5px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:var(--texto-sec); }
+.kpi-val{ font-size:26px; font-weight:700; color:var(--titulo); margin:6px 0 2px; }
+.kpi-sub{ font-size:12.5px; color:var(--texto-sec); }
+.sobe{ color:var(--sobe)!important; } .desce{ color:var(--desce)!important; }
+.kpi.dest{ background:rgba(61,174,43,.07); }
+
+/* Barras de comparação */
+.comp{ display:grid; gap:10px; }
+.comp-l{ display:grid; grid-template-columns:170px 1fr 130px; gap:12px; align-items:center; font-size:13px; }
+.comp-l span{ color:var(--texto-sec); font-size:12px; }
+.comp-l span b{ display:block; color:var(--titulo); font-size:13.5px; }
+.trilho{ height:24px; border-radius:6px; background:var(--fundo-2); overflow:hidden; }
+.trilho i{ display:block; height:100%; border-radius:0 4px 4px 0; }
+.comp-l .v{ text-align:right; } .comp-l .v b{ display:block; color:var(--titulo); font-size:14.5px; } .comp-l .v small{ color:var(--texto-sec); }
+.separa{ border-top:1px dashed var(--borda); margin:4px 0; }
+
+/* Tabelas */
+table{ width:100%; border-collapse:collapse; font-size:13px; }
+th{ text-align:left; padding:8px 10px; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--texto-sec); border-bottom:2px solid var(--borda); }
+td{ padding:8px 10px; border-bottom:1px solid var(--borda); }
+th.r, td.r{ text-align:right; white-space:nowrap; }
+tfoot td{ font-weight:700; color:var(--titulo); background:var(--fundo-2); border-bottom:0; }
+td b{ color:var(--titulo); }
+.tag{ display:inline-block; padding:1px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:var(--fundo-2); color:var(--texto-sec); }
+.tag.verde{ background:rgba(61,174,43,.15); color:var(--sobe); }
+.tag.azul{ background:rgba(0,58,93,.09); color:var(--titulo); }
+.mini{ display:flex; align-items:center; gap:8px; justify-content:flex-end; }
+.mini i{ display:block; width:60px; height:6px; border-radius:99px; background:var(--fundo-2); overflow:hidden; }
+.mini i i{ height:100%; background:var(--verde); border-radius:99px; }
+
+/* Gráfico */
+.chart{ width:100%; height:auto; display:block; }
+.chart text{ font-family:inherit; font-size:11px; fill:var(--texto-sec); }
+.chart .rot{ fill:var(--titulo); font-weight:700; font-size:11.5px; }
+.legenda{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--texto-sec); margin-bottom:6px; }
+.legenda span{ display:inline-flex; align-items:center; gap:6px; }
+.legenda i{ width:16px; height:3px; border-radius:2px; display:inline-block; }
+
+/* Desempenho */
+.indic{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+.indic div{ padding:10px 12px; border-radius:10px; background:var(--fundo-2); font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--texto-sec); }
+.indic b{ display:block; margin-top:2px; font-size:18px; letter-spacing:0; text-transform:none; color:var(--titulo); }
+.indic small{ display:block; font-size:11.5px; letter-spacing:0; text-transform:none; }
+
+/* Premissas */
+.premissas{ margin:0; padding-left:18px; display:grid; gap:4px; font-size:13px; }
+
+/* Aprovação */
+.aprov{ --cor:var(--azul); }
+.opcoes{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.opcoes label{ display:flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid var(--borda); border-radius:10px; font-weight:700; color:var(--titulo); cursor:pointer; }
+.opcoes input{ width:17px; height:17px; accent-color:var(--verde); }
+.campos{ display:grid; grid-template-columns:2fr 1fr 1fr; gap:14px; }
+.campos label{ display:grid; gap:4px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--texto-sec); }
+.campos input, textarea{ height:36px; border:1px solid var(--borda); border-radius:9px; padding:0 10px; font:inherit; font-size:14px; text-transform:none; letter-spacing:0; color:var(--texto); }
+textarea{ height:70px; padding:8px 10px; width:100%; resize:vertical; }
+.assin{ display:grid; grid-template-columns:1fr 1fr; gap:30px; margin-top:26px; }
+.assin div{ border-top:1px solid var(--cinza); padding-top:6px; font-size:12px; color:var(--texto-sec); text-align:center; }
+
+.rodape{ margin-top:18px; font-size:11.5px; color:var(--texto-sec); display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+.aviso{ margin:16px 0 0; padding:9px 14px; border-radius:10px; border:1px dashed var(--cinza-claro); background:var(--fundo-2); font-size:12.5px; color:var(--texto-sec); }
+.aviso b{ color:var(--titulo); }
+
+@media (max-width:900px){ .g2,.g4{ grid-template-columns:1fr 1fr; } .campos{ grid-template-columns:1fr; } }
+@media (max-width:620px){ .g2,.g4{ grid-template-columns:1fr; } .comp-l{ grid-template-columns:110px 1fr 100px; } .topo .meta{ display:none; } }
+@media print{
+  @page{ size:A4; margin:12mm; }
+  body{ background:#fff; font-size:12px; }
+  .topo, .card, .veredito{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .card{ box-shadow:none; break-inside:avoid; }
+  .acoes, .aviso{ display:none; }
+  .pagina{ padding:0; }
+  .g4{ grid-template-columns:repeat(4,1fr); } .g2{ grid-template-columns:1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-in">
+    <img src="https://cdn.redeancora.com.br/Manual_da_Marca/Logotipo_Oficial/Logotipo_Oficial_Rede_ANCORA.png" alt="Rede ANCORA">
+    <div class="marca"><b>Auditoria Inteligente de Fretes</b><span>Logística Nacional · Análise para aprovação</span></div>
+    <div class="meta">Solicitação <b>SAV-2026-014</b><br>Gerado em <b>21/12/2026 14:32</b> · Logística Nacional</div>
+  </div>
+</header>
+
+<div class="pagina">
+  <div class="aviso"><b>Modelo para validação.</b> Transportadoras, valores e rotas são fictícios. No portal, o botão "Gerar análise para aprovação" da aba Saving monta este arquivo com os números da simulação feita na tela.</div>
+
+  <div class="cabeca">
+    <div>
+      <div class="tipo">Negociação de reajuste</div>
+      <h1>Beta Cargas · reajuste de tabela</h1>
+      <p>Todas as filiais · vigência a partir de <b>02/01/2027</b> · reajuste <b>não linear</b> em 4 taxas · pedido <b>9,0%</b> → negociado <b>5,0%</b></p>
+    </div>
+    <div class="acoes">
+      <span class="selo"><i></i>Aguardando aprovação</span>
+      <button class="btn" type="button" onclick="window.print()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Imprimir / salvar PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- Recomendação -->
+  <section class="card lado veredito">
+    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg></div>
+    <div id="recomendacao"></div>
+  </section>
+
+  <!-- KPIs -->
+  <section class="grade g4" id="kpis"></section>
+
+  <section class="grade g2">
+    <article class="card">
+      <div class="card-head"><div class="card-title">Custo anual · atual × pedido × negociado</div><div class="card-sub">Mesmos CT-es dos últimos 6 meses, recalculados pelo motor da auditoria e levados para 12 meses</div></div>
+      <div class="card-body"><div class="comp" id="comp"></div></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><div class="card-title">Custo mensal · realizado e projeção</div><div class="card-sub">Últimos 6 meses pagos e próximos 12 meses com o reajuste pedido e com o negociado</div></div>
+      <div class="card-body">
+        <div class="legenda"><span><i style="background:var(--azul)"></i>Realizado</span><span><i style="background:var(--cinza-claro)"></i>Com o pedido (+9,0%)</span><span><i style="background:var(--verde)"></i>Com o negociado (+5,0%)</span></div>
+        <div id="grafico"></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="card" style="margin-bottom:16px">
+    <div class="card-head"><div class="card-title">Impacto por taxa</div><div class="card-sub">Reajuste não linear: só as taxas marcadas sobem; as demais ficam com o valor atual da tabela</div></div>
+    <div class="card-body"><table id="taxas"></table></div>
+  </section>
+
+  <section class="grade g2">
+    <article class="card">
+      <div class="card-head"><div class="card-title">Impacto por rota</div><div class="card-sub">As 5 rotas de maior custo (UF e praça de destino)</div></div>
+      <div class="card-body"><table id="rotas"></table></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><div class="card-title">Alternativas avaliadas</div><div class="card-sub">Custo anual nos mesmos CT-es</div></div>
+      <div class="card-body"><table id="alternativas"></table></div>
+    </article>
+  </section>
+
+  <section class="grade g2">
+    <article class="card">
+      <div class="card-head"><div class="card-title">Desempenho da transportadora na auditoria</div><div class="card-sub">Últimos 6 meses</div></div>
+      <div class="card-body"><div class="indic" id="desempenho"></div></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><div class="card-title">Premissas do cálculo</div></div>
+      <div class="card-body"><ul class="premissas" id="premissas"></ul></div>
+    </article>
+  </section>
+
+  <!-- Aprovação -->
+  <section class="card lado aprov">
+    <div class="card-head"><div class="card-title">Decisão do gestor</div><div class="card-sub">Marque a decisão, preencha os dados e devolva este arquivo (ou o PDF) para a Logística Nacional</div></div>
+    <div class="card-body">
+      <div class="opcoes">
+        <label><input type="radio" name="decisao"> Aprovar reajuste de 5,0%</label>
+        <label><input type="radio" name="decisao"> Reprovar</label>
+        <label><input type="radio" name="decisao"> Renegociar (indicar o teto abaixo)</label>
+      </div>
+      <div class="campos">
+        <label>Nome do aprovador<input></label>
+        <label>Cargo<input></label>
+        <label>Data<input type="date"></label>
+      </div>
+      <label class="campos" style="display:grid;margin-top:12px;grid-template-columns:1fr"><span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--texto-sec)">Observações</span><textarea></textarea></label>
+      <div class="assin"><div>Assinatura do gestor</div><div>Logística Nacional · responsável pela negociação</div></div>
+    </div>
+  </section>
+
+  <div class="rodape">
+    <span>Rede ANCORA · Auditoria Inteligente de Fretes · documento gerado pelo portal a partir dos CT-es importados por XML.</span>
+    <span>SAV-2026-014 · válido para decisão até 31/12/2026</span>
+  </div>
+</div>
+
+<script>
+/* ======================= Dados fictícios do modelo ======================= */
+const D = {
+  pedido: 9.0, negociado: 5.0, ctes: 4150, meses: 6,
+  taxas: [
+    { nome: "Frete peso (faixas e excedente)", atual: 568400, reaj: true },
+    { nome: "Frete valor", atual: 166600, reaj: true },
+    { nome: "GRIS", atual: 58800, reaj: true },
+    { nome: "Pedágio", atual: 68600, reaj: true },
+    { nome: "TDE", atual: 52900, reaj: false },
+    { nome: "TDA", atual: 38200, reaj: false },
+    { nome: "Despacho e demais taxas", atual: 26500, reaj: false },
+  ],
+  rotas: [
+    { nome: "ES · Grande Vitória", ctes: 1640, atual: 412000, parte: 0.90 },
+    { nome: "ES · Interior", ctes: 980, atual: 268000, parte: 0.86 },
+    { nome: "RJ · Capital", ctes: 620, atual: 148000, parte: 0.88 },
+    { nome: "MG · Leste", ctes: 510, atual: 101000, parte: 0.87 },
+    { nome: "BA · Sul", ctes: 400, atual: 51000, parte: 0.84 },
+  ],
+  historico: [79800, 82400, 84100, 80900, 83300, 79500], // jul a dez/26
+  meses6: ["jul/26", "ago/26", "set/26", "out/26", "nov/26", "dez/26"],
+  meses12: ["jan/27", "fev/27", "mar/27", "abr/27", "mai/27", "jun/27", "jul/27", "ago/27", "set/27", "out/27", "nov/27", "dez/27"],
+  alternativa: { nome: "Gama Logística", anual: 1064900, cobertura: 0.92 },
+  auditoria: { auditados: 4150, conformes: 0.951, acima: 6840, recuperado: 5120, abertas: 11, prazo: 0.94 },
+};
+
+/* ======================= Cálculos ======================= */
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const n1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const n0 = new Intl.NumberFormat("pt-BR");
+const mil = (v) => `R$ ${n1.format(v / 1000)} mil`;
+const pct = (v) => `${n1.format(v * 100)}%`;
+const $ = (id) => document.getElementById(id);
+const fp = 1 + D.pedido / 100, fn = 1 + D.negociado / 100;
+const T = D.taxas.map((t) => ({ ...t, ped: t.reaj ? t.atual * fp : t.atual, neg: t.reaj ? t.atual * fn : t.atual }));
+const soma = (k) => T.reduce((s, t) => s + t[k], 0);
+const atual = soma("atual"), ped = soma("ped"), neg = soma("neg");
+const eco = ped - neg, evitado = eco / (ped - atual);
+const alt = D.alternativa;
+
+$("recomendacao").innerHTML = `<h2>Recomendação: aprovar o reajuste negociado de 5,0% (a Beta pediu 9,0%)</h2>
+  <ul>
+    <li>Economia de <b>${brl.format(eco)} por ano</b> em relação ao pedido: <b>${pct(evitado)}</b> do aumento foi evitado na negociação.</li>
+    <li>Aumento real no custo anual de <b>${pct(neg / atual - 1)}</b> (${brl.format(neg - atual)}), porque TDE, TDA, despacho e demais taxas ficam sem reajuste.</li>
+    <li>Mesmo com o reajuste, a Beta fica <b>${pct(1 - neg / alt.anual)} mais barata</b> que a melhor alternativa avaliada (${alt.nome}), que ainda atende só ${pct(alt.cobertura)} dos CT-es.</li>
+    <li>Na auditoria, <b>${pct(D.auditoria.conformes)}</b> dos CT-es da Beta estão conformes à tabela e ${pct(D.auditoria.recuperado / D.auditoria.acima)} do cobrado a mais já foi recuperado.</li>
+  </ul>`;
+
+const kpi = (rot, val, sub, cor, extra = "") => `<article class="card lado kpi ${extra}" style="--cor:${cor}"><div class="kpi-rot">${rot}</div><div class="kpi-val">${val}</div><div class="kpi-sub">${sub}</div></article>`;
+$("kpis").innerHTML =
+  kpi("Custo anual atual", mil(atual), `${n0.format(D.ctes)} CT-es em ${D.meses} meses, levados para 12`, "var(--q2)") +
+  kpi("Com o reajuste pedido", mil(ped), `<b class="desce">+${pct(ped / atual - 1)}</b> · +${brl.format(ped - atual)} no ano`, "var(--cinza-claro)") +
+  kpi("Com o reajuste negociado", mil(neg), `<b class="desce">+${pct(neg / atual - 1)}</b> · +${brl.format(neg - atual)} no ano`, "var(--azul)") +
+  kpi("Economia da negociação", `<span class="sobe">${mil(eco)}</span>`, `por ano · ${brl.format(eco / 12)} por mês · ${pct(evitado)} do aumento evitado`, "var(--verde)", "dest");
+
+const max = Math.max(atual, ped, neg, alt.anual);
+const linha = (rot, sub, v, cor, nota) => `<div class="comp-l"><span><b>${rot}</b>${sub}</span><div class="trilho"><i style="width:${(v / max) * 100}%;background:${cor}"></i></div><div class="v"><b>${brl.format(v)}</b><small>${nota}</small></div></div>`;
+$("comp").innerHTML =
+  linha("Custo atual", "tabela vigente", atual, "var(--q2)", "base") +
+  linha("Com o pedido", "+9,0% em 4 taxas", ped, "var(--cinza-claro)", `+${pct(ped / atual - 1)}`) +
+  linha("Com o negociado", "+5,0% em 4 taxas", neg, "var(--verde)", `+${pct(neg / atual - 1)}`) +
+  `<div class="separa"></div>` +
+  linha(alt.nome, `alternativa · cobre ${pct(alt.cobertura)}`, alt.anual, "var(--q3)", `+${pct(alt.anual / atual - 1)}`);
+
+/* Gráfico de linhas: um eixo (R$ por mês) */
+(function () {
+  const W = 560, H = 230, L = 46, R = 12, TP = 14, B = 30, h = H - TP - B;
+  const hist = D.historico, base = atual / 12;
+  const projP = D.meses12.map(() => base * (ped / atual)), projN = D.meses12.map(() => base * (neg / atual));
+  const all = [...hist, ...projP, ...projN];
+  const lo = Math.floor(Math.min(...all) * 0.96 / 5000) * 5000, hi = Math.ceil(Math.max(...all) * 1.02 / 5000) * 5000;
+  const n = hist.length + D.meses12.length, bw = (W - L - R) / (n - 1);
+  const X = (i) => L + i * bw, Y = (v) => TP + h - ((v - lo) / (hi - lo)) * h;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Custo mensal realizado e projetado">`;
+  for (let v = lo; v <= hi; v += 5000) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--grid)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${n0.format(v / 1000)} mil</text>`;
+  s += `<rect x="${X(hist.length - 1)}" y="${TP}" width="${W - R - X(hist.length - 1)}" height="${h}" style="fill:var(--fundo-2);opacity:.7"/><text x="${X(hist.length - 1) + 6}" y="${TP + 12}">Projeção · vigência 02/01/2027</text>`;
+  const path = (pts, cor, w, dash) => `<polyline points="${pts.map(([i, v]) => `${X(i)},${Y(v)}`).join(" ")}" style="fill:none;stroke:${cor};stroke-width:${w}${dash ? ";stroke-dasharray:5 4" : ""}"/>`;
+  const last = hist.length - 1;
+  s += path(hist.map((v, i) => [i, v]), "var(--azul)", 2.5);
+  s += path([[last, hist[last]], ...projP.map((v, i) => [hist.length + i, v])], "var(--cinza-claro)", 2, true);
+  s += path([[last, hist[last]], ...projN.map((v, i) => [hist.length + i, v])], "var(--verde)", 2.5);
+  hist.forEach((v, i) => (s += `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" style="fill:var(--azul)"><title>${D.meses6[i]}: ${brl.format(v)}</title></circle>`));
+  const lbl = [...D.meses6, ...D.meses12];
+  lbl.forEach((m, i) => { if (i % 2 === 0) s += `<text x="${X(i)}" y="${H - 10}" text-anchor="middle">${m}</text>`; });
+  s += `<text x="${X(n - 1)}" y="${Y(projP[0]) - 7}" text-anchor="end" class="rot">${brl.format(projP[0])}/mês</text>`;
+  s += `<text x="${X(n - 1)}" y="${Y(projN[0]) + 16}" text-anchor="end" class="rot" style="fill:var(--sobe)">${brl.format(projN[0])}/mês</text>`;
+  $("grafico").innerHTML = s + "</svg>";
+})();
+
+$("taxas").innerHTML = `<thead><tr><th>Taxa</th><th>Reajuste</th><th class="r">Atual (12m)</th><th class="r">Com o pedido</th><th class="r">Com o negociado</th><th class="r">Economia</th></tr></thead>
+  <tbody>${T.map((t) => `<tr><td><b>${t.nome}</b></td><td>${t.reaj ? `<span class="tag azul">+9,0% → +5,0%</span>` : `<span class="tag">sem reajuste</span>`}</td><td class="r">${brl.format(t.atual)}</td><td class="r">${brl.format(t.ped)}</td><td class="r">${brl.format(t.neg)}</td><td class="r ${t.ped - t.neg ? "sobe" : ""}">${t.ped - t.neg ? brl.format(t.ped - t.neg) : "—"}</td></tr>`).join("")}</tbody>
+  <tfoot><tr><td>Total</td><td>${pct(ped / atual - 1)} → ${pct(neg / atual - 1)} no total</td><td class="r">${brl.format(atual)}</td><td class="r">${brl.format(ped)}</td><td class="r">${brl.format(neg)}</td><td class="r sobe">${brl.format(eco)}</td></tr></tfoot>`;
+
+$("rotas").innerHTML = `<thead><tr><th>Rota</th><th class="r">CT-es</th><th class="r">Atual</th><th class="r">Negociado</th><th class="r">Aumento</th></tr></thead>
+  <tbody>${D.rotas.map((r) => { const novo = r.atual * (1 + (D.negociado / 100) * r.parte); return `<tr><td><b>${r.nome}</b></td><td class="r">${n0.format(r.ctes)}</td><td class="r">${mil(r.atual)}</td><td class="r">${mil(novo)}</td><td class="r desce">+${pct(novo / r.atual - 1)}</td></tr>`; }).join("")}</tbody>`;
+
+$("alternativas").innerHTML = `<thead><tr><th>Opção</th><th class="r">Custo anual</th><th class="r">× negociado</th><th>Situação</th></tr></thead>
+  <tbody>
+    <tr><td><b>Beta com o reajuste negociado</b></td><td class="r">${mil(neg)}</td><td class="r">—</td><td><span class="tag verde">Recomendada</span></td></tr>
+    <tr><td><b>Beta com o reajuste pedido</b></td><td class="r">${mil(ped)}</td><td class="r desce">+${mil(ped - neg).replace("R$ ", "R$ ")}</td><td><span class="tag">Pedido original</span></td></tr>
+    <tr><td><b>${alt.nome}</b> (tabela cadastrada)</td><td class="r">${mil(alt.anual)}</td><td class="r desce">+${mil(alt.anual - neg)}</td><td><span class="tag">Cobre ${pct(alt.cobertura)} dos CT-es</span></td></tr>
+  </tbody>`;
+
+const A = D.auditoria;
+$("desempenho").innerHTML = `
+  <div>CT-es auditados<b>${n0.format(A.auditados)}</b></div>
+  <div>Conformes à tabela<b class="sobe">${pct(A.conformes)}</b></div>
+  <div>Cobrado acima da tabela<b>${brl.format(A.acima)}</b><small>${brl.format(A.recuperado)} recuperado (${pct(A.recuperado / A.acima)})</small></div>
+  <div>Ocorrências em aberto<b>${A.abertas}</b><small>pendentes ou em análise</small></div>`;
+
+$("premissas").innerHTML = [
+  `Base: ${n0.format(D.ctes)} CT-es da Beta Cargas emitidos de 01/07/2026 a 21/12/2026 (importados por XML), levados para 12 meses.`,
+  "Custos calculados pelo mesmo motor da auditoria: tabela comercial vigente, praças, mínimos, TAC por último e ICMS.",
+  "Pedido e negociado aplicados à tabela vigente nas taxas marcadas: frete peso (faixas e excedente), frete valor, GRIS e pedágio.",
+  "Volume e mix de rotas iguais aos dos últimos 6 meses; variação de volume não entra na economia.",
+  "Alternativa: tabela da Gama Logística cadastrada no portal, nos mesmos CT-es; 8% deles ficam fora das praças da Gama.",
+  "Depois da vigência, o portal mede o realizado todo mês e mostra a captura na aba Saving.",
+].map((t) => `<li>${t}</li>`).join("");
+</script>
+</body>
+</html>
