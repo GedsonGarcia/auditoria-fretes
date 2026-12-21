@@ -181,8 +181,9 @@ export function SavingWorkspace() {
   const saveInitiative = useServerFn(saveSavingInitiative);
   const enabled = Boolean(user) && data.roles.length > 0;
   const today = todayBr();
-  // O portal guarda 6 meses de CT-es: a base é o mês atual e os 6 anteriores.
-  const windowFrom = monthsBack(today, 6);
+  // Base: o mês atual e os 5 anteriores (os mesmos meses do período "6 meses"). Do dia 1º do
+  // primeiro mês até hoje são no máximo 184 dias, dentro do limite de 186 da consulta de CT-es.
+  const windowFrom = monthsBack(today, 5);
 
   const ctes = useQuery({
     queryKey: ["saving-ctes", windowFrom, today],
