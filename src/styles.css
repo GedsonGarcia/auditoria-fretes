@@ -7662,3 +7662,18 @@ tr.cte-alert td button {
   height: 16px;
   accent-color: var(--verde);
 }
+
+/* Botões do cabeçalho (BID e Saving): em linha, sem quebrar uma coluna estreita. */
+.page-head > .actions {
+  flex: none;
+  justify-content: flex-end;
+}
+.page-head > .actions > .bid-actions {
+  margin-top: 0;
+  justify-content: flex-end;
+}
+@media (min-width: 1001px) {
+  .page-head > .actions > .bid-actions {
+    flex-wrap: nowrap;
+  }
+}
