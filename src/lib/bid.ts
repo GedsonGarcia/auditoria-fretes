@@ -223,6 +223,10 @@ const zero = (): SlotLaneResult => ({
 const paid = (r: CteRecord) => (r.freight.status === "informed" ? r.freight.value : 0);
 const cents = (n: number) => Math.round(n * 100) / 100;
 
+/** Resultado do participante numa rota; rota que não está no resultado conta como vazia. */
+export const laneResult = (result: SlotResult, key: string): SlotLaneResult =>
+  result.lanes[key] ?? zero();
+
 /** Resultado de um participante em todas as rotas do cenário. */
 export function slotResult(
   lanes: Lane[],
