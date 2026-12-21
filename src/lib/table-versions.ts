@@ -159,3 +159,46 @@ export function nextFocusable(current: HTMLElement): HTMLElement | null {
   const index = fields.indexOf(current);
   return index >= 0 ? (fields[index + 1] ?? null) : null;
 }
+
+export type SquareLike = { id: string; name: string; state: string; carrier_id: string | null };
+
+/**
+ * Praças para copiar uma tabela para outra transportadora. Praças sem transportadora ou já da
+ * nova transportadora são usadas como estão. As praças da transportadora antiga passam para a
+ * praça de mesmo nome (já com `rename` aplicado) e UF da nova transportadora, quando ela existe
+ * (`reuse`); as demais precisam ser criadas para a nova transportadora (`create`), com as mesmas
+ * localidades e o nome de `rename`.
+ */
+export function planSquareCopy<T extends SquareLike>(
+  squareIds: string[],
+  targetCarrierId: string,
+  squares: T[],
+  rename: (name: string) => string = (name) => name,
+): { reuse: Map<string, string>; create: { square: T; name: string }[] } {
+  const reuse = new Map<string, string>();
+  const create: { square: T; name: string }[] = [];
+  for (const id of new Set(squareIds)) {
+    const square = squares.find((s) => s.id === id);
+    if (!square || !square.carrier_id || square.carrier_id === targetCarrierId) continue;
+    const name = rename(square.name).trim() || square.name;
+    const twin = squares.find(
+      (s) =>
+        s.carrier_id === targetCarrierId &&
+        s.state === square.state &&
+        normalizeLocality(s.name) === normalizeLocality(name),
+    );
+    if (twin) reuse.set(id, twin.id);
+    else create.push({ square, name });
+  }
+  return { reuse, create };
+}
+
+/** Troca, no nome da praça, o nome da transportadora antiga pelo da nova ("VELOSTER- CAPITAL"). */
+export function carrierSquareRename(fromNames: string[], toName: string) {
+  const names = fromNames.map((n) => n.trim()).filter((n) => n.length >= 3);
+  names.sort((a, b) => b.length - a.length);
+  if (!names.length || !toName.trim()) return (name: string) => name;
+  const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp(escaped.join("|"), "i");
+  return (name: string) => name.replace(pattern, toName.trim());
+}

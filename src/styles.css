@@ -7677,3 +7677,10 @@ tr.cte-alert td button {
     flex-wrap: nowrap;
   }
 }
+.sav-modal .save-new-box {
+  width: min(600px, 100%);
+}
+.save-new-box .panel-body p {
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
