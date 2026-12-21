@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { SavingInitiative } from "./saving";
+import { FEE_KEYS, type SavingInitiative } from "./saving";
 
 /**
  * Iniciativas de saving (troca de transportadora, BID e negociação de reajuste) gravadas em
@@ -27,7 +27,11 @@ const fields = {
   carrier_to_id: z.string().uuid(),
   requested_pct: pct,
   negotiated_pct: pct,
-  scope: z.enum(["tudo", "peso_valor", "peso"]).nullable(),
+  scope: z.enum(["linear", "nao_linear"]).nullable(),
+  fees: z
+    .array(z.string().refine((k) => FEE_KEYS.includes(k)))
+    .max(FEE_KEYS.length)
+    .nullable(),
   start_on: day,
   projected_12m: z.number().min(-1e10).max(1e10),
   base_ctes: z.number().int().min(0),
@@ -50,6 +54,9 @@ const inputSchema = z
       (v.requested_pct !== null && v.negotiated_pct !== null && v.scope !== null),
     { message: "Informe o reajuste pedido, o negociado e onde ele se aplica." },
   )
+  .refine((v) => v.scope !== "nao_linear" || (v.fees !== null && v.fees.length > 0), {
+    message: "No reajuste não linear, marque ao menos uma taxa.",
+  })
   .refine((v) => v.kind === "reajuste" || v.branch_id !== null, {
     message: "Informe a filial.",
   });
@@ -67,7 +74,7 @@ export const listSavingInitiatives = createServerFn({ method: "POST" })
       const page = await db
         .from("saving_initiatives")
         .select(
-          "id, kind, name, branch_id, carrier_from_id, carrier_to_id, requested_pct, negotiated_pct, scope, start_on, projected_12m, base_ctes, base_cost, notes, created_at",
+          "id, kind, name, branch_id, carrier_from_id, carrier_to_id, requested_pct, negotiated_pct, scope, fees, start_on, projected_12m, base_ctes, base_cost, notes, created_at",
         )
         .order("start_on", { ascending: false })
         .order("id")
@@ -87,6 +94,7 @@ export const listSavingInitiatives = createServerFn({ method: "POST" })
           base_ctes: Number(r["base_ctes"]),
           base_cost: Number(r["base_cost"]),
           notes: r["notes"] ?? "",
+          fees: Array.isArray(r["fees"]) ? r["fees"] : null,
         });
         if (parsed.success) rows.push(parsed.data);
       }

@@ -1,6 +1,6 @@
 import type { CteRecord } from "@/components/audit/cte-detail-data";
 import { auditCte, tariffRoute, type AuditContext, type AuditVersion } from "./cte-audit";
-import { COMMERCIAL_FIELDS, CUBAGE_FIELD, type CommercialValues } from "./freight-rules";
+import type { CommercialValues } from "./freight-rules";
 import {
   bandsToRecord,
   commercialToRecord,
@@ -24,7 +24,8 @@ import type { StoredOccurrence } from "./audit-occurrences";
 
 export type SavingOrigin = "auditoria" | "troca" | "bid" | "reajuste";
 export type InitiativeKind = Exclude<SavingOrigin, "auditoria">;
-export type AdjustScope = "tudo" | "peso_valor" | "peso";
+/** Linear: todas as taxas. Não linear: só as taxas escolhidas (`fees`). */
+export type AdjustScope = "linear" | "nao_linear";
 
 export const ORIGIN_NAMES: Record<SavingOrigin, string> = {
   auditoria: "Auditoria",
@@ -33,10 +34,43 @@ export const ORIGIN_NAMES: Record<SavingOrigin, string> = {
   reajuste: "Negociação de reajuste",
 };
 export const SCOPE_NAMES: Record<AdjustScope, string> = {
-  tudo: "Tabela inteira (todas as taxas)",
-  peso_valor: "Frete peso, frete mínimo e frete valor",
-  peso: "Só frete peso e frete mínimo",
+  linear: "Reajuste linear (sobre todas as taxas)",
+  nao_linear: "Reajuste não linear (taxas escolhidas)",
 };
+
+/**
+ * Taxas que podem ser reajustadas, com os campos da tabela comercial de cada uma. O fator de
+ * cubagem não é preço e nunca é reajustado. Frete peso inclui as faixas de peso; TDE, TDA e
+ * TRT incluem os valores das listas por cidade, CEP ou CNPJ.
+ */
+export const FEE_GROUPS: { key: string; label: string; fields: string[] }[] = [
+  { key: "frete_peso", label: "Frete peso (faixas e excedente)", fields: ["FRETE PESO (GATILHO)"] },
+  { key: "frete_minimo", label: "Frete mínimo", fields: ["FRETE MÍNIMO"] },
+  { key: "frete_valor", label: "Frete valor", fields: ["FRETE VALOR (% SOBRE $ NF)"] },
+  { key: "gris", label: "GRIS", fields: ["GRIS (% SOBRE $ NF)", "GRIS MÍNIMO"] },
+  { key: "ad_valorem", label: "Ad valorem", fields: ["AD VALOREM (% SOBRE $ NF)", "ADV MÍNIMO"] },
+  { key: "pedagio", label: "Pedágio", fields: ["PEDÁGIO"] },
+  { key: "despacho", label: "Despacho (ou coleta)", fields: ["DESPACHO (OU COLETA)"] },
+  { key: "tde", label: "TDE", fields: ["TDE", "TDE (%)", "TDE MÍNIMO"] },
+  { key: "tda", label: "TDA", fields: ["TDA", "TDA (%)", "TDA MÍNIMO"] },
+  { key: "sec_cat", label: "SEC/CAT", fields: ["SEC/CAT"] },
+  { key: "tas", label: "TAS", fields: ["TAS"] },
+  { key: "trt", label: "TRT", fields: ["TRT", "TRT MÍNIMO"] },
+  { key: "emex", label: "EMEX", fields: ["EMEX (R$/100KG)", "EMEX (%)", "EMEX MÍNIMO"] },
+  { key: "trf", label: "TRF", fields: ["TRF (%)", "TRF (R$)"] },
+  {
+    key: "tac",
+    label: "Adicional de frete (TAC)",
+    fields: ["ADICIONAL DE FRETE - TAC (%)", "ADICIONAL DE FRETE - TAC (R$)"],
+  },
+];
+export const FEE_KEYS = FEE_GROUPS.map((g) => g.key);
+/** Taxas reajustadas: nulo = reajuste linear (todas). */
+export type FeeSelection = string[] | null;
+export const feeLabel = (key: string) => FEE_GROUPS.find((g) => g.key === key)?.label ?? key;
+/** Taxas do reajuste gravado. */
+export const initiativeFees = (i: Pick<SavingInitiative, "scope" | "fees">): FeeSelection =>
+  i.scope === "nao_linear" ? (i.fees ?? []) : null;
 
 /** Iniciativa registrada (tabela `saving_initiatives`, criada pela Lovable). */
 export type SavingInitiative = {
@@ -51,6 +85,8 @@ export type SavingInitiative = {
   requested_pct: number | null;
   negotiated_pct: number | null;
   scope: AdjustScope | null;
+  /** Reajuste não linear: chaves de `FEE_GROUPS` reajustadas. */
+  fees: string[] | null;
   /** Início da vigência (AAAA-MM-DD). */
   start_on: string;
   /** Saving projetado em 12 meses, gravado no registro (simulação antes da vigência). */
@@ -66,13 +102,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 const OPEN_FROM = "0001-01-01";
 
-/** Campos reajustados em cada escopo (o fator de cubagem nunca: não é preço). */
-const PESO_FIELDS = ["FRETE PESO (GATILHO)", "FRETE MÍNIMO"];
-const VALOR_FIELDS = ["FRETE VALOR (% SOBRE $ NF)"];
-export function scopeFields(scope: AdjustScope): Set<string> {
-  if (scope === "peso") return new Set(PESO_FIELDS);
-  if (scope === "peso_valor") return new Set([...PESO_FIELDS, ...VALOR_FIELDS]);
-  return new Set(COMMERCIAL_FIELDS.filter((f) => f !== CUBAGE_FIELD));
+/** Campos da tabela comercial reajustados pela seleção (o fator de cubagem nunca). */
+export function selectedFields(fees: FeeSelection): Set<string> {
+  const keys = fees ?? FEE_KEYS;
+  return new Set(FEE_GROUPS.filter((g) => keys.includes(g.key)).flatMap((g) => g.fields));
 }
 
 function scaleValues(values: CommercialValues, fields: Set<string>, factor: number) {
@@ -86,21 +119,49 @@ function scaleValues(values: CommercialValues, fields: Set<string>, factor: numb
   return out;
 }
 
+function scaleConfiguration(
+  configuration: AuditVersion["configuration"],
+  factor: number,
+  has: (key: string) => boolean,
+): AuditVersion["configuration"] {
+  if (!configuration || typeof configuration !== "object" || Array.isArray(configuration))
+    return configuration;
+  const c = { ...(configuration as Record<string, unknown>) };
+  for (const key of ["tde", "tda", "trt"])
+    if (has(key) && `${key}_list` in c) c[`${key}_list`] = scaleList(c[`${key}_list`], factor);
+  return c as AuditVersion["configuration"];
+}
+
+/** Aplica o fator ao valor de cada item de uma lista (TDE, TDA, TRT); valor nulo fica nulo. */
+function scaleList(list: unknown, factor: number): unknown {
+  if (!Array.isArray(list)) return list;
+  return list.map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const value = (item as { value?: unknown }).value;
+    return typeof value === "number" && Number.isFinite(value)
+      ? { ...item, value: round4(value * factor) }
+      : item;
+  });
+}
+
 /**
- * Tabela com reajuste: aplica o percentual aos campos do escopo, nos valores padrão e em
- * todas as praças, e às faixas de peso (as faixas são frete peso, então entram em todo escopo).
+ * Tabela com reajuste: aplica o percentual aos campos das taxas escolhidas (todas, no linear),
+ * nos valores padrão e em todas as praças. As faixas de peso seguem o frete peso; as listas de
+ * TDE, TDA e TRT seguem a sua taxa.
  */
 export function scaleVersion(
   v: AuditVersion,
   pct: number,
-  scope: AdjustScope,
+  fees: FeeSelection,
   tag: string,
 ): AuditVersion {
   const factor = 1 + pct / 100;
-  const fields = scopeFields(scope);
+  const fields = selectedFields(fees);
+  const has = (key: string) => !fees || fees.includes(key);
   const form = versionToForm(v);
   const bands = (list: { weight: string; value: string }[]) =>
     list.map((b) => {
+      if (!has("frete_peso")) return b;
       const n = Number(String(b.value).trim().replace(",", "."));
       return String(b.value).trim() !== "" && Number.isFinite(n)
         ? { ...b, value: String(round4(n * factor)) }
@@ -117,6 +178,7 @@ export function scaleVersion(
     commercial: commercialToRecord(scaleValues(form.values, fields, factor)),
     weight_bands: bandsToRecord(bands(form.bands)),
     regions: regionsToRecord(regions),
+    configuration: scaleConfiguration(v.configuration, factor, has),
   };
 }
 
@@ -245,11 +307,11 @@ export function simulateAdjustment(
   base: AuditVersion[],
   requestedPct: number,
   negotiatedPct: number,
-  scope: AdjustScope,
+  fees: FeeSelection,
   ctx: AuditContext,
 ): AdjustmentResult {
-  const pedido = base.map((v) => scaleVersion(v, requestedPct, scope, "pedido"));
-  const negociado = base.map((v) => scaleVersion(v, negotiatedPct, scope, "negociado"));
+  const pedido = base.map((v) => scaleVersion(v, requestedPct, fees, "pedido"));
+  const negociado = base.map((v) => scaleVersion(v, negotiatedPct, fees, "negociado"));
   const out: AdjustmentResult = {
     ctes: 0,
     skipped: 0,
@@ -327,9 +389,9 @@ export function initiativeMonths(
   let semReajuste: AuditVersion[] = [];
   if (init.kind === "reajuste") {
     const ref = tablesFor(ctx, init.carrier_from_id, init.branch_id, before);
-    const scope = init.scope ?? "tudo";
-    base = ref.map((v) => scaleVersion(v, init.requested_pct ?? 0, scope, "pedido"));
-    novo = ref.map((v) => scaleVersion(v, init.negotiated_pct ?? 0, scope, "negociado"));
+    const fees = initiativeFees(init);
+    base = ref.map((v) => scaleVersion(v, init.requested_pct ?? 0, fees, "pedido"));
+    novo = ref.map((v) => scaleVersion(v, init.negotiated_pct ?? 0, fees, "negociado"));
     semReajuste = ref;
   } else {
     base = tablesFor(ctx, init.carrier_from_id, init.branch_id, before);
