@@ -78,6 +78,7 @@ import { leadTimesFromConfig, leadTimesToRows, validateLeadTimes } from "@/lib/l
 import { AlertCenter } from "./AlertCenter";
 import { BidWorkspace } from "./BidWorkspace";
 import { SavingWorkspace } from "./SavingWorkspace";
+import { SectionErrorBoundary } from "./SectionErrorBoundary";
 import {
   feeListsFromConfig,
   tdaToRows,
@@ -1082,13 +1083,17 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     if (cls === "content" && view === "bid")
       return (
         <div key={key} className="content">
-          <BidWorkspace />
+          <SectionErrorBoundary name="BID">
+            <BidWorkspace />
+          </SectionErrorBoundary>
         </div>
       );
     if (cls === "content" && view === "saving")
       return (
         <div key={key} className="content">
-          <SavingWorkspace />
+          <SectionErrorBoundary name="Saving">
+            <SavingWorkspace />
+          </SectionErrorBoundary>
         </div>
       );
     if (cls === "content" && view === "settings")
