@@ -129,6 +129,11 @@ export function DashRail({
             </button>
           ))}
         </div>
+        <div className="rail-autor">
+          Desenvolvido por Gedson Garcia
+          <br />
+          <a href="mailto:gedson.garcia@redeancora.com.br">gedson.garcia@redeancora.com.br</a>
+        </div>
         <p className="rail-note">
           <i aria-hidden="true" />
           CT-es importados por XML · Lovable Cloud
