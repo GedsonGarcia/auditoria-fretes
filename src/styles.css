@@ -7688,3 +7688,6 @@ tr.cte-alert td button {
   background: var(--fundo-2);
   cursor: default;
 }
+.sav-moved {
+  margin: 0 2px 16px;
+}

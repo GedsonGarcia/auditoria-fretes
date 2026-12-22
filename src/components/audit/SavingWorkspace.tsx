@@ -1,12 +1,11 @@
-import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Download, FileText, Plus, X } from "lucide-react";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { SectionHead } from "./DashShell";
-import { FeePicker } from "./FeePicker";
 import { fmtBrl, fmtInt } from "./DashCharts";
 import type { CteRecord } from "./cte-detail-data";
 import { listOverviewCtes } from "@/lib/cte-source.functions";
@@ -19,8 +18,6 @@ import { buildSavingReport } from "@/lib/saving-report";
 import { downloadHtml } from "@/lib/report-html";
 import {
   ORIGIN_NAMES,
-  FEE_GROUPS,
-  SCOPE_NAMES,
   feeLabel,
   initiativeFees,
   activeMonths,
@@ -32,10 +29,8 @@ import {
   initiativeMonths,
   initiativeStatus,
   monthRange,
-  simulateAdjustment,
   sumMonths,
   tablesFor,
-  type AdjustScope,
   type AuditSavingItem,
   type InitiativeKind,
   type InitiativeMonth,
@@ -59,10 +54,6 @@ const dateBr = (iso: string) => iso.split("-").reverse().join("/");
 const digits = (v: string | undefined | null) => (v ?? "").replace(/\D/g, "");
 const pct = (v: number, d = 1) =>
   `${v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
-const toNum = (v: string) => {
-  const n = Number(v.trim().replace(",", "."));
-  return v.trim() !== "" && Number.isFinite(n) ? n : null;
-};
 const mil = (v: number) =>
   Math.abs(v) >= 1e6
     ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} mi`
@@ -681,25 +672,11 @@ export function SavingWorkspace() {
         </div>
       </Panel>
 
-      <AdjustmentSimulator
-        records={records}
-        loading={ctes.isLoading}
-        windowFrom={windowFrom}
-        today={today}
-        canSave={initiativesAvailable && canWrite}
-        saveHint={
-          !initiativesAvailable
-            ? "Aguardando a tabela de iniciativas no banco"
-            : !canWrite
-              ? "Seu perfil não pode registrar"
-              : ""
-        }
-        onSave={async (item) => {
-          await saveInitiative({ data: item });
-          await queryClient.invalidateQueries({ queryKey: ["saving-initiatives"] });
-        }}
-        carrierName={carrierName}
-      />
+      <div className="bid-note sav-moved">
+        A simulação da negociação de reajuste (pedido × negociado, linear ou não linear) fica na aba{" "}
+        <Link to="/bid">BID</Link>: escolha a transportadora em dois participantes, uma filial ou
+        todas as filiais, e registre a negociação no Saving na etapa Decisão.
+      </div>
 
       <Panel
         title="Iniciativas de saving"
@@ -722,8 +699,8 @@ export function SavingWorkspace() {
         {!initiativesAvailable && !initiatives.isLoading && (
           <div className="bid-note sav-note">
             Troca de transportadora, BID e negociação de reajuste passam a ser registrados quando a
-            tabela de iniciativas for criada no banco (pedido à Lovable). O simulador de reajuste e
-            o saving da auditoria já funcionam.
+            tabela de iniciativas for criada no banco (pedido à Lovable). O saving da auditoria e a
+            simulação de reajuste no BID já funcionam.
           </div>
         )}
         <div className="table-wrap">
@@ -988,294 +965,7 @@ function MonthChart({
   );
 }
 
-/* ------------------------- Simulador de reajuste ------------------------- */
-
 type NewItem = Omit<SavingInitiative, "id" | "created_at">;
-
-function AdjustmentSimulator({
-  records,
-  loading,
-  windowFrom,
-  today,
-  canSave,
-  saveHint,
-  onSave,
-  carrierName,
-}: {
-  records: CteRecord[];
-  loading: boolean;
-  windowFrom: string;
-  today: string;
-  canSave: boolean;
-  saveHint: string;
-  onSave: (item: NewItem) => Promise<void>;
-  carrierName: (id: string) => string;
-}) {
-  const { data } = useAuditData();
-  const [carrierId, setCarrierId] = useState("");
-  const [branchId, setBranchId] = useState("");
-  const [requested, setRequested] = useState("9");
-  const [negotiated, setNegotiated] = useState("5");
-  const [scope, setScope] = useState<AdjustScope>("linear");
-  const [fees, setFees] = useState<string[]>([]);
-  const [feeModal, setFeeModal] = useState(false);
-  const feeSel = scope === "linear" ? null : fees;
-  const [start, setStart] = useState(today);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const withTables = useMemo(() => {
-    const ids = new Set(data.versions.map((v) => v.carrier_id));
-    return data.carriers
-      .filter((c) => ids.has(c.id))
-      .sort((a, b) => carrierName(a.id).localeCompare(carrierName(b.id)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.versions, data.carriers]);
-  const input = useDeferredValue({ carrierId, branchId, requested, negotiated, feeSel });
-  const ped = toNum(input.requested);
-  const neg = toNum(input.negotiated);
-
-  const base = useMemo(
-    () =>
-      input.carrierId ? carrierRecords(records, data, input.carrierId, input.branchId || null) : [],
-    [records, data, input.carrierId, input.branchId],
-  );
-  const result = useMemo(() => {
-    if (!input.carrierId || ped === null || neg === null || !base.length) return null;
-    const tables = tablesFor(data, input.carrierId, input.branchId || null, today);
-    return simulateAdjustment(base, tables, ped, neg, input.feeSel, data);
-  }, [base, data, input.carrierId, input.branchId, input.feeSel, ped, neg, today]);
-  const first = base.reduce((m, r) => (r.source!.issuedOn! < m ? r.source!.issuedOn! : m), today);
-  const months = spanMonths(first < windowFrom ? windowFrom : first, today);
-  const y = (v: number) => annualize(v, months);
-  const max = result ? Math.max(result.atual, result.pedido, result.negociado, 1) : 1;
-  const invalid = ped !== null && neg !== null && neg > ped;
-  const feeNote = feeSel ? ` em ${feeSel.length} taxa(s)` : "";
-
-  const row = (label: string, sub: string, value: number, cls: string, foot: string) => (
-    <div className="sav-comp">
-      <span>
-        <b>{label}</b>
-        {sub}
-      </span>
-      <div className="sav-track">
-        <i className={cls} style={{ width: `${(value / max) * 100}%` }} />
-      </div>
-      <div className="num">
-        <b>{fmtBrl(y(value))}</b>
-        <small>{foot}</small>
-      </div>
-    </div>
-  );
-
-  return (
-    <Panel
-      title="Simulador de negociação de reajuste"
-      sub="Quanto ficaria o frete com o reajuste pedido, quanto fica com o negociado e a economia projetada, recalculando os CT-es reais com o motor da auditoria"
-      actions={
-        <button
-          className="btn btn-sm"
-          type="button"
-          disabled={!canSave || !result || !result.ctes || invalid || saving}
-          title={saveHint || undefined}
-          onClick={async () => {
-            if (!result || ped === null || neg === null) return;
-            setSaving(true);
-            setMessage("");
-            try {
-              await onSave({
-                kind: "reajuste",
-                name: `Reajuste ${carrierName(carrierId)}: pedido ${pct(ped)} → negociado ${pct(neg)}`,
-                branch_id: branchId || null,
-                carrier_from_id: carrierId,
-                carrier_to_id: carrierId,
-                requested_pct: ped,
-                negotiated_pct: neg,
-                scope,
-                fees: feeSel,
-                start_on: start,
-                projected_12m: y(result.saving),
-                base_ctes: result.ctes,
-                base_cost: y(result.atual),
-                notes: "",
-              });
-              setMessage("Negociação registrada.");
-            } catch (e) {
-              setMessage(errorMessage(e));
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          {saving ? "Registrando…" : "Registrar negociação"}
-        </button>
-      }
-    >
-      <div className="panel-body sav-sim">
-        <div className="sav-sim-form">
-          <label className="bid-field full">
-            <span>Transportadora</span>
-            <select value={carrierId} onChange={(e) => setCarrierId(e.target.value)}>
-              <option value="">Selecione</option>
-              {withTables.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {carrierName(c.id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="bid-field full">
-            <span>Filial</span>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">Todas as filiais</option>
-              {data.branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="bid-field">
-            <span>Reajuste pedido (%)</span>
-            <input
-              inputMode="decimal"
-              value={requested}
-              onChange={(e) => setRequested(e.target.value)}
-            />
-          </label>
-          <label className="bid-field">
-            <span>Reajuste negociado (%)</span>
-            <input
-              inputMode="decimal"
-              value={negotiated}
-              onChange={(e) => setNegotiated(e.target.value)}
-            />
-          </label>
-          <div className="bid-field full">
-            <label className="bid-field">
-              <span>Tipo de reajuste</span>
-              <select
-                value={scope}
-                onChange={(e) => {
-                  const next = e.target.value as AdjustScope;
-                  setScope(next);
-                  if (next === "nao_linear") setFeeModal(true);
-                }}
-              >
-                {(Object.keys(SCOPE_NAMES) as AdjustScope[]).map((s) => (
-                  <option key={s} value={s}>
-                    {s === "linear" ? SCOPE_NAMES[s] : "Reajuste não linear"}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {scope === "nao_linear" && (
-              <div className="sav-fees-sum">
-                <span>
-                  {fees.length
-                    ? `${fees.length} taxa(s): ${fees.map(feeLabel).join(", ")}`
-                    : "Nenhuma taxa marcada"}
-                </span>
-                <button className="link" type="button" onClick={() => setFeeModal(true)}>
-                  Escolher taxas
-                </button>
-              </div>
-            )}
-          </div>
-          <label className="bid-field full">
-            <span>Início da vigência</span>
-            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
-          </label>
-        </div>
-        <div>
-          {!carrierId ? (
-            <div className="empty-chart">
-              Escolha a transportadora para simular sobre os CT-es dela.
-            </div>
-          ) : loading ? (
-            <div className="empty-chart">Carregando os CT-es…</div>
-          ) : !base.length ? (
-            <div className="empty-chart">
-              Nenhum CT-e desta transportadora com os dados para calcular.
-            </div>
-          ) : !result || !result.ctes ? (
-            <div className="empty-chart">
-              A tabela cadastrada não calculou nenhum dos {fmtInt(base.length)} CT-es (praça ou dado
-              faltando). Confira a tabela em Tabelas de Frete.
-            </div>
-          ) : (
-            <>
-              {row("Custo atual", "tabela vigente", result.atual, "atual", "base 12 meses")}
-              {row(
-                "Com o pedido",
-                `+${pct(ped ?? 0)}${feeNote}`,
-                result.pedido,
-                "pedido",
-                `+${fmtBrl(y(result.pedido - result.atual))} no ano`,
-              )}
-              {row(
-                "Com o negociado",
-                `+${pct(neg ?? 0)}${feeNote}`,
-                result.negociado,
-                "negociado",
-                `+${fmtBrl(y(result.negociado - result.atual))} no ano`,
-              )}
-              {invalid ? (
-                <div className="bid-note sav-warn">
-                  <AlertTriangle size={15} /> O reajuste negociado está acima do pedido.
-                </div>
-              ) : (
-                <div className="sav-eco">
-                  <div className="dest">
-                    Economia projetada · 12 meses
-                    <b className="sav-up">{fmtBrl(y(result.saving))}</b>
-                    <small>{fmtBrl(y(result.saving) / 12)} por mês</small>
-                  </div>
-                  <div>
-                    Aumento evitado
-                    <b>
-                      {result.pedido > result.atual
-                        ? pct((result.saving / (result.pedido - result.atual)) * 100)
-                        : "—"}
-                    </b>
-                    <small>do aumento pedido</small>
-                  </div>
-                  <div>
-                    Aumento aceito<b>{fmtBrl(y(result.negociado - result.atual))}</b>
-                    <small>
-                      {pct(((result.negociado - result.atual) / result.atual) * 100)} sobre o custo
-                      atual · não é saving
-                    </small>
-                  </div>
-                </div>
-              )}
-              <p className="bid-note">
-                Base: {fmtInt(result.ctes)} CT-e(s) de{" "}
-                {dateBr(first < windowFrom ? windowFrom : first)} a {dateBr(today)}, levados para 12
-                meses.
-                {result.skipped > 0 &&
-                  ` ${fmtInt(result.skipped)} CT-e(s) ficaram fora porque a tabela não os calcula.`}
-              </p>
-              {message && <p className="bid-note">{message}</p>}
-            </>
-          )}
-        </div>
-      </div>
-      {feeModal && (
-        <FeePicker
-          initial={fees}
-          onCancel={() => {
-            setFeeModal(false);
-            if (!fees.length) setScope("linear");
-          }}
-          onConfirm={(list) => {
-            setFees(list);
-            setFeeModal(false);
-          }}
-        />
-      )}
-    </Panel>
-  );
-}
 
 /* --------------------------- Nova iniciativa --------------------------- */
 
@@ -1342,7 +1032,7 @@ function NewInitiative({
             </div>
             <div className="panel-sub">
               Troca de transportadora ou transportadora escolhida no BID. A negociação de reajuste é
-              registrada pelo simulador.
+              registrada na aba BID, etapa Decisão.
             </div>
           </div>
           <button className="btn btn-sm" type="button" onClick={onClose} aria-label="Fechar">

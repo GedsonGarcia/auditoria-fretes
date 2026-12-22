@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import { Download, FileText, Plus, Trash2, Trophy } from "lucide-react";
@@ -9,6 +9,7 @@ import { SectionHead } from "./DashShell";
 import { Num, fmtBrl, fmtInt } from "./DashCharts";
 import type { CteRecord } from "./cte-detail-data";
 import { listOverviewCtes } from "@/lib/cte-source.functions";
+import { listSavingInitiatives, saveSavingInitiative } from "@/lib/saving.functions";
 import { auditCte, tariffRoute, type AuditVersion } from "@/lib/cte-audit";
 import { errorMessage } from "@/lib/audit-schemas";
 import { currentVersions, versionNumber, versionToForm } from "@/lib/table-versions";
@@ -30,7 +31,8 @@ import {
   fieldRange,
   groupLanes,
   inScenario,
-  offerVersion,
+  offerVersions,
+  carrierTables,
   periodMonths,
   qualityFromHistory,
   scores,
@@ -63,6 +65,8 @@ const STEPS: { step: Step; name: string; hint: string }[] = [
   { step: 5, name: "Decisão", hint: "alocação das rotas" },
 ];
 const KEYS: BidSlotKey[] = ["p1", "p2", "p3"];
+/** Valor do seletor de filial para usar todas as filiais. */
+const ALL_BRANCHES = "*";
 const WEIGHT_NAMES: Record<keyof ScoreWeights, string> = {
   custo: "Custo",
   prazo: "Prazo de entrega",
@@ -275,7 +279,10 @@ function OfferEditor({
 }
 
 export function BidWorkspace() {
-  const { data } = useAuditData();
+  const { data, canWrite } = useAuditData();
+  const queryClient = useQueryClient();
+  const fetchInitiatives = useServerFn(listSavingInitiatives);
+  const saveInitiative = useServerFn(saveSavingInitiative);
   const { user } = useAuditSession();
   const fetchCtes = useServerFn(listOverviewCtes);
   const [step, setStep] = useState<Step>(1);
@@ -300,10 +307,36 @@ export function BidWorkspace() {
   /** Participante com a janela de taxas do reajuste não linear aberta. */
   const [feeSlot, setFeeSlot] = useState<BidSlotKey | null>(null);
 
-  const branch = data.branches.find((b) => b.id === branchId);
-  const enabled = Boolean(user) && data.roles.length > 0 && Boolean(branch);
+  // Filial do cenário ou todas as filiais (negociação de reajuste que vale para a rede toda).
+  const allBranches = branchId === ALL_BRANCHES;
+  const branch = allBranches ? undefined : data.branches.find((b) => b.id === branchId);
+  const hasBase = allBranches || Boolean(branch);
+  const branchLabel = allBranches ? "Todas as filiais" : (branch?.name ?? "");
+  const today = todayBr();
+  const enabled = Boolean(user) && data.roles.length > 0 && hasBase;
+  // Iniciativas de saving: a negociação de reajuste simulada aqui é registrada no Saving.
+  const initiatives = useQuery({
+    queryKey: ["saving-initiatives", user?.id],
+    queryFn: () => fetchInitiatives(),
+    enabled: Boolean(user) && data.roles.length > 0,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const initiativesAvailable = initiatives.data?.available ?? false;
+  const [negotiation, setNegotiation] = useState<{
+    pedido: BidSlotKey | "";
+    negociado: BidSlotKey | "";
+    start: string;
+  }>({ pedido: "", negociado: "", start: todayBr() });
+  const [negotiationMsg, setNegotiationMsg] = useState<{ tone: string; text: string } | null>(null);
+  const [registering, setRegistering] = useState(false);
   const query = useQuery({
-    queryKey: ["bid-ctes", period.from, period.to, branch?.cnpj ?? ""],
+    queryKey: [
+      "bid-ctes",
+      period.from,
+      period.to,
+      allBranches ? ALL_BRANCHES : (branch?.cnpj ?? ""),
+    ],
     queryFn: () =>
       fetchCtes({ data: { from: period.from, to: period.to, branchCnpj: branch?.cnpj } }),
     enabled,
@@ -324,13 +357,13 @@ export function BidWorkspace() {
     return `${b}${sq ? ` · ${sq}` : regions ? ` · ${regions} praça(s)` : ""} · v${versionNumber(data.versions, v.id)} · ${dateBr(v.valid_from)}${v.valid_until ? ` a ${dateBr(v.valid_until)}` : ""}`;
   };
 
-  // Cenário: CT-es reais da filial no período, com os dados que o motor precisa.
+  // Cenário: CT-es reais da filial (ou de todas) no período, com os dados que o motor precisa.
   const scenario = useMemo(() => {
-    if (!branch) return [];
+    if (!hasBase) return [];
     return (query.data?.records ?? []).filter((r) => {
       if (!inScenario(r) || !r.source) return false;
       const route = tariffRoute(data, r.source);
-      if (route.branch?.id !== branch.id) return false;
+      if (!route.branch || (branch && route.branch.id !== branch.id)) return false;
       if (leg !== "todos" && route.leg !== leg) return false;
       if (historyCarrier) {
         const c = data.carriers.find((x) => x.id === historyCarrier);
@@ -338,8 +371,12 @@ export function BidWorkspace() {
       }
       return true;
     });
-  }, [query.data, branch, data, leg, historyCarrier]);
-  const liveLanes = useMemo(() => groupLanes(scenario, data, laneMode), [scenario, data, laneMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.data, branch, allBranches, data, leg, historyCarrier]);
+  const liveLanes = useMemo(
+    () => groupLanes(scenario, data, laneMode, allBranches),
+    [scenario, data, laneMode, allBranches],
+  );
   const months = periodMonths(period.from, period.to);
   const paidTotal = scenario.reduce((t, r) => t + paid(r), 0);
   const history = useMemo(() => scenario.map((r) => auditCte(r, data)), [scenario, data]);
@@ -348,7 +385,7 @@ export function BidWorkspace() {
     s.kind === "cadastrada" ? carrierName(s.carrierId) || "Cadastrada" : s.name || "Proposta";
   const ready = (s: BidSlot) =>
     s.kind === "cadastrada"
-      ? Boolean(s.carrierId && s.versionId)
+      ? Boolean(s.carrierId && (allBranches || s.versionId))
       : Boolean(
           s.name.trim() &&
           (s.versionId || Object.keys(s.overrides).length || (s.bands && s.bands.length)),
@@ -357,10 +394,19 @@ export function BidWorkspace() {
     () =>
       slots.map((s) => ({
         slot: s,
-        version: ready(s) && branch ? offerVersion(s, data.versions, branch.id) : null,
+        version:
+          ready(s) && hasBase
+            ? offerVersions(
+                s,
+                data.versions,
+                branch
+                  ? { branchId: branch.id }
+                  : { branchIds: data.branches.map((b) => b.id), day: today },
+              )
+            : null,
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [slots, data.versions, branch],
+    [slots, data.versions, branch, allBranches, today],
   );
   // O cálculo roda sobre cópias adiadas (a tela não trava ao digitar). Tudo o que é desenhado com
   // os resultados usa essas mesmas cópias: rotas e participantes do resultado sempre batem.
@@ -379,22 +425,38 @@ export function BidWorkspace() {
   // Prazo médio pela tabela de prazos (guia 8) da tabela cadastrada escolhida. Com o cenário
   // carregado, é a média dos prazos dos destinos dos CT-es; antes dele, a média da tabela.
   // Sem tabela de prazos (ou proposta nova), fica em branco.
-  const leadKey = slots.map((s) => `${s.key}:${s.kind}:${s.versionId}`).join("|");
+  const leadKey = slots
+    .map((s) => `${s.key}:${s.kind}:${s.carrierId}:${s.versionId}:${allBranches}`)
+    .join("|");
+  /** Tabelas cuja guia 8 dá o prazo do participante (só cadastradas). */
+  const leadTables = (s: BidSlot): AuditVersion[] => {
+    if (s.kind !== "cadastrada" || !s.carrierId) return [];
+    if (allBranches) return carrierTables(data.versions, s.carrierId, today);
+    const v = data.versions.find((x) => x.id === s.versionId);
+    return v ? [v] : [];
+  };
+  /** Prazo do CT-e pela guia 8 da tabela do participante na filial do CT-e. */
+  const leadOfCte = (r: CteRecord, tables: AuditVersion[]) => {
+    const own =
+      tables.length === 1
+        ? tables[0]
+        : r.source
+          ? tables.find((t) => t.branch_id === tariffRoute(data, r.source!).branch?.id)
+          : undefined;
+    return own ? cteLeadTime(r, leadTimesFromConfig(own.configuration), data) : null;
+  };
   const slotLead = useMemo(() => {
     const out = new Map<BidSlotKey, { avg: number; known: number; byCte: boolean } | null>();
     for (const s of slots) {
-      const v =
-        s.kind === "cadastrada" && s.versionId
-          ? data.versions.find((x) => x.id === s.versionId)
-          : undefined;
-      const list = v ? leadTimesFromConfig(v.configuration) : [];
-      if (!list.length) {
+      const tables = leadTables(s);
+      const all = tables.flatMap((t) => leadTimesFromConfig(t.configuration));
+      if (!all.length) {
         out.set(s.key, null);
         continue;
       }
       const values = scenario.length
-        ? scenario.map((r) => cteLeadTime(r, list, data)).filter((d): d is number => d !== null)
-        : list.map((e) => e.days);
+        ? scenario.map((r) => leadOfCte(r, tables)).filter((d): d is number => d !== null)
+        : all.map((e) => e.days);
       out.set(
         s.key,
         values.length
@@ -428,7 +490,7 @@ export function BidWorkspace() {
       version: o.version,
       i: slots.findIndex((s) => s.key === o.slot.key),
     }))
-    .filter((x): x is { slot: BidSlot; result: SlotResult; version: AuditVersion; i: number } =>
+    .filter((x): x is { slot: BidSlot; result: SlotResult; version: AuditVersion[]; i: number } =>
       Boolean(x.result && x.version),
     );
   const noteOf = (x: (typeof active)[number]) => ({
@@ -489,30 +551,31 @@ export function BidWorkspace() {
 
   // Análise para aprovação: monta os cenários (pago hoje, propostas e decisão) sob demanda.
   const openReport = () => {
-    if (!branch || !scenario.length || !active.length) return;
+    if (!hasBase || !scenario.length || !active.length) return;
     const index = new Map(scenario.map((r, i) => [r, i]));
-    // Prazo atual: lista de prazos da tabela vigente da transportadora que levou o CT-e.
+    // Prazo atual: lista de prazos da tabela vigente da transportadora que levou o CT-e, na
+    // filial do CT-e.
     const listOf = new Map<string, LeadTimeEntry[]>();
-    const currentList = (cnpj: string | undefined) => {
-      const key = digits(cnpj);
+    const currentList = (r: CteRecord) => {
+      const cnpj = digits(r.source?.carrierCnpj);
+      const branchOf = r.source ? tariffRoute(data, r.source).branch?.id : undefined;
+      const key = `${cnpj}|${branchOf ?? ""}`;
       if (!listOf.has(key)) {
-        const carrier = data.carriers.find((c) => digits(c.cnpj) === key);
+        const carrier = data.carriers.find((c) => digits(c.cnpj) === cnpj);
         const own = carrier ? versions.filter((v) => v.carrier_id === carrier.id) : [];
-        const v = own.find((x) => x.branch_id === branch.id) ?? own[0];
+        const v = own.find((x) => x.branch_id === branchOf) ?? own[0];
         listOf.set(key, v ? leadTimesFromConfig(v.configuration) : []);
       }
       return listOf.get(key)!;
     };
-    const currentLeads = scenario.map((r) =>
-      cteLeadTime(r, currentList(r.source?.carrierCnpj), data),
-    );
-    // Prazo do participante: guia 8 da tabela cadastrada; sem ela, em branco.
+    const currentLeads = scenario.map((r) => cteLeadTime(r, currentList(r), data));
+    // Prazo do participante: guia 8 da tabela cadastrada (na filial do CT-e); sem ela, em branco.
     const slotLeads = new Map(
       active.map((x) => {
-        const list =
-          x.slot.kind === "cadastrada" ? leadTimesFromConfig(x.version.configuration) : [];
-        const days = scenario.map((r) => (list.length ? cteLeadTime(r, list, data) : null));
-        const source = list.length ? "tabela (guia 8)" : "sem tabela de prazos";
+        const tables = leadTables(x.slot);
+        const has = tables.some((t) => leadTimesFromConfig(t.configuration).length);
+        const days = scenario.map((r) => (has ? leadOfCte(r, tables) : null));
+        const source = has ? "tabela (guia 8)" : "sem tabela de prazos";
         return [x.slot.key, { days, source }];
       }),
     );
@@ -589,9 +652,9 @@ export function BidWorkspace() {
     setReport({
       suggestedKind: sameCarrier ? "reajuste" : "bid",
       suggestedHeading: sameCarrier
-        ? `${carrierName(active[0]!.slot.carrierId)} · ${branch.name}`
-        : `${branch.name}${leg !== "todos" ? ` · ${leg}` : ""}`,
-      branch: branch.name,
+        ? `${carrierName(active[0]!.slot.carrierId)} · ${branchLabel}`
+        : `${branchLabel}${leg !== "todos" ? ` · ${leg}` : ""}`,
+      branch: branchLabel,
       from: period.from,
       to: period.to,
       months,
@@ -657,7 +720,7 @@ export function BidWorkspace() {
       ];
     });
     download(
-      `bid_${branch?.name ?? "filial"}_${period.from}_a_${period.to}.xlsx`,
+      `bid_${allBranches ? "todas-filiais" : (branch?.name ?? "filial")}_${period.from}_a_${period.to}.xlsx`,
       [header, ...rows],
       [26, 12, 16, ...active.flatMap(() => [20, 14]), 24],
     );
@@ -667,8 +730,8 @@ export function BidWorkspace() {
     ? "Entre para usar o BID."
     : !data.roles.length
       ? "Acesso pendente de autorização do administrador."
-      : !branch
-        ? "Escolha a filial de origem no cenário."
+      : !hasBase
+        ? "Escolha a filial de origem (ou todas as filiais) no cenário."
         : query.isFetching
           ? "Buscando os CT-es do período…"
           : query.error
@@ -735,18 +798,31 @@ export function BidWorkspace() {
                   </label>
                   <label className="bid-field">
                     <span>Tabela</span>
-                    <select
-                      value={s.versionId}
-                      disabled={!s.carrierId}
-                      onChange={(e) => updateSlot(s.key, { versionId: e.target.value })}
-                    >
-                      {!carrierVersions.length && <option value="">Sem tabela cadastrada</option>}
-                      {carrierVersions.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {versionLabel(v)}
+                    {allBranches ? (
+                      <select
+                        disabled
+                        title="Em todas as filiais, cada CT-e usa a tabela vigente da transportadora na filial dele."
+                      >
+                        <option>
+                          {s.carrierId
+                            ? `Todas as tabelas vigentes (${carrierTables(data.versions, s.carrierId, today).length})`
+                            : "Todas as tabelas vigentes"}
                         </option>
-                      ))}
-                    </select>
+                      </select>
+                    ) : (
+                      <select
+                        value={s.versionId}
+                        disabled={!s.carrierId}
+                        onChange={(e) => updateSlot(s.key, { versionId: e.target.value })}
+                      >
+                        {!carrierVersions.length && <option value="">Sem tabela cadastrada</option>}
+                        {carrierVersions.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {versionLabel(v)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </label>
                   {s.carrierId && (
                     <div className="bid-info">
@@ -916,6 +992,7 @@ export function BidWorkspace() {
             <span>Filial de origem</span>
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
               <option value="">Escolha…</option>
+              <option value={ALL_BRANCHES}>Todas as filiais</option>
               {data.branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -1059,8 +1136,8 @@ export function BidWorkspace() {
     metric === "nf" ? pct(v, 2) : metric === "kg" ? `R$ ${dec(v)}` : fmtBrl(v);
 
   const noData = !scenario.length || !active.length;
-  const emptyNote = !branch
-    ? "Escolha a filial no cenário (etapa 2)."
+  const emptyNote = !hasBase
+    ? "Escolha a filial (ou todas as filiais) no cenário (etapa 2)."
     : !scenario.length
       ? status || "Sem CT-es no cenário."
       : "Complete ao menos um participante (etapa 1).";
@@ -1443,7 +1520,7 @@ export function BidWorkspace() {
       .filter((v): v is { lane: Lane; gap: number; pct: number } => Boolean(v))
       .sort((a, b) => b.gap - a.gap);
   const counterText = counter
-    ? `Prezados, agradecemos a proposta. Para seguir no BID de frete da ${branch?.name ?? "filial"} (${fmtInt(scenario.length / months)} CT-es/mês), precisamos de uma redução de ${pct(((comparable(counter.result) - bestTotal) / comparable(counter.result)) * 100)} no custo total, principalmente nas rotas indicadas na planilha anexa. Aguardamos a nova rodada.`
+    ? `Prezados, agradecemos a proposta. Para seguir no BID de frete da ${allBranches ? "rede (todas as filiais)" : (branch?.name ?? "filial")} (${fmtInt(scenario.length / months)} CT-es/mês), precisamos de uma redução de ${pct(((comparable(counter.result) - bestTotal) / comparable(counter.result)) * 100)} no custo total, principalmente nas rotas indicadas na planilha anexa. Aguardamos a nova rodada.`
     : "";
 
   const stepNegotiation = noData ? (
@@ -1664,6 +1741,178 @@ export function BidWorkspace() {
   );
 
   /* ------------------------------ Etapa 5 ------------------------------ */
+  /* ------------------- Negociação de reajuste → Saving ------------------- */
+  // Mesma transportadora cadastrada em dois ou mais participantes: um com o reajuste pedido e
+  // outro com o negociado. A diferença entre os dois, levada a 12 meses, é o saving.
+  const negotiationSlots =
+    active.length >= 2 &&
+    active.every(
+      (x) => x.slot.kind === "cadastrada" && x.slot.carrierId === active[0]!.slot.carrierId,
+    )
+      ? active
+      : [];
+  const byAdjust = [...negotiationSlots].sort(
+    (a, b) => (toNum(b.slot.adjustPct) ?? 0) - (toNum(a.slot.adjustPct) ?? 0),
+  );
+  const pedidoX =
+    negotiationSlots.find((x) => x.slot.key === negotiation.pedido) ?? byAdjust[0] ?? null;
+  const negociadoX =
+    negotiationSlots.find((x) => x.slot.key === negotiation.negociado) ??
+    byAdjust[byAdjust.length - 1] ??
+    null;
+  const pedPct = pedidoX ? (toNum(pedidoX.slot.adjustPct) ?? 0) : 0;
+  const negPct = negociadoX ? (toNum(negociadoX.slot.adjustPct) ?? 0) : 0;
+  const negotiationSaving =
+    pedidoX && negociadoX
+      ? monthly(comparable(pedidoX.result) - comparable(negociadoX.result)) * 12
+      : 0;
+  const sameTaxes =
+    pedidoX &&
+    negociadoX &&
+    pedidoX.slot.adjustScope === negociadoX.slot.adjustScope &&
+    (pedidoX.slot.adjustScope === "linear" ||
+      [...pedidoX.slot.adjustFees].sort().join() === [...negociadoX.slot.adjustFees].sort().join());
+  const negotiationProblem =
+    !pedidoX || !negociadoX
+      ? "Escolha o participante do pedido e o do negociado."
+      : pedidoX.slot.key === negociadoX.slot.key
+        ? "O pedido e o negociado precisam ser participantes diferentes."
+        : negPct > pedPct
+          ? "O reajuste negociado não pode ser maior que o pedido."
+          : negPct < 0 || pedPct > 100
+            ? "O Saving registra reajustes de 0% a 100%; para redução de tabela, use BID ou troca."
+            : !sameTaxes
+              ? "Use o mesmo tipo de reajuste e as mesmas taxas no pedido e no negociado."
+              : "";
+  const registerNegotiation = async () => {
+    if (!pedidoX || !negociadoX || negotiationProblem) return;
+    setRegistering(true);
+    setNegotiationMsg(null);
+    try {
+      const s = negociadoX.slot;
+      await saveInitiative({
+        data: {
+          kind: "reajuste",
+          name: `Reajuste ${carrierName(s.carrierId)}: pedido ${pct(pedPct)} → negociado ${pct(negPct)}${allBranches ? "" : ` · ${branchLabel}`}`.slice(
+            0,
+            160,
+          ),
+          branch_id: branch?.id ?? null,
+          carrier_from_id: s.carrierId,
+          carrier_to_id: s.carrierId,
+          requested_pct: pedPct,
+          negotiated_pct: negPct,
+          scope: s.adjustScope,
+          fees: s.adjustScope === "nao_linear" ? s.adjustFees : null,
+          start_on: negotiation.start,
+          projected_12m: Math.round(negotiationSaving * 100) / 100,
+          base_ctes: scenario.length,
+          base_cost: Math.round(monthly(paidTotal) * 12 * 100) / 100,
+          notes: `Simulado no BID (${dateBr(period.from)} a ${dateBr(period.to)}, ${branchLabel}).`,
+        },
+      });
+      await queryClient.invalidateQueries({ queryKey: ["saving-initiatives"] });
+      setNegotiationMsg({ tone: "ok", text: "Negociação registrada no Saving." });
+    } catch (e) {
+      setNegotiationMsg({ tone: "error", text: errorMessage(e) });
+    } finally {
+      setRegistering(false);
+    }
+  };
+  const negotiationPanel = negotiationSlots.length ? (
+    <Panel
+      title="Negociação de reajuste"
+      sub="Mesma transportadora com o reajuste pedido e o negociado: registre a economia no Saving"
+    >
+      <div className="bid-filters">
+        <label className="bid-field">
+          <span>Reajuste pedido</span>
+          <select
+            value={pedidoX?.slot.key ?? ""}
+            onChange={(e) =>
+              setNegotiation((n) => ({ ...n, pedido: e.target.value as BidSlotKey }))
+            }
+          >
+            {negotiationSlots.map((x) => (
+              <option key={x.slot.key} value={x.slot.key}>
+                Participante {x.i + 1} · {x.slot.adjustPct || "0"}%
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="bid-field">
+          <span>Reajuste negociado</span>
+          <select
+            value={negociadoX?.slot.key ?? ""}
+            onChange={(e) =>
+              setNegotiation((n) => ({ ...n, negociado: e.target.value as BidSlotKey }))
+            }
+          >
+            {negotiationSlots.map((x) => (
+              <option key={x.slot.key} value={x.slot.key}>
+                Participante {x.i + 1} · {x.slot.adjustPct || "0"}%
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="bid-field">
+          <span>Início da vigência</span>
+          <input
+            type="date"
+            value={negotiation.start}
+            onChange={(e) => setNegotiation((n) => ({ ...n, start: e.target.value }))}
+          />
+        </label>
+      </div>
+      <div className="bid-summary">
+        <span>
+          Pedido<b>{pct(pedPct)}</b>
+        </span>
+        <span>
+          Negociado<b>{pct(negPct)}</b>
+        </span>
+        <span>
+          Economia em 12 meses<b>{fmtBrl(negotiationSaving)}</b>
+        </span>
+        <span>
+          Aumento aceito em 12 meses
+          <b>
+            {negociadoX ? fmtBrl(monthly(comparable(negociadoX.result) - paidTotal) * 12) : "—"}
+          </b>
+        </span>
+      </div>
+      <p className="bid-note">
+        Economia = custo com o pedido − custo com o negociado, nos CT-es do cenário ({branchLabel}),
+        levada a 12 meses. O aumento aceito (negociado − pago hoje) não é saving.
+        {negotiationProblem && ` ${negotiationProblem}`}
+      </p>
+      {negotiationMsg && (
+        <p className={`bid-note ${negotiationMsg.tone === "error" ? "bid-down" : "bid-up"}`}>
+          {negotiationMsg.text}
+        </p>
+      )}
+      <div className="bid-actions">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={
+            !initiativesAvailable || !canWrite || Boolean(negotiationProblem) || registering
+          }
+          title={
+            !initiativesAvailable
+              ? "Aguardando a tabela de iniciativas no banco"
+              : !canWrite
+                ? "Seu perfil não pode registrar"
+                : negotiationProblem || undefined
+          }
+          onClick={() => void registerNegotiation()}
+        >
+          {registering ? "Registrando…" : "Registrar negociação no Saving"}
+        </button>
+      </div>
+    </Panel>
+  ) : null;
+
   const stepDecision = noData ? (
     <div className="panel">
       <div className="panel-body empty">{emptyNote}</div>
@@ -1814,6 +2063,7 @@ export function BidWorkspace() {
           </div>
         </div>
       </Panel>
+      {negotiationPanel}
     </>
   );
 
