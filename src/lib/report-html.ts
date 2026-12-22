@@ -201,7 +201,13 @@ export const card = (title: string, sub: string, body: string, cls = "") =>
 export const verdict = (title: string, items: string[]) =>
   `<section class="card lado veredito"><div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg></div><div><h2>${title}</h2><ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul></div></section>`;
 
-export type Series = { name: string; sub?: string; color: string };
+export type Series = { name: string; sub?: string; color: string; hatch?: boolean | undefined };
+
+/** Fundo da amostra/barra: cor sólida ou, com hachura, listras da cor (segunda marca). */
+const swatch = (color: string, hatch?: boolean) =>
+  hatch
+    ? `background:repeating-linear-gradient(135deg,${color} 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1.5px ${color}`
+    : `background:${color}`;
 
 /** Tabela com indicadores nas linhas e cenários nas colunas. */
 export function scenarioTable<T extends Series>(
@@ -209,7 +215,7 @@ export function scenarioTable<T extends Series>(
   rows: ({ group: string } | { label: string; strong?: boolean; cell: (c: T) => string })[],
   highlight?: T,
 ) {
-  const head = `<tr><th>Indicador</th>${cols.map((c) => `<th class="r ${c === highlight ? "dest" : ""}"><span class="sw" style="background:${c.color}"></span>${esc(c.name)}${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ""}</th>`).join("")}</tr>`;
+  const head = `<tr><th>Indicador</th>${cols.map((c) => `<th class="r ${c === highlight ? "dest" : ""}"><span class="sw" style="${swatch(c.color, c.hatch)}"></span>${esc(c.name)}${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ""}</th>`).join("")}</tr>`;
   const body = rows
     .map((l) =>
       "group" in l
@@ -234,11 +240,19 @@ export function hbars<T extends Series>(
   const R = 110;
   const max = Math.max(...cols.map(value), 1e-9);
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">`;
+  // Hachura (participantes que repetem o tom): listras da cor em 135° com contorno.
+  s += `<defs>${cols
+    .map((c, i) =>
+      c.hatch
+        ? `<pattern id="hb${i}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" style="fill:${c.color}"/></pattern>`
+        : "",
+    )
+    .join("")}</defs>`;
   cols.forEach((c, i) => {
     const y = i * lh + 6;
     const w = Math.max(((W - L - R) * Math.max(value(c), 0)) / max, 1);
     s += `<text x="0" y="${y + 15}" class="rot">${esc(c.name.slice(0, 24))}</text><text x="0" y="${y + 29}">${esc((c.sub ?? "").slice(0, 28))}</text>`;
-    s += `<rect x="${L}" y="${y + 4}" width="${w}" height="22" rx="4" style="fill:${c.color}"><title>${esc(c.name)}: ${fmt(value(c))}</title></rect>`;
+    s += `<rect x="${L}" y="${y + 4}" width="${w}" height="22" rx="4" style="fill:${c.hatch ? `url(#hb${i})` : c.color}${c.hatch ? `;stroke:${c.color};stroke-width:1.5` : ""}"><title>${esc(c.name)}: ${fmt(value(c))}</title></rect>`;
     s += `<text x="${L + w + 8}" y="${y + 15}" class="rot">${fmt(value(c))}</text><text x="${L + w + 8}" y="${y + 29}">${note(c)}</text>`;
   });
   return `${s}</svg>`;
@@ -318,8 +332,10 @@ function niceStep(raw: number) {
 export const axisLabel = (v: number) =>
   Math.abs(v) >= 1000 ? `${n1(v / 1000).replace(/,0$/, "")} mil` : n0(v);
 
-export const legend = (items: { name: string; color: string; line?: boolean; hatch?: boolean }[]) =>
-  `<div class="legenda">${items.map((i) => `<span><i class="${i.line ? "l" : ""} ${i.hatch ? "h" : ""}" style="background:${i.color}"></i>${esc(i.name)}</span>`).join("")}</div>`;
+export const legend = (
+  items: { name: string; color: string; line?: boolean; hatch?: boolean; dashed?: boolean }[],
+) =>
+  `<div class="legenda">${items.map((i) => `<span><i class="${i.line ? "l" : ""} ${i.hatch ? "h" : ""}" style="${i.dashed ? `background:repeating-linear-gradient(90deg,${i.color} 0 5px,transparent 5px 9px)` : `background:${i.color}`}"></i>${esc(i.name)}</span>`).join("")}</div>`;
 
 /** Bloco de decisão do gestor (preenchível no navegador e na impressão). */
 export const decision = (options: string[], responsible: string) =>

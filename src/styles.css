@@ -6145,8 +6145,9 @@ tr.cte-alert td button {
 }
 
 /* =====================================================================
-   BID de frete (aba BID): comparativo entre até 3 transportadoras.
-   Cor de cada participante: Azul, Azul médio e Cinza escuro (Verde = melhor).
+   BID de frete (aba BID): comparativo entre até 6 transportadoras.
+   Cor de cada participante: Azul, Azul médio e Cinza escuro (Verde = melhor);
+   do 4º ao 6º os tons se repetem com hachura (e tracejado nas linhas).
    ===================================================================== */
 .bid-p1 {
   --bid-c: var(--azul);
@@ -6157,11 +6158,32 @@ tr.cte-alert td button {
 .bid-p3 {
   --bid-c: var(--cinza, #4b4f54);
 }
-.theme-dark .bid-p1 {
+.bid-p4 {
+  --bid-c: var(--azul);
+}
+.bid-p5 {
+  --bid-c: #668a9e;
+}
+.bid-p6 {
+  --bid-c: var(--cinza, #4b4f54);
+}
+.theme-dark .bid-p1,
+.theme-dark .bid-p4 {
   --bid-c: #ccd8df;
 }
-.theme-dark .bid-p3 {
+.theme-dark .bid-p3,
+.theme-dark .bid-p6 {
   --bid-c: #9aa2a5;
+}
+/* Participantes 4 a 6 repetem os tons: hachura nas marcas de área e tracejado nas linhas. */
+:is(.bid-p4, .bid-p5, .bid-p6) .bid-dot,
+:is(.bid-p4, .bid-p5, .bid-p6).bid-slot:before,
+.app.dash :is(.bid-p4, .bid-p5, .bid-p6).insight.bid-target:before {
+  background: repeating-linear-gradient(135deg, var(--bid-c) 0 3px, transparent 3px 6px);
+  box-shadow: inset 0 0 0 1.5px var(--bid-c);
+}
+.bid-line:is(.bid-p4, .bid-p5, .bid-p6) {
+  stroke-dasharray: 7 4;
 }
 .bid-dot {
   display: inline-block;

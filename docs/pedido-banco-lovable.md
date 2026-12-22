@@ -83,7 +83,7 @@ A aba BID calcula tudo na tela; hoje rodadas e decisão ficam só na memória e 
   `approved_by uuid null references auth.users`, `approved_at timestamptz null`,
   `created_by uuid not null default auth.uid()`, `created_at`/`updated_at timestamptz not null default now()`.
 - Tabela `public.bid_participants`: `id uuid pk`, `bid_id uuid not null references bids on delete cascade`,
-  `slot smallint not null` check `between 1 and 3`, `kind text not null` check `in ('cadastrada','proposta')`,
+  `slot smallint not null` check `between 1 and 6`, `kind text not null` check `in ('cadastrada','proposta')`,
   `carrier_id uuid null references carriers`, `version_id uuid null references freight_table_versions`,
   `name text not null`, `cnpj text null` check `cnpj ~ '^\d{14}$'`, `offer jsonb not null`
   (ajuste, tipo de reajuste linear/não linear e taxas reajustadas, valores alterados e faixas), `sla numeric null` check `sla between 0 and 100`
