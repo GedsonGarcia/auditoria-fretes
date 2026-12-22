@@ -8,6 +8,7 @@ import {
   emptySlot,
   groupLanes,
   offerVersion,
+  offerVersions,
   periodMonths,
   scores,
   slotResult,
@@ -117,6 +118,28 @@ describe("BID de frete", () => {
       "b1",
     );
     expect(bidCost(record, semGris, ctx)).toEqual({ status: "ok", value: 65 });
+  });
+
+  it("todas as filiais: cadastrada usa as tabelas vigentes de cada filial", () => {
+    const v2 = version({ id: "v2", branch_id: "b2" });
+    const all = context([version(), v2]);
+    all.branches.push({ id: "b2", cnpj: "11111111000191", name: "SP" });
+    const list = offerVersions(slot({ adjustPct: "-10" }), all.versions, {
+      branchIds: ["b1", "b2"],
+      day: "2026-11-01",
+    });
+    expect(list.map((v) => v.branch_id).sort()).toEqual(["b1", "b2"]);
+    expect(new Set(list.map((v) => v.carrier_id)).size).toBe(1);
+    // O CT-e da filial b1 é calculado pela tabela de b1, com o ajuste: igual à filial única.
+    expect(bidCost(record, list, all)).toEqual({ status: "ok", value: 61.2 });
+    const proposta = offerVersions(
+      slot({ kind: "proposta", name: "Nova", versionId: "" }),
+      all.versions,
+      { branchIds: ["b1", "b2"], day: "2026-11-01" },
+    );
+    expect(proposta.map((v) => v.branch_id)).toEqual(["b1", "b2"]);
+    const lanes = groupLanes([record], all, "uf", true);
+    expect(lanes[0]!.label).toMatch(/^ES → /);
   });
 
   it("reajuste não linear: só as taxas escolhidas recebem o ajuste", () => {

@@ -201,6 +201,17 @@ describe("Saving de frete", () => {
     expect(r.saving).toBe(5);
   });
 
+  it("simula o reajuste em tabela com mais de uma versão (tabela editada)", () => {
+    // v2 substitui v1 com a mesma vigência: só v2 entra, e o reajuste calcula os CT-es.
+    const v1 = version();
+    const v2 = version({ id: "v2", previous_version_id: "v1" });
+    const ctx = context([v1, v2]);
+    const tables = tablesFor(ctx, "c1", "b1", "2026-11-01");
+    expect(tables.map((v) => v.id)).toEqual(["v2"]);
+    const r = simulateAdjustment([record], tables, 10, 5, ["frete_peso"], ctx);
+    expect(r).toMatchObject({ ctes: 1, skipped: 0, atual: 68, pedido: 73 });
+  });
+
   it("compara duas transportadoras nos mesmos CT-es", () => {
     const base = tablesFor(ctx2, "c1", "b1", "2026-11-01");
     const novo = tablesFor(ctx2, "c2", "b1", "2026-11-01");

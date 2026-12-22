@@ -196,11 +196,15 @@ export function tablesFor(
   branchId: string | null,
   day: string,
 ): AuditVersion[] {
-  const mine = ctx.versions.filter(
-    (v) => v.carrier_id === carrierId && (!branchId || v.branch_id === branchId),
+  // Só a versão atual de cada tabela: as versões substituídas saem antes do reajuste, que troca
+  // os ids e impediria o motor de saber qual versão substituiu qual.
+  const mine = currentVersions(
+    ctx.versions.filter(
+      (v) => v.carrier_id === carrierId && (!branchId || v.branch_id === branchId),
+    ),
   );
   const onDay = mine.filter((v) => validOn(v, day));
-  const list = onDay.length ? onDay : currentVersions(mine);
+  const list = onDay.length ? onDay : mine;
   return list.map((v) => ({ ...v, valid_from: OPEN_FROM, valid_until: null }));
 }
 

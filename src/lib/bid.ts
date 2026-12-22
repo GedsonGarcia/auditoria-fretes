@@ -13,7 +13,7 @@ import {
   regionsToRecord,
   type RegionForm,
 } from "./table-regions";
-import { versionToForm } from "./table-versions";
+import { currentVersions, versionToForm } from "./table-versions";
 import { scaleConfiguration, selectedFields, type AdjustScope } from "./saving";
 
 /**
@@ -115,13 +115,14 @@ function adjustSlot(
 
 const BID_VALIDITY = "0001-01-01";
 
-/** Versão de tabela do participante, pronta para o motor da auditoria. */
-export function offerVersion(
+/** Tabela do participante a partir de uma tabela base (ou sem base), com o ajuste aplicado. */
+function fromBase(
   slot: BidSlot,
-  versions: AuditVersion[],
+  base: AuditVersion | undefined,
   branchId: string,
+  id: string,
+  carrierId: string,
 ): AuditVersion {
-  const base = versions.find((v) => v.id === slot.versionId);
   const form = base ? versionToForm(base) : null;
   const main = adjustSlot(form?.values ?? {}, form?.bands ?? [], slot);
   const regions: RegionForm[] = base
@@ -131,10 +132,9 @@ export function offerVersion(
       }))
     : [];
   const factor = 1 + (num(slot.adjustPct) ?? 0) / 100;
-  const id = `bid-${slot.key}`;
   return {
     id,
-    carrier_id: id,
+    carrier_id: carrierId,
     previous_version_id: null,
     created_at: "",
     branch_id: branchId,
@@ -153,6 +153,56 @@ export function offerVersion(
   };
 }
 
+/** Versão de tabela do participante numa filial, pronta para o motor da auditoria. */
+export function offerVersion(
+  slot: BidSlot,
+  versions: AuditVersion[],
+  branchId: string,
+): AuditVersion {
+  const id = `bid-${slot.key}`;
+  return fromBase(
+    slot,
+    versions.find((v) => v.id === slot.versionId),
+    branchId,
+    id,
+    id,
+  );
+}
+
+const validOn = (v: AuditVersion, day: string) =>
+  v.valid_from <= day && (!v.valid_until || v.valid_until >= day);
+
+/** Tabelas atuais da transportadora (todas as filiais e praças), vigentes no dia. */
+export function carrierTables(
+  versions: AuditVersion[],
+  carrierId: string,
+  day: string,
+): AuditVersion[] {
+  const mine = currentVersions(versions.filter((v) => v.carrier_id === carrierId));
+  const onDay = mine.filter((v) => validOn(v, day));
+  return onDay.length ? onDay : mine;
+}
+
+/**
+ * Tabelas do participante. Numa filial: a tabela escolhida (ou a proposta) nessa filial.
+ * Em todas as filiais: a cadastrada usa todas as tabelas vigentes da transportadora, cada uma
+ * na sua filial; a proposta vale igual em todas as filiais. O ajuste vale para todas.
+ */
+export function offerVersions(
+  slot: BidSlot,
+  versions: AuditVersion[],
+  target: { branchId: string } | { branchIds: string[]; day: string },
+): AuditVersion[] {
+  if ("branchId" in target) return [offerVersion(slot, versions, target.branchId)];
+  const carrier = `bid-${slot.key}`;
+  if (slot.kind === "cadastrada")
+    return carrierTables(versions, slot.carrierId, target.day).map((base) =>
+      fromBase(slot, base, base.branch_id, `${carrier}-${base.id}`, carrier),
+    );
+  const base = versions.find((v) => v.id === slot.versionId);
+  return target.branchIds.map((b) => fromBase(slot, base, b, `${carrier}-${b}`, carrier));
+}
+
 export type BidCost =
   | { status: "ok"; value: number }
   | { status: "uncovered"; reason: string }
@@ -163,18 +213,20 @@ const COVERAGE_GAPS = ["nenhuma praça", "sem tabela", "mais de uma praça", "ma
 /** Custo do CT-e pela tabela do participante (mesmo cálculo da auditoria). */
 export function bidCost(
   record: CteRecord,
-  version: AuditVersion,
+  version: AuditVersion | AuditVersion[],
   ctx: AuditContext,
   label = "Participante",
 ): BidCost {
+  const list = Array.isArray(version) ? version : [version];
+  if (!list.length) return { status: "uncovered", reason: "sem tabela vigente" };
   // CNPJ fictício só para o motor ligar o CT-e à tabela do participante.
   const fake = "00000000000000";
   const audited = auditCte(
     record.source ? { ...record, source: { ...record.source, carrierCnpj: fake } } : record,
     {
       ...ctx,
-      carriers: [{ id: version.carrier_id, cnpj: fake, legal_name: label, display_name: label }],
-      versions: [version],
+      carriers: [{ id: list[0]!.carrier_id, cnpj: fake, legal_name: label, display_name: label }],
+      versions: list,
     },
   );
   if (audited.audited.status === "informed") return { status: "ok", value: audited.audited.value };
@@ -194,22 +246,28 @@ export const inScenario = (r: CteRecord) =>
 export type LaneMode = "uf" | "cidade";
 export type Lane = { key: string; label: string; records: CteRecord[] };
 
-/** Agrupa os CT-es pela outra ponta da rota (destino na saída, origem na entrada). */
+/**
+ * Agrupa os CT-es pela outra ponta da rota (destino na saída, origem na entrada). Com
+ * `byBranch` (todas as filiais), a rota começa pela filial: "ES → SP".
+ */
 export function groupLanes(
   records: CteRecord[],
   ctx: Pick<AuditContext, "branches">,
   mode: LaneMode,
+  byBranch = false,
 ): Lane[] {
   const lanes = new Map<string, Lane>();
   for (const r of records) {
     if (!r.source) continue;
-    const { place } = tariffRoute(ctx, r.source);
+    const { place, branch } = tariffRoute(ctx, r.source);
     const uf = place.state.trim().toUpperCase() || "?";
     const city = place.city.trim().toUpperCase() || "?";
-    const key = mode === "uf" ? uf : `${uf}|${city}`;
+    const own = mode === "uf" ? uf : `${uf}|${city}`;
+    const key = byBranch ? `${branch?.id ?? "?"}>${own}` : own;
+    const ownLabel = mode === "uf" ? uf : `${uf} · ${city}`;
     const lane = lanes.get(key) ?? {
       key,
-      label: mode === "uf" ? uf : `${uf} · ${city}`,
+      label: byBranch ? `${branch?.name ?? "filial"} → ${ownLabel}` : ownLabel,
       records: [],
     };
     lane.records.push(r);
@@ -254,7 +312,7 @@ export const laneResult = (result: SlotResult, key: string): SlotLaneResult =>
 /** Resultado de um participante em todas as rotas do cenário. */
 export function slotResult(
   lanes: Lane[],
-  version: AuditVersion,
+  version: AuditVersion | AuditVersion[],
   ctx: AuditContext,
   label?: string,
 ): SlotResult {
@@ -344,11 +402,13 @@ export function scores(items: ScoreInput[], weights: ScoreWeights) {
 
 /** Valores de um componente na tabela do participante (padrão e praças), para comparar. */
 export function fieldRange(
-  version: AuditVersion,
+  version: AuditVersion | AuditVersion[],
   field: string,
 ): { min: number; max: number } | null {
-  const form = versionToForm(version);
-  const slots = [form.values, ...regionsFromVersion(version).map((r) => r.values)];
+  const slots = (Array.isArray(version) ? version : [version]).flatMap((v) => [
+    versionToForm(v).values,
+    ...regionsFromVersion(v).map((r) => r.values),
+  ]);
   const nums = slots
     .map((v) => (v[field] && !v[field]!.na ? num(v[field]!.value) : null))
     .filter((v): v is number => v !== null);
