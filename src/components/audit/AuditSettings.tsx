@@ -22,6 +22,7 @@ import { errorMessage } from "@/lib/audit-schemas";
 import { helpFor } from "@/lib/field-help";
 import { HelpLabel } from "./Help";
 import { PpvSettings } from "./PpvSettings";
+import { AdjustmentLimitSettings } from "./AdjustmentLimitSettings";
 
 const sections = [
   { id: "users", label: "Usuários", icon: Users },
@@ -333,6 +334,7 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
         <div className="settings-section">
           <h2>Parâmetros da auditoria</h2>
           <PpvSettings />
+          <AdjustmentLimitSettings />
           <div className="parameter-lines">
             <div>
               <b>Tabelas comerciais e regras de cálculo</b>

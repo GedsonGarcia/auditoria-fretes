@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Download, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuditData } from "./AuditData";
+import { useCteAdjustments } from "./useCteAdjustments";
 import { DualScroll } from "./DualScroll";
 import { useAuditSession } from "./AuditSession";
 import type { CteRecord } from "./cte-detail-data";
@@ -98,12 +99,13 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
     refetchOnWindowFocus: false,
   });
 
+  const adjustments = useCteAdjustments();
   const audited = useMemo(
     () =>
       linkInvoices(ctes.data?.records ?? [], data.items, data.invoices).map((r) =>
-        auditCte(r, data),
+        adjustments.apply(auditCte(r, data)),
       ),
-    [ctes.data, data],
+    [ctes.data, data, adjustments.apply],
   );
   const byKey = useMemo(() => new Map(audited.map((r) => [r.key, r])), [audited]);
   const derived = useMemo(() => deriveOccurrences(audited), [audited]);

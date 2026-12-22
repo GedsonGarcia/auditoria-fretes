@@ -83,7 +83,7 @@ A aba BID calcula tudo na tela; hoje rodadas e decisão ficam só na memória e 
   `approved_by uuid null references auth.users`, `approved_at timestamptz null`,
   `created_by uuid not null default auth.uid()`, `created_at`/`updated_at timestamptz not null default now()`.
 - Tabela `public.bid_participants`: `id uuid pk`, `bid_id uuid not null references bids on delete cascade`,
-  `slot smallint not null` check `between 1 and 3`, `kind text not null` check `in ('cadastrada','proposta')`,
+  `slot smallint not null` check `between 1 and 6`, `kind text not null` check `in ('cadastrada','proposta')`,
   `carrier_id uuid null references carriers`, `version_id uuid null references freight_table_versions`,
   `name text not null`, `cnpj text null` check `cnpj ~ '^\d{14}$'`, `offer jsonb not null`
   (ajuste, tipo de reajuste linear/não linear e taxas reajustadas, valores alterados e faixas), `sla numeric null` check `sla between 0 and 100`
@@ -158,4 +158,63 @@ nova vigência (o histórico não muda). O app precisa de:
   delete** (para alterar, cadastra-se nova vigência).
 - Função `public.audit_save_ppv_rule(item jsonb)` (security invoker): exige `audit_can_write()`,
   valida os checks acima, insere a linha e devolve o `id`.
+- Regenerar `src/integrations/supabase/types.ts`.
+
+## 8. Ajuste manual da auditoria (Auditoria de Faturas › Ver CT-es › detalhe do CT-e)
+
+Quando a tabela calcula **mais** do que o frete cobrado no CT-e e a diferença cabe no limite
+cadastrado em Configurações, quem tem perfil de escrita pode reduzir o valor calculado de
+componentes da decomposição, com justificativa obrigatória. Tudo é histórico (somente inserção):
+desfazer grava outro registro. O app precisa de:
+
+- Tabela `public.audit_adjustment_limits` (somente inserção):
+
+| coluna     | tipo                                       | regra                                          |
+| ---------- | ------------------------------------------ | ---------------------------------------------- |
+| id         | uuid primary key default gen_random_uuid() |                                                |
+| max_brl    | numeric(12,2) null                         | check `max_brl >= 0`; diferença máxima em R$   |
+| max_pct    | numeric(7,3) null                          | check `max_pct between 0 and 100`; % calculado |
+| valid_from | date not null                              | início da vigência                             |
+| notes      | text not null default ''                   | máx. 500 caracteres                            |
+| created_by | uuid not null default auth.uid()           |                                                |
+| created_at | timestamptz not null default now()         |                                                |
+
+Check `max_brl is not null or max_pct is not null`.
+
+- Tabela `public.cte_manual_adjustments` (somente inserção):
+
+| coluna           | tipo                                       | regra                                                 |
+| ---------------- | ------------------------------------------ | ----------------------------------------------------- |
+| id               | uuid primary key default gen_random_uuid() |                                                       |
+| cte_key          | text not null                              | check `cte_key ~ '^\d{44}$'`                          |
+| action           | text not null                              | check `action in ('ajuste','desfazer')`               |
+| components       | jsonb not null default '[]'                | lista `{name, calculated, adjusted}`                  |
+| audited_before   | numeric(14,2) not null                     | total calculado pela tabela                           |
+| audited_after    | numeric(14,2) not null                     | total depois do ajuste                                |
+| charged          | numeric(14,2) not null                     | frete cobrado no CT-e                                 |
+| reason           | text not null                              | check `char_length(trim(reason)) between 10 and 1000` |
+| created_by       | uuid not null default auth.uid()           |                                                       |
+| created_by_email | text not null                              | preenchido pela função com o e-mail de `auth.users`   |
+| created_at       | timestamptz not null default now()         |                                                       |
+
+- Índices: `cte_manual_adjustments (cte_key, created_at)` e
+  `audit_adjustment_limits (valid_from desc)`.
+- RLS ligado nas duas: select para `audit_can_read()`; insert só pelas funções abaixo
+  (`audit_can_write()`); **sem update e sem delete**.
+- Função `public.audit_save_adjustment_limit(item jsonb)` (security invoker): exige
+  `audit_can_write()`, valida os checks, insere e devolve o `id`.
+- Função `public.audit_save_cte_adjustment(item jsonb)` (security definer, `search_path` fixo):
+  exige `audit_can_write()` (senão erro `42501`); preenche `created_by = auth.uid()` e
+  `created_by_email` a partir de `auth.users`; para `action = 'ajuste'` confere, com erro `22023`
+  se falhar:
+  - `components` não vazio, cada item com `0 <= adjusted <= calculated`;
+  - `audited_after = audited_before − Σ(calculated − adjusted)` (tolerância R$ 0,01) e
+    `audited_after >= charged − 0,01`;
+  - `0 < audited_before − charged` e essa diferença dentro do limite vigente hoje em
+    `audit_adjustment_limits` (o de `valid_from` mais recente ≤ hoje): `<= max_brl` quando
+    houver e `<= audited_before × max_pct / 100` quando houver; sem limite vigente, recusa.
+
+  Para `action = 'desfazer'`, exige que o último registro do CT-e seja um `ajuste`. Insere e
+  devolve o `id`.
+
 - Regenerar `src/integrations/supabase/types.ts`.

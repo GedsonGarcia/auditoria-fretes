@@ -6145,8 +6145,9 @@ tr.cte-alert td button {
 }
 
 /* =====================================================================
-   BID de frete (aba BID): comparativo entre até 3 transportadoras.
-   Cor de cada participante: Azul, Azul médio e Cinza escuro (Verde = melhor).
+   BID de frete (aba BID): comparativo entre até 6 transportadoras.
+   Cor de cada participante: Azul, Azul médio e Cinza escuro (Verde = melhor);
+   do 4º ao 6º os tons se repetem com hachura (e tracejado nas linhas).
    ===================================================================== */
 .bid-p1 {
   --bid-c: var(--azul);
@@ -6157,11 +6158,32 @@ tr.cte-alert td button {
 .bid-p3 {
   --bid-c: var(--cinza, #4b4f54);
 }
-.theme-dark .bid-p1 {
+.bid-p4 {
+  --bid-c: var(--azul);
+}
+.bid-p5 {
+  --bid-c: #668a9e;
+}
+.bid-p6 {
+  --bid-c: var(--cinza, #4b4f54);
+}
+.theme-dark .bid-p1,
+.theme-dark .bid-p4 {
   --bid-c: #ccd8df;
 }
-.theme-dark .bid-p3 {
+.theme-dark .bid-p3,
+.theme-dark .bid-p6 {
   --bid-c: #9aa2a5;
+}
+/* Participantes 4 a 6 repetem os tons: hachura nas marcas de área e tracejado nas linhas. */
+:is(.bid-p4, .bid-p5, .bid-p6) .bid-dot,
+:is(.bid-p4, .bid-p5, .bid-p6).bid-slot:before,
+.app.dash :is(.bid-p4, .bid-p5, .bid-p6).insight.bid-target:before {
+  background: repeating-linear-gradient(135deg, var(--bid-c) 0 3px, transparent 3px 6px);
+  box-shadow: inset 0 0 0 1.5px var(--bid-c);
+}
+.bid-line:is(.bid-p4, .bid-p5, .bid-p6) {
+  stroke-dasharray: 7 4;
 }
 .bid-dot {
   display: inline-block;
@@ -8354,4 +8376,82 @@ li.acima .ppv-fill {
     grid-column: 1 / -1;
     order: 3;
   }
+}
+
+/* Ajuste manual da auditoria (detalhe do CT-e aberto pela fatura). */
+.adj-box {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--azul);
+  border-radius: 8px;
+  background: var(--panel, #fff);
+}
+.adj-box.small-note,
+.adj-box.square-notice {
+  border-left-color: var(--line);
+}
+.adj-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.adj-head svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.adj-done ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+.adj-form label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.adj-form textarea {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.adj-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.adj-input {
+  width: 110px;
+  padding: 4px 8px;
+  border: 1px solid var(--azul);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+.comparison-table th svg {
+  vertical-align: -3px;
+}
+.adj-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.adj-settings td .tag {
+  margin-left: 8px;
 }

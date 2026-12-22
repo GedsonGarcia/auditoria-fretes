@@ -18,13 +18,14 @@ import { COMMERCIAL_FIELDS, fieldUnit, type WeightBand } from "@/lib/freight-rul
 import { buildXlsx } from "@/lib/xlsx";
 import { leadTimesFromConfig, type LeadTimeEntry } from "@/lib/lead-times";
 import { CURRENT_COLOR, cteLeadTime, leadStats, type BidReportScenario } from "@/lib/bid-report";
-import { SERIES } from "@/lib/report-html";
 import { BidReportDialog, type BidReportBase } from "./BidReportDialog";
 import { FeePicker } from "./FeePicker";
 import { Help } from "./Help";
 import { SCOPE_NAMES, feeLabel, type AdjustScope } from "@/lib/saving";
 import {
   BID_MAX_SLOTS,
+  BID_SLOT_KEYS,
+  BID_SLOT_STYLE,
   DEFAULT_WEIGHTS,
   bidCost,
   comparable,
@@ -48,7 +49,7 @@ import {
 } from "@/lib/bid";
 
 /**
- * Aba BID: comparativo de frete entre até 3 transportadoras (tabelas cadastradas ou propostas
+ * Aba BID: comparativo de frete entre até 6 transportadoras (tabelas cadastradas ou propostas
  * novas). Cada proposta é calculada com o mesmo motor da auditoria sobre os CT-es reais da
  * filial no período. O BID ainda não é gravado: falta a estrutura no banco (pedido ao Lovable).
  */
@@ -59,13 +60,13 @@ type AllocMode = "rota" | "unica" | "manual";
 type Round = { label: string; totals: Partial<Record<BidSlotKey, number>> };
 
 const STEPS: { step: Step; name: string; hint: string }[] = [
-  { step: 1, name: "Participantes", hint: "até 3 transportadoras" },
+  { step: 1, name: "Participantes", hint: `até ${BID_MAX_SLOTS} transportadoras` },
   { step: 2, name: "Cenário", hint: "CT-es reais e rotas" },
   { step: 3, name: "Comparativo", hint: "custo, cobertura e nota" },
   { step: 4, name: "Negociação", hint: "rodadas e alvos" },
   { step: 5, name: "Decisão", hint: "alocação das rotas" },
 ];
-const KEYS: BidSlotKey[] = ["p1", "p2", "p3"];
+const KEYS: BidSlotKey[] = BID_SLOT_KEYS;
 /** Valor do seletor de filial para usar todas as filiais. */
 const ALL_BRANCHES = "*";
 const WEIGHT_NAMES: Record<keyof ScoreWeights, string> = {
@@ -620,14 +621,15 @@ export function BidWorkspace() {
         lead: leadStats(currentLeads, currentLeads),
         leadSource: "tabela atual (guia 8)",
       },
-      ...active.map((x, k) => ({
+      ...active.map((x) => ({
         id: x.slot.key,
         name: slotName(x.slot),
         sub:
           x.slot.kind === "cadastrada"
             ? `cadastrada · ${adjust(x.slot)}${slaOf(x.slot)}`
             : `proposta · ${adjust(x.slot)}${slaOf(x.slot)}`,
-        color: SERIES[k % SERIES.length]!,
+        color: BID_SLOT_STYLE[x.slot.key].color,
+        hatch: BID_SLOT_STYLE[x.slot.key].hatch,
         cost: comparable(x.result),
         covered: x.result.covered,
         chosen: single === x.slot.key,
@@ -2145,7 +2147,7 @@ export function BidWorkspace() {
     <>
       <SectionHead
         title="BID de Frete"
-        text="Compare até 3 transportadoras — cadastradas ou com proposta nova — calculando as tabelas sobre os CT-es reais da filial, negocie por rodadas e decida a alocação das rotas."
+        text="Compare até 6 transportadoras — cadastradas ou com proposta nova — calculando as tabelas sobre os CT-es reais da filial, negocie por rodadas e decida a alocação das rotas."
         actions={
           <div className="bid-actions">
             <button type="button" className="btn" disabled={noData} onClick={exportComparison}>

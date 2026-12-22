@@ -82,6 +82,8 @@ export type BidReportScenario = {
   name: string;
   sub: string;
   color: string;
+  /** Hachura/tracejado como segunda marca (participantes 4 a 6, que repetem os tons). */
+  hatch?: boolean;
   /** Total comparável no período: custo onde a tabela atende + pago hoje onde não atende. */
   cost: number;
   /** CT-es atendidos pela tabela. */
@@ -439,14 +441,19 @@ export function buildBidReport(input: BidReportInput): string {
       "Pago por mês no cenário e média mensal de cada cenário a partir do início",
       legend([
         { name: "Realizado", color: "#003A5D", line: true },
-        ...input.scenarios.map((s) => ({ name: s.name, color: s.color, line: true })),
+        ...input.scenarios.map((s) => ({
+          name: s.name,
+          color: s.color,
+          line: true,
+          dashed: Boolean(s.hatch),
+        })),
       ]) +
         monthLines(
           input.history.map((h) => ({ label: monthBr(h.month), value: h.paid })),
           input.scenarios.map((s) => ({
             color: s.color,
             value: s.cost / input.months,
-            dashed: Boolean(s.current),
+            dashed: Boolean(s.current || s.hatch),
           })),
           future,
           input.startOn ? dateBr(input.startOn) : future[0]!,

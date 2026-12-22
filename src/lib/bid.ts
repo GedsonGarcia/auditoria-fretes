@@ -17,14 +17,28 @@ import { currentVersions, versionToForm } from "./table-versions";
 import { scaleConfiguration, selectedFields, type AdjustScope } from "./saving";
 
 /**
- * BID de frete: compara até 3 transportadoras (tabelas cadastradas ou propostas novas)
+ * BID de frete: compara até 6 transportadoras (tabelas cadastradas ou propostas novas)
  * calculando cada uma com o mesmo motor da auditoria sobre os CT-es reais da filial.
  * Nada é estimado fora do motor: CT-e que a tabela não atende fica "sem cobertura" e entra
  * pelo valor pago hoje; CT-e sem dado para calcular fica "não calculado".
  */
 
-export const BID_MAX_SLOTS = 3;
-export type BidSlotKey = "p1" | "p2" | "p3";
+export const BID_MAX_SLOTS = 6;
+export type BidSlotKey = "p1" | "p2" | "p3" | "p4" | "p5" | "p6";
+export const BID_SLOT_KEYS: BidSlotKey[] = ["p1", "p2", "p3", "p4", "p5", "p6"];
+/**
+ * Cor fixa de cada participante (segue o participante, nunca a posição na lista). A marca tem
+ * três tons para participantes (o Verde é o "melhor"); do 4º ao 6º os tons se repetem com
+ * hachura nas barras e tracejado nas linhas, e o nome sempre acompanha a cor.
+ */
+export const BID_SLOT_STYLE: Record<BidSlotKey, { color: string; hatch: boolean }> = {
+  p1: { color: "#003A5D", hatch: false },
+  p2: { color: "#668A9E", hatch: false },
+  p3: { color: "#4B4F54", hatch: false },
+  p4: { color: "#003A5D", hatch: true },
+  p5: { color: "#668A9E", hatch: true },
+  p6: { color: "#4B4F54", hatch: true },
+};
 export type BidSlot = {
   key: BidSlotKey;
   /** Tabela cadastrada (com ajuste opcional) ou proposta nova. */

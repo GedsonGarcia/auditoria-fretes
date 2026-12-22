@@ -22,6 +22,7 @@ import {
   fmtInt,
 } from "./DashCharts";
 import { useAuditData } from "./AuditData";
+import { useCteAdjustments } from "./useCteAdjustments";
 import { useAuditSession } from "./AuditSession";
 import { cteHasAlert, formatFreight, type CteRecord } from "./cte-detail-data";
 import { listOverviewCtes } from "@/lib/cte-source.functions";
@@ -268,12 +269,13 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
     retry: false,
   });
 
+  const adjustments = useCteAdjustments();
   const all = useMemo(
     () =>
       linkInvoices(query.data?.records ?? [], data.items, data.invoices).map((r) =>
-        auditCte(r, data),
+        adjustments.apply(auditCte(r, data)),
       ),
-    [query.data, data],
+    [query.data, data, adjustments.apply],
   );
   const states = useMemo(() => branchStates(data.branches), [data.branches]);
   const branchIds = useMemo(
