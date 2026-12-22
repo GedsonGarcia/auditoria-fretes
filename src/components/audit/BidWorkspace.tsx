@@ -548,6 +548,13 @@ export function BidWorkspace() {
     return { lane, key, cost, paid: paidLane };
   });
   const allocTotal = allocation.reduce((t, a) => t + a.cost, 0);
+  /** Custo pela melhor de cada rota (rota sem cobertura fica com o pago hoje). */
+  const bestByLane = lanes.reduce((t, l) => {
+    const b = laneBest(l);
+    return t + (b.key ? b.value : lanePaid(l));
+  }, 0);
+  /** Diferença positiva (pago hoje − novo custo) é economia; negativa é aumento. */
+  const gainWord = (diff: number) => (diff >= 0 ? "Economia" : "Aumento");
 
   // Análise para aprovação: monta os cenários (pago hoje, propostas e decisão) sob demanda.
   const openReport = () => {
@@ -1189,25 +1196,15 @@ export function BidWorkspace() {
               {comparable(best.result) <= paidTotal ? "abaixo" : "acima"} do pago hoje)
             </h3>
             <p>
-              Economia de <b>{fmtBrl(monthly(paidTotal - comparable(best.result)))}/mês</b> (
-              <b>{fmtBrl(monthly(paidTotal - comparable(best.result)) * 12)}/ano</b>) com uma
-              vencedora única
+              {gainWord(paidTotal - comparable(best.result))} de{" "}
+              <b>{fmtBrl(Math.abs(monthly(paidTotal - comparable(best.result))))}/mês</b> (
+              <b>{fmtBrl(Math.abs(monthly(paidTotal - comparable(best.result)) * 12))}/ano</b>) com
+              uma vencedora única
               {best.result.covered < scenario.length &&
                 `; ${fmtInt(scenario.length - best.result.covered)} CT-e(s) sem cobertura entram pelo valor pago hoje`}
-              . Pela melhor de cada rota:{" "}
-              <b>
-                {fmtBrl(
-                  monthly(
-                    paidTotal -
-                      lanes.reduce((t, l) => {
-                        const b = laneBest(l);
-                        return t + (b.key ? b.value : lanePaid(l));
-                      }, 0),
-                  ),
-                )}
-                /mês
-              </b>
-              .{leader && ` Na nota ponderada, lidera ${slotName(leader.slot)}.`}
+              . Pela melhor de cada rota: {gainWord(paidTotal - bestByLane).toLowerCase()} de{" "}
+              <b>{fmtBrl(Math.abs(monthly(paidTotal - bestByLane)))}/mês</b>.
+              {leader && ` Na nota ponderada, lidera ${slotName(leader.slot)}.`}
               {calculating && " Recalculando…"}
             </p>
           </div>
@@ -1957,7 +1954,7 @@ export function BidWorkspace() {
                 <th>Transportadora</th>
                 <th className="num">Custo/mês</th>
                 <th className="num">Pago hoje/mês</th>
-                <th className="num">Economia</th>
+                <th className="num">Variação/mês</th>
               </tr>
             </thead>
             <tbody>
@@ -1997,8 +1994,14 @@ export function BidWorkspace() {
                   </td>
                   <td className="num">{fmtBrl(monthly(a.cost))}</td>
                   <td className="num">{fmtBrl(monthly(a.paid))}</td>
-                  <td className={`num ${a.paid - a.cost > 0 ? "bid-up" : ""}`}>
-                    {a.paid - a.cost > 0 ? `−${fmtBrl(monthly(a.paid - a.cost))}` : "—"}
+                  <td
+                    className={`num ${a.paid - a.cost > 0 ? "bid-up" : a.paid - a.cost < 0 ? "bid-down" : ""}`}
+                  >
+                    {a.paid - a.cost > 0
+                      ? `−${fmtBrl(monthly(a.paid - a.cost))}`
+                      : a.paid - a.cost < 0
+                        ? `+${fmtBrl(monthly(a.cost - a.paid))}`
+                        : "—"}
                   </td>
                 </tr>
               ))}
@@ -2013,14 +2016,17 @@ export function BidWorkspace() {
             Pago hoje/mês<b>{fmtBrl(monthly(paidTotal))}</b>
           </span>
           <span>
-            Economia mensal
+            {gainWord(paidTotal - allocTotal)} mensal
             <b className={paidTotal - allocTotal >= 0 ? "bid-up" : "bid-down"}>
-              {fmtBrl(monthly(paidTotal - allocTotal))} (
-              {pct(((paidTotal - allocTotal) / (paidTotal || 1)) * 100)})
+              {fmtBrl(Math.abs(monthly(paidTotal - allocTotal)))} (
+              {pct(Math.abs((paidTotal - allocTotal) / (paidTotal || 1)) * 100)})
             </b>
           </span>
           <span>
-            Em 12 meses<b>{fmtBrl(monthly(paidTotal - allocTotal) * 12)}</b>
+            {gainWord(paidTotal - allocTotal)} em 12 meses
+            <b className={paidTotal - allocTotal >= 0 ? "bid-up" : "bid-down"}>
+              {fmtBrl(Math.abs(monthly(paidTotal - allocTotal) * 12))}
+            </b>
           </span>
           <span>
             Transportadoras<b>{new Set(allocation.map((a) => a.key)).size}</b>
