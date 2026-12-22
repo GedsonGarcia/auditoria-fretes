@@ -807,9 +807,7 @@ export function BidWorkspace() {
                     tabIndex={-1}
                     className="bid-readonly"
                     value={slotLead.get(s.key) ? dec(slotLead.get(s.key)!.avg, 1) : ""}
-                    placeholder={
-                      s.kind === "cadastrada" && s.versionId ? "sem tabela" : ""
-                    }
+                    placeholder={s.kind === "cadastrada" && s.versionId ? "sem tabela" : ""}
                     title={
                       slotLead.get(s.key)?.byCte
                         ? `Média dos prazos da guia 8 nos destinos de ${fmtInt(slotLead.get(s.key)!.known)} CT-e(s) do cenário`
