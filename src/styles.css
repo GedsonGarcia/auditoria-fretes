@@ -8119,3 +8119,224 @@ td.diff-alert {
 .comm-card.is-na .comm-suffix {
   opacity: 0.55;
 }
+
+/* ---- PPV: cadastro em Configurações e validação nas faturas ---- */
+.ppv-settings {
+  margin: 8px 0 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.ppv-settings h3 {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.ppv-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 150px 120px 160px minmax(160px, 1.4fr);
+  gap: 12px;
+  align-items: start;
+  margin: 14px 0 10px;
+}
+.ppv-form .field select,
+.ppv-form .field input {
+  width: 100%;
+}
+.ppv-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ppv-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 8px;
+}
+.ppv-list-head select {
+  height: 36px;
+  min-width: 240px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--cartao, #fff);
+  color: inherit;
+}
+.ppv-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+tr.ppv-old td {
+  color: var(--muted);
+}
+.ppv-cell {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+}
+.invoice-ctes-alert.ppv-summary {
+  margin: 0 0 10px;
+}
+.invoice-ctes-alert.ppv-ok {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  background: var(--fundo-2, #eef1f2);
+  color: var(--texto, inherit);
+}
+.invoice-ctes-alert.ppv-over {
+  border-left: 3px solid var(--vermelho);
+}
+td.ppv-over-cell {
+  color: var(--vermelho);
+  font-weight: 700;
+}
+.theme-dark td.ppv-over-cell {
+  color: #ff5a6e;
+}
+@media (max-width: 1100px) {
+  .ppv-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- Visão Geral: frete × PPV por transportadora (barra com marcador) ---- */
+.ppv-panel {
+  margin-bottom: 18px;
+}
+.ppv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--texto-sec, var(--muted));
+}
+.ppv-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ppv-legend .sw {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+}
+.ppv-legend .sw.dentro {
+  background: var(--verde);
+}
+.ppv-legend .sw.acima {
+  background: var(--vermelho);
+}
+.ppv-legend .sw.marca {
+  width: 3px;
+  height: 14px;
+  border-radius: 1px;
+  background: var(--texto);
+}
+.ppv-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ppv-bullets li {
+  display: grid;
+  grid-template-columns: minmax(140px, 28%) minmax(0, 1fr) 150px 82px;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.ppv-bullets li:hover,
+.ppv-bullets li.on {
+  background: var(--softblue);
+}
+.ppv-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--texto);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ppv-track {
+  position: relative;
+  display: block;
+  height: 14px;
+  cursor: pointer;
+  background: linear-gradient(var(--line), var(--line)) left center / 100% 1px no-repeat;
+}
+.ppv-fill {
+  position: absolute;
+  inset: 2px auto 2px 0;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--verde);
+}
+li.acima .ppv-fill {
+  background: var(--vermelho);
+}
+.ppv-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 1px;
+  background: var(--texto);
+  box-shadow: 0 0 0 2px var(--approved-10, #fff);
+}
+.ppv-nums {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.ppv-nums small {
+  color: var(--texto-sec, var(--muted));
+}
+.ppv-chip {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ppv-chip.dentro {
+  background: #e3f4df;
+  color: #1f7a12;
+}
+.ppv-chip.acima {
+  background: #fde3e7;
+  color: #b00020;
+}
+.theme-dark .ppv-chip.dentro {
+  background: rgb(64 174 40 / 0.2);
+  color: #8fdc82;
+}
+.theme-dark .ppv-chip.acima {
+  background: rgb(255 90 110 / 0.18);
+  color: #ff9aa9;
+}
+@media (max-width: 800px) {
+  .ppv-bullets li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ppv-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}

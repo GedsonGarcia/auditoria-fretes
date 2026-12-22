@@ -21,6 +21,7 @@ import { CteImportStatusPanel } from "./CteImportStatusPanel";
 import { errorMessage } from "@/lib/audit-schemas";
 import { helpFor } from "@/lib/field-help";
 import { HelpLabel } from "./Help";
+import { PpvSettings } from "./PpvSettings";
 
 const sections = [
   { id: "users", label: "Usuários", icon: Users },
@@ -331,6 +332,7 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
       ) : section === "parameters" ? (
         <div className="settings-section">
           <h2>Parâmetros da auditoria</h2>
+          <PpvSettings />
           <div className="parameter-lines">
             <div>
               <b>Tabelas comerciais e regras de cálculo</b>

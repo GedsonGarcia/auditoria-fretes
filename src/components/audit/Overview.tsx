@@ -7,6 +7,9 @@ import { ChevronDown, Download, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionHead, TOPO_TOOLS_ID } from "./DashShell";
 import { Help, HelpLabel } from "./Help";
+import { PpvCarrierChart } from "./PpvCarrierChart";
+import { usePpvRules } from "./usePpvRules";
+import { fmtPct, invoicePpv, ppvByCarrier } from "@/lib/ppv";
 import {
   Donut,
   MonthColumns,
@@ -287,6 +290,28 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
     [all, carriers, ufs, branchIds, data.carriers, data.branches],
   );
   const stats = useMemo(() => overviewStats(records, period), [records, period]);
+  // % de frete × PPV por transportadora, recalculado a cada CT-e auditado que entra no filtro.
+  const ppv = usePpvRules();
+  const ppvCarriers = useMemo(
+    () => (ppv.available ? ppvByCarrier(records, ppv.rules, data.branches) : []),
+    [records, ppv.available, ppv.rules, data.branches],
+  );
+  const ppvTotal = useMemo(
+    () =>
+      invoicePpv(
+        ppvCarriers.length
+          ? ppvCarriers.map((c) => ({
+              status: c.status,
+              pct: c.pct,
+              limit: c.limit,
+              freight: c.freight,
+              merchandise: c.merchandise,
+              rule: null,
+            }))
+          : [],
+      ),
+    [ppvCarriers],
+  );
   const hero = useMemo(
     () => heroStats(records, period, todayBrasilia(), data.branches),
     [records, period, data.branches],
@@ -771,6 +796,40 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
               }))}
             />
           </div>
+        </div>
+      </div>
+
+      <div className="panel ppv-panel">
+        <div className="panel-head">
+          <div>
+            <div className="panel-title">
+              <HelpLabel
+                label="Frete × PPV por transportadora"
+                help="Barra: frete total ÷ valor da mercadoria dos CT-es do filtro. Traço: PPV cadastrado em Configurações (por filial e UF de destino, vigente na emissão), ponderado pela mercadoria. Atualiza conforme os CT-es são importados e auditados."
+              />
+            </div>
+            <div className="panel-sub">
+              {ppvCarriers.length
+                ? `No filtro: ${fmtPct(ppvTotal.pct)} de frete sobre a mercadoria para um PPV de ${fmtPct(ppvTotal.limit)} · ${ppvCarriers.filter((c) => c.status === "acima").length} de ${ppvCarriers.length} transportadora(s) acima · clique filtra, Ctrl+clique soma`
+                : "Percentual de frete sobre o preço de venda comparado com o PPV"}
+            </div>
+          </div>
+        </div>
+        <div className="panel-body">
+          <PpvCarrierChart
+            rows={ppvCarriers}
+            selected={selectedNames}
+            onPick={pickCarrier}
+            empty={
+              !ppv.available
+                ? ppv.loading
+                  ? "Carregando PPVs…"
+                  : "Cadastre o PPV em Configurações › Parametrizações para ver o comparativo."
+                : !loaded
+                  ? status || "—"
+                  : "Nenhum CT-e do filtro tem PPV cadastrado para a filial e a UF de destino."
+            }
+          />
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { cteHasAlert, formatFreight, type CteRecord } from "@/components/audit/cte-detail-data";
 import type { InvoiceCteSituation } from "./invoice-pending";
 import { CTE_NOT_IMPORTED } from "./invoice-sheet";
+import { ctePpvText, type CtePpv } from "./ppv";
 
 /**
  * Planilha dos CT-es de uma fatura (botão Ver CT-es): uma linha por CT-e, com os dados do XML,
@@ -26,6 +27,9 @@ export type InvoiceCteRow = {
   weight: string;
   freight: string;
   audited: string;
+  /** PPV do CT-e (% de frete sobre a mercadoria e limite), quando disponível. */
+  ppv: CtePpv | null;
+  ppvText: string;
   /** Descrição do alerta; vazio quando o CT-e confere com a tabela. */
   alert: string;
   record: CteRecord | null;
@@ -41,6 +45,7 @@ export const INVOICE_CTE_COLUMNS = [
   "Peso taxado",
   "Valor do frete",
   "Frete auditado",
+  "% frete / PPV",
   "Alerta",
 ] as const;
 
@@ -68,10 +73,12 @@ export function cteAlertText(record: CteRecord): string {
 export function buildInvoiceCteRows(
   items: ItemLike[],
   auditedByKey: Map<string, CteRecord> | null,
+  ppvByKey: Map<string, CtePpv> | null = null,
 ): InvoiceCteRow[] {
   const rows = items.map((item): InvoiceCteRow => {
     const situation = item.cte_situation ?? (item.cte_key ? "importado" : "nao_importado");
     const record = item.cte_key ? (auditedByKey?.get(item.cte_key) ?? null) : null;
+    const ppv = (item.cte_key && ppvByKey?.get(item.cte_key)) || null;
     if (record)
       return {
         id: item.id,
@@ -84,6 +91,8 @@ export function buildInvoiceCteRows(
         weight: taxedWeight(record),
         freight: formatFreight(record.freight),
         audited: formatFreight(record.audited),
+        ppv,
+        ppvText: ppv ? ctePpvText(ppv) : "",
         alert: cteAlertText(record),
         record,
       };
@@ -106,6 +115,8 @@ export function buildInvoiceCteRows(
       weight: "",
       freight: brl(item.charged_total),
       audited: auditedByKey ? "—" : "Auditando…",
+      ppv: null,
+      ppvText: "",
       alert,
       record: null,
     };
@@ -130,6 +141,7 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
       r.weight,
       r.freight,
       r.audited,
+      r.ppvText,
       r.alert,
     ]),
   ];
