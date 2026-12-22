@@ -66,7 +66,7 @@ const WEIGHT_NAMES: Record<keyof ScoreWeights, string> = {
   prazo: "Prazo de entrega",
   cobertura: "Cobertura",
   qualidade: "Qualidade",
-  condicoes: "Condições comerciais",
+  sla: "SLA (entregas no prazo)",
 };
 /** Componentes mostrados na comparação lado a lado. */
 const COMPARE_FIELDS = [
@@ -372,6 +372,44 @@ export function BidWorkspace() {
   );
   const calculating = deferredOffers !== offers || lanes !== liveLanes;
 
+  // Prazo médio pela tabela de prazos (guia 8) da tabela cadastrada escolhida. Com o cenário
+  // carregado, é a média dos prazos dos destinos dos CT-es; antes dele, a média da tabela.
+  // Sem tabela de prazos (ou proposta nova), fica em branco.
+  const leadKey = slots.map((s) => `${s.key}:${s.kind}:${s.versionId}`).join("|");
+  const slotLead = useMemo(() => {
+    const out = new Map<BidSlotKey, { avg: number; known: number; byCte: boolean } | null>();
+    for (const s of slots) {
+      const v =
+        s.kind === "cadastrada" && s.versionId
+          ? data.versions.find((x) => x.id === s.versionId)
+          : undefined;
+      const list = v ? leadTimesFromConfig(v.configuration) : [];
+      if (!list.length) {
+        out.set(s.key, null);
+        continue;
+      }
+      const values = scenario.length
+        ? scenario.map((r) => cteLeadTime(r, list, data)).filter((d): d is number => d !== null)
+        : list.map((e) => e.days);
+      out.set(
+        s.key,
+        values.length
+          ? {
+              avg: values.reduce((t, d) => t + d, 0) / values.length,
+              known: values.length,
+              byCte: scenario.length > 0,
+            }
+          : null,
+      );
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leadKey, scenario, data]);
+  const leadText = (key: BidSlotKey) => {
+    const l = slotLead.get(key);
+    return l ? `${dec(l.avg, 1)} dias` : "—";
+  };
+
   const quality = slots.map((s) => {
     if (s.kind !== "cadastrada" || !s.carrierId) return null;
     const c = data.carriers.find((x) => x.id === s.carrierId);
@@ -392,9 +430,9 @@ export function BidWorkspace() {
   const noteOf = (x: (typeof active)[number]) => ({
     comparable: comparable(x.result),
     coverage: scenario.length ? x.result.covered / scenario.length : 0,
-    leadTime: toNum(x.slot.leadTime),
-    quality: quality[x.i]?.note ?? toNum(x.slot.quality),
-    conditions: toNum(x.slot.conditions),
+    leadTime: slotLead.get(x.slot.key)?.avg ?? null,
+    quality: quality[x.i]?.note ?? null,
+    sla: toNum(x.slot.sla),
   });
   const notes = scores(active.map(noteOf), weights);
   const best = active.length
@@ -464,16 +502,13 @@ export function BidWorkspace() {
     const currentLeads = scenario.map((r) =>
       cteLeadTime(r, currentList(r.source?.carrierCnpj), data),
     );
-    // Prazo da proposta: guia 8 da tabela cadastrada; sem ela, o prazo médio informado no BID.
+    // Prazo do participante: guia 8 da tabela cadastrada; sem ela, em branco.
     const slotLeads = new Map(
       active.map((x) => {
-        const manual = toNum(x.slot.leadTime);
         const list =
           x.slot.kind === "cadastrada" ? leadTimesFromConfig(x.version.configuration) : [];
-        const days = scenario.map(
-          (r) => (list.length ? cteLeadTime(r, list, data) : null) ?? manual,
-        );
-        const source = list.length ? "tabela (guia 8)" : manual !== null ? "informado no BID" : "—";
+        const days = scenario.map((r) => (list.length ? cteLeadTime(r, list, data) : null));
+        const source = list.length ? "tabela (guia 8)" : "sem tabela de prazos";
         return [x.slot.key, { days, source }];
       }),
     );
@@ -492,6 +527,7 @@ export function BidWorkspace() {
       return !a || a.key === "atual" ? currentLeads[i]! : (slotLeads.get(a.key)?.days[i] ?? null);
     });
     const adjust = (s: BidSlot) => (toNum(s.adjustPct) ? `ajuste ${s.adjustPct}%` : "sem ajuste");
+    const slaOf = (s: BidSlot) => (toNum(s.sla) !== null ? ` · SLA ${s.sla}%` : "");
     const scenarios: BidReportScenario[] = [
       {
         id: "atual",
@@ -509,8 +545,8 @@ export function BidWorkspace() {
         name: slotName(x.slot),
         sub:
           x.slot.kind === "cadastrada"
-            ? `cadastrada · ${adjust(x.slot)}`
-            : `proposta · ${adjust(x.slot)}`,
+            ? `cadastrada · ${adjust(x.slot)}${slaOf(x.slot)}`
+            : `proposta · ${adjust(x.slot)}${slaOf(x.slot)}`,
         color: SERIES[k % SERIES.length]!,
         cost: comparable(x.result),
         covered: x.result.covered,
@@ -767,38 +803,36 @@ export function BidWorkspace() {
                 <label className="bid-field">
                   <span>Prazo médio (dias)</span>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={s.leadTime}
-                    onChange={(e) => updateSlot(s.key, { leadTime: e.target.value })}
+                    readOnly
+                    tabIndex={-1}
+                    className="bid-readonly"
+                    value={slotLead.get(s.key) ? dec(slotLead.get(s.key)!.avg, 1) : ""}
+                    placeholder={
+                      s.kind === "cadastrada" && s.versionId ? "sem tabela" : ""
+                    }
+                    title={
+                      slotLead.get(s.key)?.byCte
+                        ? `Média dos prazos da guia 8 nos destinos de ${fmtInt(slotLead.get(s.key)!.known)} CT-e(s) do cenário`
+                        : slotLead.get(s.key)
+                          ? "Média da tabela de prazos (guia 8). Com a filial escolhida, passa a ser a média nos destinos dos CT-es."
+                          : "Calculado pela tabela de prazos (guia 8) da tabela cadastrada. Sem tabela de prazos, fica em branco."
+                    }
                   />
                 </label>
                 <label className="bid-field">
-                  <span>Condições (0–10)</span>
+                  <span>SLA (% no prazo)</span>
                   <input
                     type="number"
                     min="0"
-                    max="10"
-                    step="0.5"
-                    value={s.conditions}
-                    onChange={(e) => updateSlot(s.key, { conditions: e.target.value })}
+                    max="100"
+                    step="0.1"
+                    placeholder="opcional"
+                    title="Percentual de entregas no prazo acordado com a transportadora (opcional)"
+                    value={s.sla}
+                    onChange={(e) => updateSlot(s.key, { sla: e.target.value })}
                   />
                 </label>
               </div>
-              {!q && (
-                <label className="bid-field">
-                  <span>Qualidade informada (0–10, sem histórico)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="10"
-                    step="0.5"
-                    value={s.quality}
-                    onChange={(e) => updateSlot(s.key, { quality: e.target.value })}
-                  />
-                </label>
-              )}
               <details className="bid-details" open={s.kind === "proposta" && !s.versionId}>
                 <summary>
                   {s.kind === "proposta"
@@ -1118,7 +1152,7 @@ export function BidWorkspace() {
                   </b>
                 </span>
                 <span>
-                  Prazo<b>{x.slot.leadTime ? `${x.slot.leadTime} dias` : "—"}</b>
+                  Prazo<b>{leadText(x.slot.key)}</b>
                 </span>
                 <span>
                   Não calculados<b>{fmtInt(x.result.failed)}</b>
@@ -1303,9 +1337,9 @@ export function BidWorkspace() {
             </table>
           </div>
           <p className="bid-note">
-            Custo e cobertura são calculados. Qualidade: % de CT-es conformes na auditoria do
-            cenário (cadastradas) ou nota informada. Prazo e condições: informados na etapa 1. Sem
-            informação, o critério recebe nota 5.
+            Custo e cobertura são calculados. Prazo: média da tabela de prazos (guia 8) nos destinos
+            dos CT-es. Qualidade: % de CT-es conformes na auditoria do cenário. SLA: informado na
+            etapa 1 (95% = nota 9,5). Sem informação, o critério recebe nota 5.
           </p>
         </Panel>
       </div>
@@ -1327,7 +1361,7 @@ export function BidWorkspace() {
                 title: `${fmtInt(x.result.failed)} CT-e(s) não calculados para ${slotName(x.slot)}`,
                 text: reasons.find(([r]) => !r.includes("praça"))?.[0] ?? "Dados faltando no CT-e.",
               });
-            if (x.slot.kind === "proposta" && !toNum(x.slot.quality))
+            if (x.slot.kind === "proposta")
               items.push({
                 tone: "",
                 title: `${slotName(x.slot)}: proposta sem histórico`,

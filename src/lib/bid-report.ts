@@ -90,7 +90,7 @@ export type BidReportScenario = {
   /** Cenário escolhido para aprovação. */
   chosen?: boolean;
   lead: LeadStats | null;
-  /** Origem do prazo: tabela (guia 8), informado no BID ou atual. */
+  /** Origem do prazo: tabela de prazos (guia 8), atual ou sem tabela. */
   leadSource?: string;
 };
 export type BidReportLane = {
@@ -405,7 +405,7 @@ export function buildBidReport(input: BidReportInput): string {
 <li>Custos recalculados pelo motor da auditoria (praças, mínimos, listas de TDA/TDE/TRT, ICMS e TAC por último) nos ${n0(input.ctes)} CT-es da filial de ${periodText}.</li>
 <li>CT-e que a tabela não atende entra pelo valor pago hoje, para a comparação ficar sobre a mesma base.</li>
 <li>Volume, mix de ${esc(input.laneLabel.toLowerCase())} e valor das notas iguais aos do período; mês = período ÷ ${n1(input.months)} e 12 meses = mês × 12.</li>
-<li>% de frete = custo de frete ÷ valor das notas. Prazos em dias úteis${anyLead ? ", ponderados pelos CT-es (guia 8 da tabela ou informado no BID)" : ""}.</li>
+<li>% de frete = custo de frete ÷ valor das notas. Prazos em dias úteis${anyLead ? ", ponderados pelos CT-es (tabela de prazos, guia 8)" : ""}.</li>
 <li>Decisão de alocação: ${esc(input.allocation)}.</li></ul>`,
   );
 

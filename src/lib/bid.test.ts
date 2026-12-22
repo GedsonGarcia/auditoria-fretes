@@ -153,13 +153,13 @@ describe("BID de frete", () => {
   it("nota ponderada: menor custo e prazo valem 10, sem informação vale 5", () => {
     const [a, b] = scores(
       [
-        { comparable: 100, coverage: 1, leadTime: 2, quality: 8, conditions: null },
-        { comparable: 125, coverage: 0.5, leadTime: null, quality: null, conditions: 10 },
+        { comparable: 100, coverage: 1, leadTime: 2, quality: 8, sla: null },
+        { comparable: 125, coverage: 0.5, leadTime: null, quality: null, sla: 95 },
       ],
-      { custo: 50, prazo: 20, cobertura: 15, qualidade: 10, condicoes: 5 },
+      { custo: 50, prazo: 20, cobertura: 15, qualidade: 10, sla: 5 },
     );
-    expect(a).toMatchObject({ custo: 10, prazo: 10, cobertura: 10, qualidade: 8, condicoes: 5 });
-    expect(b).toMatchObject({ custo: 8, prazo: 5, cobertura: 5, qualidade: 5, condicoes: 10 });
+    expect(a).toMatchObject({ custo: 10, prazo: 10, cobertura: 10, qualidade: 8, sla: 5 });
+    expect(b).toMatchObject({ custo: 8, prazo: 5, cobertura: 5, qualidade: 5, sla: 9.5 });
     expect(a!.final).toBeGreaterThan(b!.final);
   });
 
