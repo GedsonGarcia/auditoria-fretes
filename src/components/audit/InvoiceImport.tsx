@@ -7,6 +7,7 @@ import { errorMessage } from "@/lib/audit-schemas";
 import type { InvoiceImportResult } from "@/lib/invoice-import";
 import { cteNumbersFromRows, cteNumbersFromText } from "@/lib/invoice-sheet";
 import { readSpreadsheetRows } from "@/lib/xlsx";
+import { Help } from "./Help";
 
 const MAX_CTES = 5000;
 
@@ -53,6 +54,12 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
       ? data.invoices.some((i) => i.carrier_id === carrier.id && i.number === trimmedNumber)
       : false;
 
+  // O que ainda falta preencher, em lista (os outros problemas aparecem em uma frase).
+  const missing = [
+    !carrier && "Escolha a transportadora",
+    !trimmedNumber && "Informe o número da fatura",
+    !ctes.length && "Informe ao menos um CT-e",
+  ].filter((m): m is string => Boolean(m));
   const problem = !carrier
     ? "Selecione a transportadora."
     : !trimmedNumber
@@ -136,21 +143,6 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
           </p>
         </div>
       </div>
-      <div className="steps">
-        {[
-          ["Transportadora", "Selecione quem emitiu a fatura."],
-          ["Número da fatura", "Digite o número como está na fatura."],
-          ["CT-es", "Cole os números ou carregue um arquivo com eles e clique em Importar."],
-        ].map(([title, text], i) => (
-          <div className="step" key={title}>
-            <div className="step-n">{i + 1}</div>
-            <div>
-              <b>{title}</b>
-              <span>{text}</span>
-            </div>
-          </div>
-        ))}
-      </div>
       <div className="two-col">
         <div className="panel">
           <div className="panel-head">
@@ -169,7 +161,10 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
           >
             <div className="invoice-entry-row">
               <div className="field">
-                <label htmlFor="inv-entry-carrier">Transportadora</label>
+                <div className="field-head step-field">
+                  <label htmlFor="inv-entry-carrier">Transportadora</label>
+                  <Help text="Quem emitiu a fatura. Os CT-es são procurados em todos os CNPJs com a mesma raiz." />
+                </div>
                 <select
                   id="inv-entry-carrier"
                   value={carrierId}
@@ -186,7 +181,10 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
                 {carrier && <small className="cell-sub">CNPJ {carrier.cnpj}</small>}
               </div>
               <div className="field">
-                <label htmlFor="inv-entry-number">Número da fatura</label>
+                <div className="field-head step-field">
+                  <label htmlFor="inv-entry-number">Número da fatura</label>
+                  <Help text="Como está impresso na fatura. Não pode repetir para a mesma transportadora." />
+                </div>
                 <input
                   id="inv-entry-number"
                   maxLength={100}
@@ -197,12 +195,15 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
               </div>
             </div>
             <div className="field">
-              <label htmlFor="inv-entry-ctes">
-                Números dos CT-es{" "}
-                {ctes.length > 0 && (
-                  <span className="tag">{ctes.length.toLocaleString("pt-BR")} CT-e(s)</span>
-                )}
-              </label>
+              <div className="field-head step-field">
+                <label htmlFor="inv-entry-ctes">
+                  Números dos CT-es{" "}
+                  {ctes.length > 0 && (
+                    <span className="tag">{ctes.length.toLocaleString("pt-BR")} CT-e(s)</span>
+                  )}
+                </label>
+                <Help text="Cole a coluna do Excel: um número por linha ou separados por vírgula. Use a chave de 44 dígitos quando houver números iguais em filiais diferentes." />
+              </div>
               <textarea
                 id="inv-entry-ctes"
                 rows={8}
@@ -247,7 +248,10 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
               <summary>Datas e valor total (opcional)</summary>
               <div className="invoice-entry-row">
                 <div className="field">
-                  <label htmlFor="inv-entry-issued">Emissão</label>
+                  <div className="field-head">
+                    <label htmlFor="inv-entry-issued">Emissão</label>
+                    <Help text="Data impressa na fatura. Em branco, a fatura fica com a data da importação." />
+                  </div>
                   <input
                     id="inv-entry-issued"
                     type="date"
@@ -257,7 +261,10 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="inv-entry-due">Vencimento</label>
+                  <div className="field-head">
+                    <label htmlFor="inv-entry-due">Vencimento</label>
+                    <Help text="Data de pagamento combinada. Não pode ser antes da emissão." />
+                  </div>
                   <input
                     id="inv-entry-due"
                     type="date"
@@ -267,7 +274,10 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="inv-entry-total">Valor total (R$)</label>
+                  <div className="field-head">
+                    <label htmlFor="inv-entry-total">Valor total (R$)</label>
+                    <Help text="Se informado, é comparado com a soma dos CT-es localizados." />
+                  </div>
                   <input
                     id="inv-entry-total"
                     inputMode="decimal"
@@ -298,9 +308,19 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
                 className={`small-note ${notice && !notice.ok ? "error-note" : ""}`}
                 role="status"
               >
-                {!canWrite
-                  ? "Seu perfil não possui permissão para importar faturas."
-                  : (notice?.text ?? problem)}
+                {!canWrite ? (
+                  "Seu perfil não possui permissão para importar faturas."
+                ) : notice ? (
+                  notice.text
+                ) : missing.length && !duplicate ? (
+                  <ul className="missing-list">
+                    {missing.map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  problem
+                )}
               </span>
             </div>
             {result && <InvoiceImportSummary result={result} onClose={() => setResult(null)} />}

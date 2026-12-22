@@ -10,6 +10,8 @@ import type { CteRecord } from "./cte-detail-data";
 import { auditCte } from "@/lib/cte-audit";
 import { linkInvoices } from "@/lib/cte-mapping";
 import { errorMessage } from "@/lib/audit-schemas";
+import { helpFor } from "@/lib/field-help";
+import { Help, HelpLabel } from "./Help";
 import {
   OCCURRENCE_STATUSES,
   OCCURRENCE_TYPES,
@@ -242,7 +244,10 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
       </div>
       <div className="filters">
         <div className="field">
-          <label htmlFor="alert-type">Tipo de ocorrência</label>
+          <div className="field-head">
+            <label htmlFor="alert-type">Tipo de ocorrência</label>
+            <Help text={helpFor("Tipo de ocorrência")} />
+          </div>
           <select
             id="alert-type"
             value={type}
@@ -257,7 +262,10 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
           </select>
         </div>
         <div className="field">
-          <label htmlFor="alert-carrier">Transportadora</label>
+          <div className="field-head">
+            <label htmlFor="alert-carrier">Transportadora</label>
+            <Help text="Emitente do CT-e com alerta." />
+          </div>
           <select id="alert-carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)}>
             <option value="all">Todas</option>
             {carriers.map((c) => (
@@ -268,7 +276,10 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
           </select>
         </div>
         <div className="field">
-          <label htmlFor="alert-status">Status</label>
+          <div className="field-head">
+            <label htmlFor="alert-status">Status</label>
+            <Help text={helpFor("Status", "alerts")} />
+          </div>
           <select
             id="alert-status"
             value={status}
@@ -283,24 +294,37 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
             <option value="all">Todos</option>
           </select>
         </div>
+        <button
+          type="button"
+          className="link-btn filters-clear"
+          onClick={() => {
+            setType("all");
+            setCarrier("all");
+            setStatus("open");
+          }}
+        >
+          Limpar filtros
+        </button>
       </div>
       <div className="panel table-panel">
         <div className="panel-head">
           <div>
-            <div className="panel-title">Ocorrências identificadas</div>
+            <div className="panel-title">
+              Ocorrências identificadas
+              <span className="badge-count" id="alert-total">
+                {rows.length.toLocaleString("pt-BR")} na lista
+              </span>
+            </div>
             <div className="panel-sub">
               {loading
                 ? "Auditando…"
                 : `${openCount.toLocaleString("pt-BR")} em aberto de ${list.length.toLocaleString("pt-BR")} · ${audited.length.toLocaleString("pt-BR")} CT-e(s) auditados${ctes.data?.truncated ? " (limite atingido)" : ""}`}
             </div>
           </div>
-          <span className="badge-count" id="alert-total">
-            {rows.length.toLocaleString("pt-BR")}
-          </span>
         </div>
         {(lockReason || syncError || notice) && (
           <div className="panel-body">
-            {lockReason && <p className="square-notice error">{lockReason}</p>}
+            {lockReason && <p className="square-notice info">{lockReason}</p>}
             {syncError && (
               <p className="square-notice error" role="alert">
                 {syncError}
@@ -320,14 +344,30 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
           <table>
             <thead>
               <tr>
-                <th>Data</th>
-                <th>Tipo</th>
-                <th>Transportadora</th>
-                <th>Filial</th>
-                <th>CT-e</th>
-                <th>Descrição</th>
-                <th>Valor envolvido</th>
-                <th>Status</th>
+                <th>
+                  <HelpLabel label="Data" help={helpFor("Data", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="Tipo" help={helpFor("Tipo", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="Transportadora" help={helpFor("Transportadora", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="Filial" help={helpFor("Filial", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="CT-e" help={helpFor("CT-e", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="Descrição" help={helpFor("Descrição", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="Valor envolvido" help={helpFor("Valor envolvido", "alerts")} />
+                </th>
+                <th>
+                  <HelpLabel label="Status" help={helpFor("Status", "alerts")} />
+                </th>
               </tr>
             </thead>
             <tbody id="alert-list">

@@ -79,6 +79,8 @@ import { AlertCenter } from "./AlertCenter";
 import { BidWorkspace } from "./BidWorkspace";
 import { SavingWorkspace } from "./SavingWorkspace";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
+import { Help, HelpTooltipHost } from "./Help";
+import { helpFor } from "@/lib/field-help";
 import {
   feeListsFromConfig,
   tdaToRows,
@@ -121,6 +123,37 @@ import { buildXlsx, readSpreadsheetRows } from "@/lib/xlsx";
 type ThemeMode = "system" | "light" | "dark";
 function textOf(node: LayoutNode): string {
   return typeof node === "string" ? node : node.children.map(textOf).join(" ");
+}
+/** Texto próprio do nó (sem o dos filhos, ex.: um <label> sem as opções do <select> dentro). */
+function ownText(node: LayoutNode): string {
+  return typeof node === "string"
+    ? node
+    : node.children.filter((c): c is string => typeof c === "string").join(" ");
+}
+/** Escopo de ajuda de cada nó do layout: a tela ou a janela em que ele está. */
+const HELP_SCOPE = new WeakMap<object, string>();
+const SCOPE_OF: Record<string, string> = {
+  "view-overview": "overview",
+  "view-upload": "upload",
+  "view-invoices": "invoices",
+  "view-invoice-detail": "invoices",
+  "view-ctes": "ctes",
+  "view-tables": "tables",
+  "view-alerts": "alerts",
+  "modal-rule": "rule",
+  "modal-carrier": "carrier",
+};
+(function mark(node: LayoutNode, scope: string) {
+  if (typeof node === "string") return;
+  const next = SCOPE_OF[String(node.attrs["id"] ?? "")] ?? scope;
+  HELP_SCOPE.set(node, next);
+  for (const child of node.children) mark(child, next);
+})(layout as LayoutNode, "");
+/** Ícone de ajuda do rótulo, coluna ou título, quando há texto para ele. */
+function helpOf(node: LayoutNode) {
+  if (typeof node === "string") return null;
+  const text = helpFor(ownText(node), HELP_SCOPE.get(node));
+  return text ? <Help text={text} /> : null;
 }
 function findClass(node: LayoutNode, name: string): LayoutNode | undefined {
   if (typeof node === "string") return undefined;
@@ -200,6 +233,28 @@ const icons = {
   settings: Settings,
 };
 const commercial = COMMERCIAL_FIELDS;
+// Componentes comerciais agrupados na tela (a ordem e os nomes gravados não mudam).
+const GROUPED: Record<string, string[]> = {
+  "Frete base": ["FRETE VALOR (% SOBRE $ NF)", "FRETE PESO (GATILHO)", "FRETE MÍNIMO", "FATOR DE CUBAGEM", "DESPACHO (OU COLETA)", "PEDÁGIO"],
+  "Seguro e risco": ["GRIS (% SOBRE $ NF)", "GRIS MÍNIMO", "AD VALOREM (% SOBRE $ NF)", "ADV MÍNIMO"],
+  "Taxas fixas": ["SEC/CAT", "TAS", "TRF (%)", "TRF (R$)"],
+  "Taxas condicionais (TDE, TDA, TRT, EMEX)": ["TDE", "TDE (%)", "TDE MÍNIMO", "TDA", "TDA (%)", "TDA MÍNIMO", "TRT", "TRT MÍNIMO", "EMEX (R$/100KG)", "EMEX (%)", "EMEX MÍNIMO"],
+  "Adicional de frete": [TAC_PERCENT_FIELD],
+};
+const placed = new Set(Object.values(GROUPED).flat());
+const COMMERCIAL_GROUPS = [
+  ...Object.entries(GROUPED).map(([title, fields]) => ({ title, fields: fields.filter((f) => commercial.includes(f)) })),
+  { title: "Outras", fields: commercial.filter((f) => !placed.has(f) && f !== TAC_FIXED_FIELD) },
+].filter((g) => g.fields.length);
+/** Sufixo curto da unidade, mostrado dentro do campo. */
+function unitSuffix(name: string) {
+  const unit = fieldUnit(name);
+  if (unit.startsWith("kg por m³")) return "kg/m³";
+  if (unit.startsWith("R$/kg")) return "R$/kg";
+  if (unit.includes("100 kg")) return "R$/100kg";
+  if (unit.startsWith("%")) return "%";
+  return "R$";
+}
 const TEMPLATE_HEADERS = ["CNPJ da transportadora", "Número da fatura", "Número do CT-e"];
 function downloadTemplate() {
   const bytes = buildXlsx("Fatura", [TEMPLATE_HEADERS], [26, 20, 20]);
@@ -269,6 +324,38 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   const [selectedCte, setSelectedCte] = useState<CteRecord | null>(null);
   const [modal, setModal] = useState<string | null>(null);
   const [tab, setTab] = useState("commercial");
+  // Campos obrigatórios do formulário de tabela (lidos do DOM, que é não controlado), para o
+  // status de cada guia na navegação lateral.
+  const [ruleRequired, setRuleRequired] = useState({ carrier: false, branch: false, start: false });
+  const readRuleRequired = () => {
+    const value = (fieldId: string) => {
+      const el = document.getElementById(fieldId);
+      return el instanceof HTMLInputElement || el instanceof HTMLSelectElement ? el.value.trim() : "";
+    };
+    const next = {
+      carrier: Boolean(value("rule-carrier")),
+      branch: Boolean(value("rule-branch")),
+      start: Boolean(value("rule-start")),
+    };
+    setRuleRequired((old) =>
+      old.carrier === next.carrier && old.branch === next.branch && old.start === next.start
+        ? old
+        : next,
+    );
+  };
+  useEffect(() => {
+    const onField = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && ["rule-carrier", "rule-branch", "rule-start"].includes(target.id))
+        readRuleRequired();
+    };
+    document.addEventListener("input", onField, true);
+    document.addEventListener("change", onField, true);
+    return () => {
+      document.removeEventListener("input", onField, true);
+      document.removeEventListener("change", onField, true);
+    };
+  }, []);
   const [message, setMessage] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<{ ok: boolean; text: string } | null>(null);
@@ -296,6 +383,9 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   // Guia 8: prazos de entrega (configuration.prazo_list), para o BID e a troca de transportadora.
   const [prazoRows, setPrazoRows] = useState<TdaRow[]>([]);
   const [cteSearchState, updateCteSearch] = useCteSearchState();
+  const [filterReset, setFilterReset] = useState(0);
+  const [tableBranch, setTableBranch] = useState("");
+  const [tableSituation, setTableSituation] = useState<"" | "green" | "gray" | "amber" | "red">("");
   const ctePeriod = cteSearchState.draft;
   const cteSearch = cteSearchState.draft.search;
   const setCtePeriod = (change: (old: { from: string; to: string }) => { from: string; to: string }) =>
@@ -407,6 +497,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         if (element instanceof HTMLInputElement || element instanceof HTMLSelectElement)
           element.value = value;
       }
+      readRuleRequired();
     }, 0);
   const openRuleEditor = (versionId: string | null) => {
     const version = versionId ? data.versions.find((v) => v.id === versionId) : undefined;
@@ -447,7 +538,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       "rule-branch": version?.branch_id ?? "",
       "rule-destination": version?.destination ?? "",
       "rule-square": version?.square_id ?? "",
-      "rule-mode": typeof config["mode"] === "string" ? config["mode"] : "fracionado",
+      "rule-mode": typeof config["mode"] === "string" ? config["mode"] : "Fracionado",
       "rule-min-goods": typeof config["min_goods"] === "number" ? String(config["min_goods"]) : "",
       "rule-notes": version?.notes ?? "",
       "rule-start": version?.valid_from ?? "",
@@ -706,8 +797,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   // Lista de tabelas: só muda com os cadastros ou a pesquisa. Sem o memo, era remontada
   // (com regiões, versão e status de cada tabela) a cada tecla digitada no formulário.
   const ruleListBody = useMemo(() => {
-        const list = currentVersions(data.versions).filter((v) =>
-          carrierMatches(data.carriers.find((c) => c.id === v.carrier_id), tableSearch),
+        const list = currentVersions(data.versions).filter(
+          (v) =>
+            carrierMatches(data.carriers.find((c) => c.id === v.carrier_id), tableSearch) &&
+            (!tableBranch || v.branch_id === tableBranch) &&
+            (!tableSituation || tableStatus(v, todayBr(), squareNameOf).tone === tableSituation),
         );
         return (
           <tbody key="rule-list">
@@ -767,12 +861,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                     </tr>
                   );
                 })
-              : emptyRow(10, tableSearch ? "Nenhuma tabela encontrada para a pesquisa." : undefined)}
+              : emptyRow(10, tableSearch || tableBranch || tableSituation ? "Nenhuma tabela encontrada para os filtros." : undefined)}
           </tbody>
         );
     // emptyRow, openRuleEditor e squareNameOf só leem os cadastros (data) e setters estáveis.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, tableSearch, canWrite, loading, error, user]);
+  }, [data, tableSearch, tableBranch, tableSituation, canWrite, loading, error, user]);
   function render(node: LayoutNode, key: string): ReactNode {
     if (typeof node === "string") {
       if (node.includes("Campos legados preservados")) return null;
@@ -785,7 +879,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     const cls = String(attrs["class"] || "");
     if (cls === "topright") return null;
     if (["carrier-list", "square-list", "rule-list", "invoice-list", "upload-history", "rule-history-list"].includes(id)) {
-      if (id === "carrier-list") return <tbody key={key}>{data.carriers.filter((c) => carrierMatches(c, tableSearch)).length ? data.carriers.filter((c) => carrierMatches(c, tableSearch)).map((c) => <tr key={c.id}><td>{c.legal_name}</td><td>{c.cnpj}</td><td>{c.display_name}</td><td>{new Date(c.created_at).toLocaleDateString("pt-BR")}</td><td>{c.active ? "Ativo" : "Inativo"}</td><td><Button variant="outline" disabled={!canWrite} onClick={() => { setModal("modal-carrier"); setTimeout(() => { for (const [id, value] of Object.entries({ "carrier-edit-id": c.id, "carrier-legal": c.legal_name, "carrier-cnpj": c.cnpj, "carrier-short": c.display_name, "carrier-active": c.active ? "Ativo" : "Inativo" })) { const e = document.getElementById(id); if (e instanceof HTMLInputElement || e instanceof HTMLSelectElement) e.value = value; } }, 0); }}>Editar</Button></td></tr>) : emptyRow(6, tableSearch ? "Nenhuma transportadora encontrada para a pesquisa." : undefined)}</tbody>;
+      if (id === "carrier-list") return <tbody key={key}>{data.carriers.filter((c) => carrierMatches(c, tableSearch)).length ? data.carriers.filter((c) => carrierMatches(c, tableSearch)).map((c) => <tr key={c.id}><td>{c.legal_name}</td><td>{c.cnpj}</td><td>{c.display_name}</td><td>{c.created_at && !Number.isNaN(Date.parse(c.created_at)) ? new Date(c.created_at).toLocaleDateString("pt-BR") : "—"}</td><td>{c.active ? "Ativo" : "Inativo"}</td><td><Button variant="outline" disabled={!canWrite} onClick={() => { setModal("modal-carrier"); setTimeout(() => { for (const [id, value] of Object.entries({ "carrier-edit-id": c.id, "carrier-legal": c.legal_name, "carrier-cnpj": c.cnpj, "carrier-short": c.display_name, "carrier-active": c.active ? "Ativo" : "Inativo" })) { const e = document.getElementById(id); if (e instanceof HTMLInputElement || e instanceof HTMLSelectElement) e.value = value; } }, 0); }}>Editar</Button></td></tr>) : emptyRow(6, tableSearch ? "Nenhuma transportadora encontrada para a pesquisa." : undefined)}</tbody>;
       if (id === "square-list") return <tbody key={key}>{data.squares.length ? data.squares.map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.state}</td><td>{s.code}</td><td>{s.notes}</td><td>Cadastrada</td><td>—</td></tr>) : emptyRow(6)}</tbody>;
       if (id === "rule-list") return ruleListBody;
       if (id === "rule-history-list") {
@@ -940,10 +1034,6 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             <Search aria-hidden="true" />
             {cteSource.loading ? "Buscando…" : "Buscar"}
           </Button>
-          <CteImportButton
-            canWrite={canWrite}
-            onImported={cteSource.refresh}
-          />
           <span className="filter-meta" id={id} role="status">
             {cteSource.loading
               ? "Consultando os CT-es importados…"
@@ -955,6 +1045,31 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           </span>
         </span>
       );
+    if (id === "cte-import-slot")
+      return <CteImportButton key={key} canWrite={canWrite} onImported={cteSource.refresh} />;
+    // Barra de filtros: o botão "Limpar filtros" volta ao padrão (o período dos CT-es fica).
+    if (cls === "filters" && (view === "invoices" || view === "ctes")) {
+      const clear = () => {
+        if (view === "invoices") {
+          setInvoiceFilter("");
+          setFilters((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith("inv-"))));
+        } else {
+          const next = Object.fromEntries(Object.entries(filters).filter(([k]) => !k.startsWith("cte-")));
+          setFilters(next);
+          setCteSearch("");
+          updateCteSearch((old) => ({ ...old, applied: { ...old.applied, ...cteSelectRequest(next), search: undefined } }));
+        }
+        setFilterReset((n) => n + 1);
+      };
+      return (
+        <div key={`${key}-${filterReset}`} className="filters">
+          {children.map((c, i) => render(c, `${key}-${i}`))}
+          <button type="button" className="link-btn filters-clear" onClick={clear}>
+            Limpar filtros
+          </button>
+        </div>
+      );
+    }
     if (["inv-count", "inv-ok", "inv-issues", "inv-value"].includes(id)) {
       const audits = filteredInvoices.map(auditOf);
       const value =
@@ -1038,6 +1153,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             onClose={() => setOpenInvoiceId(null)}
           />
           <CteDetails record={selectedCte} onClose={() => setSelectedCte(null)} />
+          <HelpTooltipHost />
           {saveAsNew && (
             <SaveAsNewTableDialog
               from={saveAsNew.from}
@@ -1144,6 +1260,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         <div key={key} className="kpi-label">
           <Icon aria-hidden="true" />
           {children.map((c, i) => render(c, `${key}-${i}`))}
+          {helpOf(node)}
         </div>
       );
     }
@@ -1165,6 +1282,54 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     }
     if (tag === "button" && attrs["data-view"] === "upload") return null;
     if (cls === "nav-ico" || id === "toast") return null;
+    if (cls === "editor-tabs") {
+      const filledBands = bands.some((b) => b.weight.trim() && b.value.trim());
+      const commercialFilled = Object.values(commercialValues).some((v) => v && !v.na && v.value.trim());
+      const status: Record<string, "ok" | "req" | "opc"> = {
+        commercial: ruleRequired.carrier && ruleRequired.branch && (commercialFilled || filledBands) ? "ok" : "req",
+        calculation: "ok",
+        history: ruleRequired.start ? "ok" : "req",
+        squares: regionOrder.length ? "ok" : "opc",
+        tda: tdaRows.length ? "ok" : "opc",
+        tde: tdeRows.length ? "ok" : "opc",
+        trt: trtRows.length ? "ok" : "opc",
+        prazo: prazoRows.length ? "ok" : "opc",
+      };
+      const TITLES: Record<string, string> = {
+        commercial: "Transportadora, filial, componentes comerciais e faixas de peso. Obrigatório.",
+        calculation: "Como cada componente entra no cálculo. Já vem configurado; mude só se a tabela pedir.",
+        history: "Início da vigência (obrigatório), fim e histórico de versões.",
+        squares: "Valores diferentes por região (capital, interior…). Opcional.",
+        tda: "Taxa de difícil acesso por cidade ou faixa de CEP. Opcional.",
+        tde: "Taxa de dificuldade de entrega por CNPJ do destinatário. Opcional.",
+        trt: "Taxa de restrição de trânsito por cidade ou faixa de CEP. Opcional.",
+        prazo: "Prazo de entrega por destino; usado no BID e nos atrasos. Opcional.",
+      };
+      return (
+        <nav key={key} className="editor-tabs editor-side" aria-label="Guias da tabela de frete">
+          {node.children?.map((child, i) => {
+            if (!child || typeof child === "string") return null;
+            const tabId = String(child.attrs?.["data-editor-tab"] ?? "");
+            const label = String(child.children?.[0] ?? "").replace(/^\d+\.\s*/, "");
+            const st = status[tabId] ?? "opc";
+            return (
+              <button
+                key={tabId}
+                type="button"
+                className={`editor-tab ${tab === tabId ? "active" : ""}`}
+                aria-current={tab === tabId ? "step" : undefined}
+                title={TITLES[tabId]}
+                onClick={() => setTab(tabId)}
+              >
+                <i>{i + 1}</i>
+                <span>{label}</span>
+                <em className={`st-${st}`}>{st === "ok" ? "✓" : st === "req" ? "falta" : "opcional"}</em>
+              </button>
+            );
+          })}
+        </nav>
+      );
+    }
     if (id === "commercial-components")
       return (
         <Fragment key={key}>
@@ -1192,8 +1357,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           onRemove={removeRegion}
           onSave={saveRegion}
         />
+        {COMMERCIAL_GROUPS.map((group) => (
+        <div className="comm-group" key={group.title}>
+        <h5 className="comm-group-title">{group.title}</h5>
         <div className="comm-grid">
-          {commercial.map((name, i) => {
+          {group.fields.map((name) => {
+            const i = commercial.indexOf(name);
             if (name === TAC_FIXED_FIELD) return null;
             if (name === TAC_PERCENT_FIELD)
               return (
@@ -1214,27 +1383,33 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                   <label className="comm-name" htmlFor={`commercial-${i}`}>
                     {name}
                   </label>
-                  {blank && <span className="na-tag">Não aplicável</span>}
+                  <Help text={helpFor(name)} />
                   {imported && (
                     <span className="imp-tag" title={`${imported.source}${imported.note ? ` · ${imported.note}` : ""}`}>
                       Importado
                     </span>
                   )}
                 </div>
-                <input
-                  id={`commercial-${i}`}
-                  type="number"
-                  min="0"
-                  step="0.0001"
-                  placeholder="Em branco = não aplicável"
-                  value={item?.na ? "" : (item?.value ?? "")}
-                  onChange={(e) => setCommercial(name, { value: e.target.value, na: false })}
-                />
-                <div className="comm-unit">{fieldUnit(name)}</div>
+                <div className="comm-input">
+                  <input
+                    id={`commercial-${i}`}
+                    type="number"
+                    min="0"
+                    step="0.0001"
+                    placeholder="não aplicável"
+                    value={item?.na ? "" : (item?.value ?? "")}
+                    onChange={(e) => setCommercial(name, { value: e.target.value, na: false })}
+                  />
+                  <span className="comm-suffix" title={fieldUnit(name)}>
+                    {unitSuffix(name)}
+                  </span>
+                </div>
               </div>
             );
           })}
         </div>
+        </div>
+        ))}
         </Fragment>
       );
     if (id === "weightRows")
@@ -1288,6 +1463,37 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     if (cls === "table-extra")
       return (
         <div key={key} className="table-search">
+          <div className="field">
+            <label htmlFor="table-branch-filter">
+              Filial
+              <Help text="Filial Rede ANCORA de origem da tabela." />
+            </label>
+            <select id="table-branch-filter" value={tableBranch} onChange={(e) => setTableBranch(e.target.value)}>
+              <option value="">Todas</option>
+              {data.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="table-situation-filter">
+              Situação
+              <Help text={helpFor("Situação")} />
+            </label>
+            <select
+              id="table-situation-filter"
+              value={tableSituation}
+              onChange={(e) => setTableSituation(e.target.value as typeof tableSituation)}
+            >
+              <option value="">Todas</option>
+              <option value="green">Vigentes</option>
+              <option value="gray">Futuras</option>
+              <option value="amber">Vencidas</option>
+              <option value="red">Sem valores</option>
+            </select>
+          </div>
           <label className="search-field">
             <Search aria-hidden="true" />
             <input
@@ -1427,11 +1633,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         if (child && typeof child !== "string") props["htmlFor"] = child.attrs["id"];
       }
       const parentChildren = children;
-      return createElement(
-        tag,
-        props,
-        parentChildren.map((c, i) => render(c, `${key}-${i}`)),
-      );
+      // O "?" vai logo depois do texto do rótulo, antes do campo.
+      const firstField = parentChildren.findIndex((c) => typeof c !== "string");
+      const rendered = parentChildren.map((c, i) => render(c, `${key}-${i}`));
+      const help = helpOf(node);
+      if (help) rendered.splice(firstField < 0 ? rendered.length : firstField, 0, <Fragment key="help">{help}</Fragment>);
+      return createElement(tag, props, rendered);
     }
     if (tag === "input" && attrs["type"] === "file")
       props["onChange"] = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1524,6 +1731,10 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
           {id === "add-rule" && <Plus />}
         </Button>
       );
+    }
+    if (tag === "th" || cls === "panel-title") {
+      const help = helpOf(node);
+      if (help) return createElement(tag, props, ...children.map((c, i) => render(c, `${key}-${i}`)), help);
     }
     return createElement(tag, props, ...children.map((c, i) => render(c, `${key}-${i}`)));
   }

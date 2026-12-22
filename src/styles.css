@@ -7691,3 +7691,431 @@ tr.cte-alert td button {
 .sav-moved {
   margin: 0 2px 16px;
 }
+
+/* ---- Ajuda dos campos: ícone "?" e balão ---- */
+.aj {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 6px;
+  border: 1px solid var(--cinza-claro);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: 1px;
+  cursor: help;
+  flex: none;
+}
+.aj:hover,
+.aj:focus-visible {
+  background: var(--azul);
+  border-color: var(--azul);
+  color: #fff;
+  outline: none;
+}
+.theme-dark .aj:hover,
+.theme-dark .aj:focus-visible {
+  background: var(--verde);
+  border-color: var(--verde);
+}
+.help-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 300px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--azul);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+.theme-dark .help-tip {
+  background: #4b4f54;
+}
+.help-tip::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: var(--ax, 20px);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.help-tip.up::after {
+  top: auto;
+  bottom: -5px;
+}
+
+/* ---- Barras de filtro numa linha só (Faturas e CT-es) ---- */
+.app.dash .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+  padding: 12px 16px;
+}
+.app.dash .filters .filter-title {
+  display: none;
+}
+.app.dash .filters .field {
+  flex: 0 1 auto;
+  min-width: 120px;
+}
+.app.dash .filters .field.grow {
+  flex: 1 1 240px;
+}
+.app.dash .filters .field label {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.app.dash .filters .field select {
+  min-width: 140px;
+  max-width: 240px;
+}
+.app.dash .filters .field input[type="date"] {
+  width: 140px;
+}
+.app.dash .filters .cte-search-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-end;
+}
+.app.dash .filters .cte-search-actions .filter-meta {
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.app.dash .filters .filters-clear {
+  margin-left: auto;
+  align-self: center;
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.app.dash .filters .filters-clear:hover {
+  text-decoration: underline;
+}
+
+/* ---- Tabelas de Frete: busca, filial e situação na mesma linha ---- */
+.table-search {
+  align-items: flex-end;
+}
+.table-search .search-field {
+  order: -1;
+}
+.table-search .field {
+  min-width: 150px;
+}
+.table-search .field label {
+  display: flex;
+  align-items: center;
+}
+.table-search .field select {
+  height: 46px;
+  border-radius: 10px;
+}
+
+/* ---- Configurações: legenda curta dos perfis ---- */
+.admin-note.profile-legend {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.profile-legend b {
+  color: var(--azul);
+}
+.theme-dark .profile-legend b {
+  color: var(--blue);
+}
+.profile-legend-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings-registers th {
+  white-space: nowrap;
+}
+
+/* ---- Visão Geral: indicadores em dois grupos, filial no topo ---- */
+.kpi-group-title {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--azul);
+}
+.theme-dark .kpi-group-title {
+  color: var(--blue);
+}
+.kpis.kpis-overview.kpis-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.kpis.kpis-overview.kpis-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .kpis.kpis-overview.kpis-3,
+  .kpis.kpis-overview.kpis-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.kpi-label {
+  align-items: center;
+}
+.uf-label {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hero .aj,
+.hero-day .aj {
+  border-color: rgb(255 255 255 / 0.6);
+  color: #fff;
+}
+.hero-day-avg {
+  font-size: 12.5px;
+  color: rgb(255 255 255 / 0.8);
+}
+.hero-day-avg b {
+  font-size: 13px;
+}
+td.diff-alert {
+  color: var(--vermelho);
+  font-weight: 700;
+}
+.theme-dark td.diff-alert {
+  color: #ff5a6e;
+}
+
+/* ---- Importar fatura: passos numerados no próprio formulário ---- */
+.invoice-entry {
+  counter-reset: passo;
+}
+.field-head {
+  display: flex;
+  align-items: center;
+}
+.field-head.step-field label::before {
+  counter-increment: passo;
+  content: counter(passo) " · ";
+  color: var(--verde);
+}
+.missing-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* ---- Central de Alertas ---- */
+.square-notice.info {
+  border: 1px solid var(--line);
+  border-left: 3px solid #668a9e;
+  background: var(--fundo-2, #eef1f2);
+  color: var(--gray);
+}
+.panel-title .badge-count {
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--fundo-2, #eef1f2);
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 1px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---- BID: rótulos com ajuda ---- */
+.bid-field > span {
+  display: flex;
+  align-items: center;
+}
+.sav-note-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--fundo-2, #eef1f2);
+  border-left: 3px solid #668a9e;
+}
+.sav-form .bid-field > span {
+  display: flex;
+  align-items: center;
+}
+
+/* ---- Formulário da tabela de frete: guias na lateral com status ---- */
+#rule-form:has(> .editor-side) {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  column-gap: 20px;
+  align-items: start;
+}
+#rule-form > .editor-side {
+  grid-row: 1 / span 20;
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--approved-10);
+  overflow: visible;
+}
+#rule-form > .editor-pane {
+  grid-column: 2;
+  min-width: 0;
+}
+.editor-side .editor-tab {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  white-space: normal;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--texto);
+  cursor: pointer;
+}
+.editor-side .editor-tab i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--cartao, #fff);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+}
+.editor-side .editor-tab.active {
+  background: var(--cartao, #fff);
+  box-shadow: inset 3px 0 0 var(--green);
+  color: var(--blue);
+  font-weight: 700;
+}
+.editor-side .editor-tab em {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+}
+.editor-side .st-ok {
+  background: #e3f4df;
+  color: #1f7a12;
+}
+.editor-side .st-req {
+  background: #fde3e7;
+  color: #b00020;
+}
+.editor-side .st-opc {
+  background: #eceff0;
+  color: #5b6a72;
+}
+.theme-dark .editor-side .st-ok {
+  background: rgb(64 174 40 / 0.2);
+  color: #8fdc82;
+}
+.theme-dark .editor-side .st-req {
+  background: rgb(255 90 110 / 0.18);
+  color: #ff9aa9;
+}
+.theme-dark .editor-side .st-opc {
+  background: rgb(255 255 255 / 0.08);
+  color: #b8c2c7;
+}
+@media (max-width: 1000px) {
+  #rule-form:has(> .editor-side) {
+    grid-template-columns: 1fr;
+  }
+  #rule-form > .editor-side {
+    position: static;
+    grid-row: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #rule-form > .editor-pane {
+    grid-column: 1;
+  }
+}
+
+/* Componentes comerciais em grupos, com a unidade dentro do campo */
+.comm-group + .comm-group {
+  margin-top: 14px;
+}
+.comm-group-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+.comm-grid {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.comm-name {
+  font-size: 11px;
+  min-height: 0;
+  flex: 1;
+}
+.comm-head {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+}
+.comm-input {
+  position: relative;
+}
+.comm-card .comm-input input[type="number"] {
+  height: 36px;
+  padding-right: 74px;
+  font-size: 13px;
+}
+.comm-suffix {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--approved-68);
+  pointer-events: none;
+}
+.comm-card.is-na .comm-suffix {
+  opacity: 0.55;
+}
