@@ -17,6 +17,8 @@ export const HELP: Record<string, string> = {
   "invoices:nº da fatura": "Número impresso na fatura da transportadora. Aceita parte do número.",
   "invoices:periodo inicial": "Primeiro dia de emissão da fatura (não a dos CT-es).",
   "invoices:periodo final": "Último dia de emissão da fatura.",
+  "invoices:ppv":
+    "Frete total sobre o valor da mercadoria, comparado com o PPV cadastrado em Configurações (por filial e UF de destino, vigente na emissão). A fatura é avaliada pelo total: pode ter CT-e acima e, no total, ficar dentro.",
   "invoices:transportadora": "Quem emitiu a fatura.",
   "invoices:filial": "Filial Rede ANCORA cobrada na fatura.",
   "invoices:situacao dos ct-es":

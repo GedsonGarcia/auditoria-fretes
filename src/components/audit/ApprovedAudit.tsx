@@ -55,12 +55,15 @@ import type { CteSearchRequest } from "@/lib/cte-list-schema";
 import type { InvoiceImportResult } from "@/lib/invoice-import";
 import { auditInvoice } from "@/lib/invoice-audit";
 import { useInvoiceCteAudit } from "./useInvoiceAudit";
+import { usePpvRules } from "./usePpvRules";
+import { invoiceItemsPpv, matchesPpvFilter } from "@/lib/ppv";
 import {
   INVOICE_CTE_FILTERS,
   InvoiceCteCount,
   InvoiceCtesDialog,
   InvoiceImportSummary,
   InvoiceSituation,
+  InvoicePpvCell,
   AuditedValue,
   DivergentValue,
   matchesInvoiceCteFilter,
@@ -449,13 +452,22 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     data,
     (view === "invoices" || view === "upload") && Boolean(user) && data.roles.length > 0,
   );
+  // PPV: % de frete sobre a mercadoria de cada CT-e e da fatura (cadastro em Configurações).
+  const ppv = usePpvRules();
+  const ppvOf = (invoiceId: string) =>
+    invoiceItemsPpv(
+      data.items.filter((i) => i.invoice_id === invoiceId),
+      invoiceCtes.byKey,
+      ppv.rules,
+      data.branches,
+    );
   const auditOf = (invoice: { id: string; declared_total: number | null }) =>
     auditInvoice(
       invoice,
       data.items.filter((i) => i.invoice_id === invoice.id),
       invoiceCtes.byKey,
     );
-  const filteredInvoices = data.invoices.filter((v) => v.number.toLowerCase().includes(invoiceFilter.toLowerCase()) && (!filters["inv-from"] || v.issued_on >= filters["inv-from"]) && (!filters["inv-to"] || v.issued_on <= filters["inv-to"]) && (!filters["inv-carrier"] || v.carrier_id === filters["inv-carrier"]) && (!filters["inv-branch"] || data.items.some((i) => i.invoice_id === v.id && i.branch_id === filters["inv-branch"])) && matchesInvoiceCteFilter(auditOf(v), filters["inv-status"] ?? ""));
+  const filteredInvoices = data.invoices.filter((v) => v.number.toLowerCase().includes(invoiceFilter.toLowerCase()) && (!filters["inv-from"] || v.issued_on >= filters["inv-from"]) && (!filters["inv-to"] || v.issued_on <= filters["inv-to"]) && (!filters["inv-carrier"] || v.carrier_id === filters["inv-carrier"]) && (!filters["inv-branch"] || data.items.some((i) => i.invoice_id === v.id && i.branch_id === filters["inv-branch"])) && matchesInvoiceCteFilter(auditOf(v), filters["inv-status"] ?? "") && (!filters["inv-ppv"] || matchesPpvFilter(ppvOf(v.id).invoice, filters["inv-ppv"])));
   const cteSource = useCteList(
     cteSearchState.applied,
     cteSearchState.nonce,
@@ -950,12 +962,21 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                     </td>
                     {id === "invoice-list" && <td><AuditedValue audit={summary} /></td>}
                     {id === "invoice-list" && <td><DivergentValue audit={summary} /></td>}
+                    {id === "invoice-list" && (
+                      <td>
+                        <InvoicePpvCell
+                          result={ppvOf(v.id).invoice}
+                          available={ppv.available}
+                          loading={summary.loading || ppv.loading}
+                        />
+                      </td>
+                    )}
                     <td><InvoiceSituation audit={summary} /></td>
                     <td><Button type="button" variant="outline" size="sm" onClick={() => setOpenInvoiceId(v.id)}>Ver CT-es</Button></td>
                   </tr>
                 );
               })
-            : emptyRow(id === "invoice-list" ? 10 : 8, filters["inv-status"] ? "Nenhuma fatura nesta situação." : undefined)}
+            : emptyRow(id === "invoice-list" ? 11 : 8, filters["inv-status"] || filters["inv-ppv"] ? "Nenhuma fatura nesta situação." : undefined)}
         </tbody>
       );
     }
@@ -1149,6 +1170,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             items={data.items.filter((i) => i.invoice_id === openInvoiceId)}
             carrier={data.carriers.find((c) => c.id === data.invoices.find((v) => v.id === openInvoiceId)?.carrier_id)?.legal_name ?? ""}
             auditedByKey={invoiceCtes.byKey}
+            ppv={openInvoiceId && ppv.available ? ppvOf(openInvoiceId) : null}
             onOpenCte={setSelectedCte}
             onClose={() => setOpenInvoiceId(null)}
           />
@@ -1617,6 +1639,15 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     }
     if (cls.split(" ").includes("editor-pane"))
       props["className"] = `editor-pane ${id === `editor-${tab}` ? "active" : ""}`;
+    if (id === "inv-ppv")
+      return (
+        <select key={key} id={id} value={filters[id] ?? ""} disabled={!ppv.available} title={ppv.available ? undefined : "Cadastre o PPV em Configurações › Parametrizações"} onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}>
+          <option value="">Todas</option>
+          <option value="ppv-acima">Fatura acima do PPV</option>
+          <option value="ppv-cte-acima">Com CT-e acima do PPV</option>
+          <option value="ppv-dentro">Fatura dentro do PPV</option>
+        </select>
+      );
     if (id === "inv-status")
       return (
         <select key={key} id={id} value={filters[id] ?? ""} onChange={(e) => setFilters((old) => ({ ...old, [id]: e.target.value }))}>

@@ -133,3 +133,29 @@ o simulador de reajuste. Para registrar troca de transportadora, BID e negociaç
 - Função `public.audit_save_saving_initiative(item jsonb)` (security invoker): exige
   `audit_can_write()`, valida os checks acima, insere a linha e devolve o `id`.
 - Regenerar `src/integrations/supabase/types.ts`.
+
+## 7. PPV — percentual de frete sobre o preço de venda (Configurações › Parametrizações)
+
+A Auditoria de Faturas compara o frete de cada CT-e e da fatura com o PPV da filial e da UF de
+destino, vigente na emissão do CT-e. O cadastro fica em Configurações e cada alteração cria uma
+nova vigência (o histórico não muda). O app precisa de:
+
+- Tabela `public.ppv_rules` (somente inserção):
+
+| coluna     | tipo                                       | regra                                                         |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------- |
+| id         | uuid primary key default gen_random_uuid() |                                                               |
+| branch_id  | uuid not null references branches          | filial Rede ANCORA                                            |
+| dest_uf    | text not null                              | check `dest_uf = '*' or dest_uf ~ '^[A-Z]{2}$'` (`*` = todas) |
+| max_pct    | numeric(7,3) not null                      | check `max_pct > 0 and max_pct <= 100`                        |
+| valid_from | date not null                              | início da vigência                                            |
+| notes      | text not null default ''                   | máx. 500 caracteres                                           |
+| created_by | uuid not null default auth.uid()           |                                                               |
+| created_at | timestamptz not null default now()         |                                                               |
+
+- Índice em `(branch_id, dest_uf, valid_from desc)`.
+- RLS ligado: select para `audit_can_read()`; insert para `audit_can_write()`; **sem update e sem
+  delete** (para alterar, cadastra-se nova vigência).
+- Função `public.audit_save_ppv_rule(item jsonb)` (security invoker): exige `audit_can_write()`,
+  valida os checks acima, insere a linha e devolve o `id`.
+- Regenerar `src/integrations/supabase/types.ts`.

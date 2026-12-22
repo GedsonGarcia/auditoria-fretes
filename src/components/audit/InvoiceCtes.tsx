@@ -10,6 +10,7 @@ import type { InvoiceAudit } from "@/lib/invoice-audit";
 import type { CteRecord } from "./cte-detail-data";
 import { FileSpreadsheet } from "lucide-react";
 import { buildXlsx } from "@/lib/xlsx";
+import { fmtPct, type CtePpv, type InvoicePpv } from "@/lib/ppv";
 import {
   buildInvoiceCteRows,
   INVOICE_CTE_COLUMNS,
@@ -159,7 +160,12 @@ export function DivergentValue({ audit }: { audit: InvoiceAudit }) {
 /** Baixa a planilha dos CT-es da fatura em Excel, com as linhas de alerta em vermelho. */
 function exportInvoiceCtes(invoiceNumber: string, rows: InvoiceCteRow[]) {
   const { table, red } = invoiceCteSheet(rows);
-  const bytes = buildXlsx("CT-es da fatura", table, [12, 14, 36, 8, 24, 18, 14, 16, 16, 60], red);
+  const bytes = buildXlsx(
+    "CT-es da fatura",
+    table,
+    [12, 14, 36, 8, 24, 18, 14, 16, 16, 30, 60],
+    red,
+  );
   const url = URL.createObjectURL(
     new Blob([bytes as BlobPart], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -181,6 +187,7 @@ export function InvoiceCtesDialog({
   items,
   carrier,
   auditedByKey,
+  ppv = null,
   onOpenCte,
   onClose,
 }: {
@@ -188,11 +195,14 @@ export function InvoiceCtesDialog({
   items: InvoiceItemView[];
   carrier: string;
   auditedByKey: Map<string, CteRecord> | null;
+  /** PPV dos CT-es e da fatura; null quando o PPV não está disponível. */
+  ppv?: { byKey: Map<string, CtePpv>; invoice: InvoicePpv } | null;
   onOpenCte: (record: CteRecord) => void;
   onClose: () => void;
 }) {
   const summary = summarizeInvoiceCtes(items);
-  const rows = buildInvoiceCteRows(items, auditedByKey);
+  const rows = buildInvoiceCteRows(items, auditedByKey, ppv?.byKey ?? null);
+  const invoicePpvResult = ppv?.invoice ?? null;
   const alerts = rows.filter((r) => r.alert).length;
   const open = (row: InvoiceCteRow) => {
     if (row.record) onOpenCte(row.record);
@@ -232,6 +242,23 @@ export function InvoiceCtesDialog({
           <div className="invoice-ctes-alert waiting" role="status">
             <b>{INVOICE_WAITING_CTES}.</b> Nenhum CT-e desta fatura foi importado. Importe os XMLs
             na Auditoria de CT-es: cada CT-e é ligado a esta fatura automaticamente.
+          </div>
+        )}
+        {invoicePpvResult && invoicePpvResult.evaluated > 0 && (
+          <div
+            className={`invoice-ctes-alert ppv-summary ${invoicePpvResult.status === "acima" ? "ppv-over" : "ppv-ok"}`}
+            role="status"
+          >
+            <b>
+              PPV da fatura: {fmtPct(invoicePpvResult.pct)} de frete sobre a mercadoria, limite{" "}
+              {fmtPct(invoicePpvResult.limit)} ·{" "}
+              {invoicePpvResult.status === "acima" ? "acima do PPV" : "dentro do PPV"}.
+            </b>{" "}
+            {invoicePpvResult.above > 0
+              ? `${plural(invoicePpvResult.above, "CT-e está acima", "CT-es estão acima")} do PPV${invoicePpvResult.status === "dentro" ? ", mas o total da fatura está dentro" : ""}.`
+              : "Nenhum CT-e acima do PPV."}
+            {invoicePpvResult.skipped > 0 &&
+              ` ${plural(invoicePpvResult.skipped, "CT-e ficou", "CT-es ficaram")} fora do cálculo (sem PPV cadastrado para a filial/UF ou sem valor da mercadoria).`}
           </div>
         )}
         <p className="small-note">
@@ -274,6 +301,9 @@ export function InvoiceCtesDialog({
                     <td>{row.weight || "—"}</td>
                     <td>{row.freight}</td>
                     <td>{row.audited}</td>
+                    <td className={row.ppv?.status === "acima" ? "ppv-over-cell" : undefined}>
+                      {row.ppvText || "—"}
+                    </td>
                     <td className="invoice-sheet-alert">{row.alert || "—"}</td>
                   </tr>
                 ))
@@ -294,6 +324,39 @@ export function InvoiceCtesDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Coluna PPV da Auditoria de Faturas: % de frete da fatura contra o PPV ponderado. */
+export function InvoicePpvCell({
+  result,
+  available,
+  loading,
+}: {
+  result: InvoicePpv;
+  available: boolean;
+  loading: boolean;
+}) {
+  if (!available)
+    return (
+      <span className="muted-note" title="Cadastre o PPV em Configurações › Parametrizações">
+        —
+      </span>
+    );
+  if (loading) return <span className="muted-note">Auditando…</span>;
+  if (result.status === "sem_dados") return <span className="muted-note">—</span>;
+  if (result.status === "sem_ppv") return <span className="tag gray">Sem PPV cadastrado</span>;
+  return (
+    <div className="ppv-cell">
+      <span className={`tag ${result.status === "acima" ? "red" : "green"}`}>
+        {result.status === "acima" ? "Acima do PPV" : "Dentro do PPV"}
+      </span>
+      <small className="muted-note invoice-block-note">
+        {fmtPct(result.pct)} de {fmtPct(result.limit)}
+        {result.above > 0 && ` · ${plural(result.above, "CT-e acima", "CT-es acima")}`}
+        {result.skipped > 0 && ` · ${result.skipped} fora do cálculo`}
+      </small>
+    </div>
   );
 }
 

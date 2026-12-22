@@ -8119,3 +8119,87 @@ td.diff-alert {
 .comm-card.is-na .comm-suffix {
   opacity: 0.55;
 }
+
+/* ---- PPV: cadastro em Configurações e validação nas faturas ---- */
+.ppv-settings {
+  margin: 8px 0 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.ppv-settings h3 {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.ppv-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 150px 120px 160px minmax(160px, 1.4fr);
+  gap: 12px;
+  align-items: start;
+  margin: 14px 0 10px;
+}
+.ppv-form .field select,
+.ppv-form .field input {
+  width: 100%;
+}
+.ppv-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ppv-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 8px;
+}
+.ppv-list-head select {
+  height: 36px;
+  min-width: 240px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--cartao, #fff);
+  color: inherit;
+}
+.ppv-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+tr.ppv-old td {
+  color: var(--muted);
+}
+.ppv-cell {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+}
+.invoice-ctes-alert.ppv-summary {
+  margin: 0 0 10px;
+}
+.invoice-ctes-alert.ppv-ok {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  background: var(--fundo-2, #eef1f2);
+  color: var(--texto, inherit);
+}
+.invoice-ctes-alert.ppv-over {
+  border-left: 3px solid var(--vermelho);
+}
+td.ppv-over-cell {
+  color: var(--vermelho);
+  font-weight: 700;
+}
+.theme-dark td.ppv-over-cell {
+  color: #ff5a6e;
+}
+@media (max-width: 1100px) {
+  .ppv-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
