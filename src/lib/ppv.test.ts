@@ -104,3 +104,26 @@ describe("PPV da fatura pelos itens", () => {
     expect(invoice).toMatchObject({ status: "dentro", above: 1, evaluated: 2 });
   });
 });
+
+describe("PPV por transportadora", () => {
+  it("agrupa pelo nome e ordena pelos mais acima do PPV", async () => {
+    const { ppvByCarrier } = await import("./ppv");
+    const withCarrier = (r: CteRecord, carrier: string, cnpj: string) =>
+      ({ ...r, carrier, source: { ...r.source, payerCnpj: cnpj } }) as CteRecord;
+    const branches = [{ id: "es", cnpj: "11222333000144" }];
+    const list = ppvByCarrier(
+      [
+        withCarrier(cte(20, 1000), "ALFA", "11222333000144"),
+        withCarrier(cte(60, 1000), "BETA", "11222333000144"),
+        withCarrier(cte(30, 1000), "BETA", "11222333000144"),
+        withCarrier(cte(30, 1000), "GAMA", "99999999000199"), // filial sem cadastro
+      ],
+      [rule({ max_pct: 4 })],
+      branches,
+    );
+    expect(list.map((c) => [c.name, c.pct, c.status])).toEqual([
+      ["BETA", 4.5, "acima"],
+      ["ALFA", 2, "dentro"],
+    ]);
+  });
+});

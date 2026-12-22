@@ -262,3 +262,27 @@ export function matchesPpvFilter(result: InvoicePpv, filter: string) {
   if (filter === "ppv-dentro") return result.status === "dentro";
   return true;
 }
+
+export type CarrierPpv = InvoicePpv & { name: string };
+
+/**
+ * % de frete × PPV por transportadora, nos CT-es do filtro (soma dos fretes ÷ soma das
+ * mercadorias contra o frete permitido somado, como na fatura). Só entram transportadoras com
+ * ao menos um CT-e avaliado; ordem: mais acima do PPV primeiro.
+ */
+export function ppvByCarrier(
+  records: CteRecord[],
+  rules: PpvRule[],
+  branches: BranchLike[],
+): CarrierPpv[] {
+  const groups = new Map<string, CtePpv[]>();
+  for (const r of records) {
+    const list = groups.get(r.carrier) ?? [];
+    list.push(ctePpv(r, ppvBranchOf(r, null, branches), rules));
+    groups.set(r.carrier, list);
+  }
+  return [...groups]
+    .map(([name, list]) => ({ name, ...invoicePpv(list) }))
+    .filter((c) => c.evaluated > 0)
+    .sort((a, b) => b.pct! - b.limit! - (a.pct! - a.limit!) || a.name.localeCompare(b.name));
+}
