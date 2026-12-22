@@ -27,7 +27,9 @@ describe("Importar fatura por transportadora e número", () => {
     expect(options).toEqual(["Selecione…", "UM"]);
     const button = screen.getByRole("button", { name: /Importar fatura/ });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Selecione a transportadora.")).toBeTruthy();
+    expect(screen.getByText("Escolha a transportadora")).toBeTruthy();
+    expect(screen.getByText("Informe o número da fatura")).toBeTruthy();
+    expect(screen.getByText("Informe ao menos um CT-e")).toBeTruthy();
   });
 
   it("envia a fatura com o CNPJ da transportadora e os CT-es colados", async () => {

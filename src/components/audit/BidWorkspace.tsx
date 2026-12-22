@@ -21,6 +21,7 @@ import { CURRENT_COLOR, cteLeadTime, leadStats, type BidReportScenario } from "@
 import { SERIES } from "@/lib/report-html";
 import { BidReportDialog, type BidReportBase } from "./BidReportDialog";
 import { FeePicker } from "./FeePicker";
+import { Help } from "./Help";
 import { SCOPE_NAMES, feeLabel, type AdjustScope } from "@/lib/saving";
 import {
   BID_MAX_SLOTS,
@@ -785,7 +786,10 @@ export function BidWorkspace() {
               {s.kind === "cadastrada" ? (
                 <>
                   <label className="bid-field">
-                    <span>Transportadora cadastrada</span>
+                    <span>
+                      Transportadora cadastrada
+                      <Help text="Transportadora já cadastrada, com tabela em Tabelas de Frete. Para quem ainda não tem tabela, use Proposta nova." />
+                    </span>
                     <select
                       value={s.carrierId}
                       onChange={(e) => {
@@ -804,7 +808,10 @@ export function BidWorkspace() {
                     </select>
                   </label>
                   <label className="bid-field">
-                    <span>Tabela</span>
+                    <span>
+                      Tabela
+                      <Help text="Versão da tabela usada no cálculo. Em Todas as filiais, cada CT-e usa a tabela vigente da filial dele." />
+                    </span>
                     {allBranches ? (
                       <select
                         disabled
@@ -848,7 +855,10 @@ export function BidWorkspace() {
                 <>
                   <div className="bid-row">
                     <label className="bid-field">
-                      <span>Razão social</span>
+                      <span>
+                        Razão social
+                        <Help text="Nome da transportadora da proposta." />
+                      </span>
                       <input
                         value={s.name}
                         maxLength={200}
@@ -856,7 +866,10 @@ export function BidWorkspace() {
                       />
                     </label>
                     <label className="bid-field">
-                      <span>CNPJ (opcional)</span>
+                      <span>
+                        CNPJ (opcional)
+                        <Help text="Identifica a transportadora quando ela for cadastrada depois." />
+                      </span>
                       <input
                         value={s.cnpj}
                         maxLength={18}
@@ -866,7 +879,10 @@ export function BidWorkspace() {
                     </label>
                   </div>
                   <label className="bid-field">
-                    <span>Estrutura base (praças, regras e valores)</span>
+                    <span>
+                      Estrutura base (praças, regras e valores)
+                      <Help text="Tabela cadastrada copiada como ponto de partida da proposta: praças, regras e valores. Ajuste os valores abaixo." />
+                    </span>
                     <select
                       value={s.versionId}
                       onChange={(e) => updateSlot(s.key, { versionId: e.target.value })}
@@ -881,9 +897,12 @@ export function BidWorkspace() {
                   </label>
                 </>
               )}
-              <div className="bid-row bid-row-3">
+              <div className="bid-row bid-row-2">
                 <label className="bid-field">
-                  <span>Ajuste geral (%)</span>
+                  <span>
+                    Ajuste geral (%)
+                    <Help text="Reajuste (ou desconto) aplicado sobre a tabela para simular a oferta. Ex.: 5 para +5%, -8 para -8%." />
+                  </span>
                   <input
                     type="number"
                     step="0.1"
@@ -892,8 +911,44 @@ export function BidWorkspace() {
                     onChange={(e) => updateSlot(s.key, { adjustPct: e.target.value })}
                   />
                 </label>
+                <div className="bid-field">
+                  <label className="bid-field">
+                    <span>
+                      Tipo de reajuste
+                      <Help text="Linear: o ajuste vale para todas as taxas. Não linear: só para as taxas escolhidas." />
+                    </span>
+                    <select
+                      value={s.adjustScope}
+                      onChange={(e) => {
+                        const next = e.target.value as AdjustScope;
+                        updateSlot(s.key, { adjustScope: next });
+                        if (next === "nao_linear") setFeeSlot(s.key);
+                      }}
+                    >
+                      <option value="linear">{SCOPE_NAMES.linear}</option>
+                      <option value="nao_linear">Reajuste não linear</option>
+                    </select>
+                  </label>
+                  {s.adjustScope === "nao_linear" && (
+                    <div className="sav-fees-sum">
+                      <span>
+                        {s.adjustFees.length
+                          ? `${s.adjustFees.length} taxa(s): ${s.adjustFees.map(feeLabel).join(", ")}`
+                          : "Nenhuma taxa marcada"}
+                      </span>
+                      <button className="link" type="button" onClick={() => setFeeSlot(s.key)}>
+                        Escolher taxas
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="bid-row bid-row-2">
                 <label className="bid-field">
-                  <span>Prazo médio (dias)</span>
+                  <span>
+                    Prazo médio (dias)
+                    <Help text="Calculado pela tabela de prazos (guia 8) nos destinos dos CT-es do cenário. Sem tabela de prazos, fica em branco." />
+                  </span>
                   <input
                     readOnly
                     tabIndex={-1}
@@ -910,7 +965,10 @@ export function BidWorkspace() {
                   />
                 </label>
                 <label className="bid-field">
-                  <span>SLA (% no prazo)</span>
+                  <span>
+                    SLA (% no prazo)
+                    <Help text="Opcional. Percentual de entregas no prazo informado ou acordado. Entra na nota com o peso de SLA." />
+                  </span>
                   <input
                     type="number"
                     min="0"
@@ -922,34 +980,6 @@ export function BidWorkspace() {
                     onChange={(e) => updateSlot(s.key, { sla: e.target.value })}
                   />
                 </label>
-              </div>
-              <div className="bid-field">
-                <label className="bid-field">
-                  <span>Tipo de reajuste</span>
-                  <select
-                    value={s.adjustScope}
-                    onChange={(e) => {
-                      const next = e.target.value as AdjustScope;
-                      updateSlot(s.key, { adjustScope: next });
-                      if (next === "nao_linear") setFeeSlot(s.key);
-                    }}
-                  >
-                    <option value="linear">{SCOPE_NAMES.linear}</option>
-                    <option value="nao_linear">Reajuste não linear</option>
-                  </select>
-                </label>
-                {s.adjustScope === "nao_linear" && (
-                  <div className="sav-fees-sum">
-                    <span>
-                      {s.adjustFees.length
-                        ? `${s.adjustFees.length} taxa(s): ${s.adjustFees.map(feeLabel).join(", ")}`
-                        : "Nenhuma taxa marcada"}
-                    </span>
-                    <button className="link" type="button" onClick={() => setFeeSlot(s.key)}>
-                      Escolher taxas
-                    </button>
-                  </div>
-                )}
               </div>
               <details className="bid-details" open={s.kind === "proposta" && !s.versionId}>
                 <summary>
@@ -996,7 +1026,10 @@ export function BidWorkspace() {
       >
         <div className="bid-filters">
           <label className="bid-field">
-            <span>Filial de origem</span>
+            <span>
+              Filial de origem
+              <Help text="Filial cujos CT-es formam o cenário. Todas as filiais usa os CT-es de todas, cada um pela tabela da sua filial." />
+            </span>
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
               <option value="">Escolha…</option>
               <option value={ALL_BRANCHES}>Todas as filiais</option>
@@ -1008,7 +1041,10 @@ export function BidWorkspace() {
             </select>
           </label>
           <label className="bid-field">
-            <span>De</span>
+            <span>
+              De
+              <Help text="Primeiro dia de emissão dos CT-es do cenário." />
+            </span>
             <input
               type="date"
               value={period.from}
@@ -1017,7 +1053,10 @@ export function BidWorkspace() {
             />
           </label>
           <label className="bid-field">
-            <span>Até</span>
+            <span>
+              Até
+              <Help text="Último dia de emissão dos CT-es do cenário." />
+            </span>
             <input
               type="date"
               value={period.to}
@@ -1026,7 +1065,10 @@ export function BidWorkspace() {
             />
           </label>
           <label className="bid-field">
-            <span>Sentido</span>
+            <span>
+              Sentido
+              <Help text="Saída: CT-es de distribuição a partir da filial. Entrada: coletas que chegam à filial." />
+            </span>
             <select value={leg} onChange={(e) => setLeg(e.target.value as typeof leg)}>
               <option value="todos">Saída e entrada</option>
               <option value="saída">Saída (distribuição)</option>
@@ -1034,7 +1076,10 @@ export function BidWorkspace() {
             </select>
           </label>
           <label className="bid-field">
-            <span>Embarques de</span>
+            <span>
+              Embarques de
+              <Help text="Usa só os CT-es emitidos por esta transportadora (ou de todas)." />
+            </span>
             <select value={historyCarrier} onChange={(e) => setHistoryCarrier(e.target.value)}>
               <option value="">Todas as transportadoras</option>
               {data.carriers.map((c) => (
@@ -1045,7 +1090,10 @@ export function BidWorkspace() {
             </select>
           </label>
           <label className="bid-field">
-            <span>Agrupar rotas por</span>
+            <span>
+              Agrupar rotas por
+              <Help text="Como as rotas são agrupadas no comparativo: por UF de destino ou por UF e cidade." />
+            </span>
             <select value={laneMode} onChange={(e) => setLaneMode(e.target.value as LaneMode)}>
               <option value="uf">UF</option>
               <option value="cidade">UF e cidade</option>
@@ -1823,7 +1871,10 @@ export function BidWorkspace() {
     >
       <div className="bid-filters">
         <label className="bid-field">
-          <span>Reajuste pedido</span>
+          <span>
+            Reajuste pedido
+            <Help text="Participante com o reajuste que a transportadora pediu." />
+          </span>
           <select
             value={pedidoX?.slot.key ?? ""}
             onChange={(e) =>
@@ -1838,7 +1889,10 @@ export function BidWorkspace() {
           </select>
         </label>
         <label className="bid-field">
-          <span>Reajuste negociado</span>
+          <span>
+            Reajuste negociado
+            <Help text="Participante com o reajuste fechado na negociação." />
+          </span>
           <select
             value={negociadoX?.slot.key ?? ""}
             onChange={(e) =>
@@ -1853,7 +1907,10 @@ export function BidWorkspace() {
           </select>
         </label>
         <label className="bid-field">
-          <span>Início da vigência</span>
+          <span>
+            Início da vigência
+            <Help text="Data a partir da qual o reajuste negociado vale. O Saving mede a economia a partir dela." />
+          </span>
           <input
             type="date"
             value={negotiation.start}
@@ -1935,7 +1992,10 @@ export function BidWorkspace() {
       >
         {allocMode === "unica" && (
           <label className="bid-field bid-single">
-            <span>Vencedora</span>
+            <span>
+              Vencedora
+              <Help text="Transportadora que fica com todas as rotas na alocação por vencedora única." />
+            </span>
             <select value={single} onChange={(e) => setSingle(e.target.value as BidSlotKey)}>
               {active.map((x) => (
                 <option key={x.slot.key} value={x.slot.key}>

@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown, Download, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionHead, TOPO_TOOLS_ID } from "./DashShell";
+import { Help, HelpLabel } from "./Help";
 import {
   Donut,
   MonthColumns,
@@ -37,6 +38,7 @@ import {
   vsAverage,
 } from "@/lib/overview-dash";
 import { buildXlsx } from "@/lib/xlsx";
+import { helpFor } from "@/lib/field-help";
 
 type Period = { from: string; to: string };
 
@@ -394,6 +396,13 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
 
   const conformesPct = hero.audited ? (hero.conformes / hero.audited) * 100 : 0;
   const show = (v: number, format = fmtInt) => (loaded ? <Num value={v} format={format} /> : "—");
+  // Ocorrências pelo nome de exibição da transportadora (o do cadastro), quando houver.
+  const onlyDigits = (v: string | undefined) => (v ?? "").replace(/\D/g, "");
+  const shortCarrier = (r: CteRecord) => {
+    const cnpj = onlyDigits(r.source?.carrierCnpj);
+    const c = cnpj ? data.carriers.find((x) => onlyDigits(x.cnpj) === cnpj) : undefined;
+    return c?.display_name || r.carrier;
+  };
 
   return (
     <>
@@ -501,11 +510,37 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         </form>
       )}
 
+      {states.length > 0 && (
+        <div className="uf-row" role="group" aria-label="Filiais por UF">
+          <span className="uf-label">
+            Filial
+            <Help text="Filiais Rede ANCORA tomadoras do frete, por UF. Clique escolhe uma; Ctrl+clique soma ou tira. Vale para todos os números da página." />
+          </span>
+          <button type="button" aria-pressed={!ufs.length} onClick={() => setUfs([])}>
+            Todas filiais
+          </button>
+          {states.map((s) => (
+            <button
+              key={s.uf}
+              type="button"
+              aria-pressed={ufs.includes(s.uf)}
+              onClick={(e) => setUfs((u) => toggleSelection(u, s.uf, e.ctrlKey || e.metaKey))}
+            >
+              {s.uf}
+            </button>
+          ))}
+          <span className="uf-hint">clique seleciona · Ctrl+clique soma ou tira</span>
+        </div>
+      )}
+
       <section className="hero" aria-label="Resumo do período">
         <div className="hero-main">
           <div className="hero-big">
             <b>{show(hero.freight, fmtBrl)}</b>
-            <span>em fretes no período</span>
+            <span>
+              em fretes no período
+              <Help text="Soma do frete cobrado nos CT-es do filtro (valor total da prestação, com impostos)." />
+            </span>
           </div>
           {loaded && (
             <span className={`selo ${hero.above > 0 ? "alerta" : ""}`}>
@@ -548,8 +583,20 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         <div className="hero-day">
           <span className="hero-day-title">
             DIA ANTERIOR FECHADO{hero.day ? ` · ${dateBr(hero.day.date)}` : ""}
+            <Help text="Último dia completo do período, comparado com a média dos dias que tiveram CT-e." />
           </span>
-          {hero.day ? (
+          {hero.day && hero.day.figures.ctes === 0 ? (
+            <>
+              <div>
+                <b>Sem CT-es em {dateBr(hero.day.date).slice(0, 5)}</b>
+              </div>
+              <div className="hero-day-avg">
+                Média dos dias com CT-e:{" "}
+                <b>{hero.day.average.ctes.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</b>{" "}
+                CT-es e <b>{fmtBrlShort(hero.day.average.freight)}</b> de frete
+              </div>
+            </>
+          ) : hero.day ? (
             <>
               <div>
                 <b>{fmtInt(hero.day.figures.ctes)}</b> CT-es
@@ -574,58 +621,57 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         </div>
       </section>
 
-      {states.length > 0 && (
-        <div className="uf-row" role="group" aria-label="Filiais por UF">
-          <button type="button" aria-pressed={!ufs.length} onClick={() => setUfs([])}>
-            Todas filiais
-          </button>
-          {states.map((s) => (
-            <button
-              key={s.uf}
-              type="button"
-              aria-pressed={ufs.includes(s.uf)}
-              onClick={(e) => setUfs((u) => toggleSelection(u, s.uf, e.ctrlKey || e.metaKey))}
-            >
-              {s.uf}
-            </button>
-          ))}
-          <span className="uf-hint">clique seleciona · Ctrl+clique soma ou tira</span>
-        </div>
-      )}
-
-      <div className="kpis kpis-overview">
+      <h3 className="kpi-group-title">CT-es</h3>
+      <div className="kpis kpis-overview kpis-3">
         <div className="kpi">
-          <div className="kpi-label">CT-es na base</div>
+          <div className="kpi-label">
+            <HelpLabel label="Na base" />
+          </div>
           <div className="kpi-val">{show(stats.ctes)}</div>
           <div className="kpi-foot">Documentos recebidos no período</div>
         </div>
         <div className="kpi verde">
-          <div className="kpi-label">CT-es auditados</div>
+          <div className="kpi-label">
+            <HelpLabel label="Auditados" />
+          </div>
           <div className="kpi-val">{show(stats.audited)}</div>
           <div className="kpi-foot">Comparados com a tabela vigente</div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">CT-es sem auditoria</div>
+          <div className="kpi-label">
+            <HelpLabel label="Sem auditoria" />
+          </div>
           <div className="kpi-val">{show(stats.unaudited)}</div>
           <div className="kpi-foot">Sem tabela vigente ou com dados faltando</div>
         </div>
+      </div>
+      <h3 className="kpi-group-title">Faturas e alertas</h3>
+      <div className="kpis kpis-overview kpis-4">
         <div className="kpi verde">
-          <div className="kpi-label">CT-es associados a faturas</div>
+          <div className="kpi-label">
+            <HelpLabel label="Em faturas" />
+          </div>
           <div className="kpi-val">{show(stats.linked)}</div>
-          <div className="kpi-foot">Com vínculo identificado</div>
+          <div className="kpi-foot">CT-es com vínculo identificado</div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">CT-es sem fatura</div>
+          <div className="kpi-label">
+            <HelpLabel label="Sem fatura" />
+          </div>
           <div className="kpi-val">{show(stats.open)}</div>
-          <div className="kpi-foot">Aguardando conciliação</div>
+          <div className="kpi-foot">CT-es aguardando conciliação</div>
         </div>
         <div className="kpi vermelho">
-          <div className="kpi-label">Alertas de auditoria</div>
+          <div className="kpi-label">
+            <HelpLabel label="Alertas" help={helpFor("Alertas de auditoria")} />
+          </div>
           <div className="kpi-val">{show(stats.alerts)}</div>
           <div className="kpi-foot">Divergências e auditorias pendentes</div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">Valor faturado</div>
+          <div className="kpi-label">
+            <HelpLabel label="Valor faturado" />
+          </div>
           <div className="kpi-val">
             {data.invoices.length || loaded ? <Num value={invoiced} format={fmtBrl} /> : "—"}
           </div>
@@ -637,7 +683,12 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         <div className="panel">
           <div className="panel-head">
             <div>
-              <div className="panel-title">Volume de CT-es e alertas</div>
+              <div className="panel-title">
+                <HelpLabel
+                  label="Volume de CT-es e alertas"
+                  help="CT-es recebidos por mês de emissão e quantos deles geraram alerta."
+                />
+              </div>
               <div className="panel-sub">CT-es recebidos e alertas por mês de emissão</div>
             </div>
           </div>
@@ -648,7 +699,12 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         <div className="panel">
           <div className="panel-head">
             <div>
-              <div className="panel-title">Resultado da auditoria</div>
+              <div className="panel-title">
+                <HelpLabel
+                  label="Resultado da auditoria"
+                  help="CT-es do filtro pela comparação com a tabela: conformes, acima, abaixo ou sem auditoria."
+                />
+              </div>
               <div className="panel-sub">CT-es do filtro pela comparação com a tabela</div>
             </div>
           </div>
@@ -663,7 +719,12 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         <div className="panel">
           <div className="panel-head">
             <div>
-              <div className="panel-title">Transportadoras com mais erros</div>
+              <div className="panel-title">
+                <HelpLabel
+                  label="Transportadoras com mais erros"
+                  help="Transportadoras com mais CT-es divergentes. Clique filtra a página; Ctrl+clique soma."
+                />
+              </div>
               <div className="panel-sub">
                 CT-es auditados com divergência (10 maiores) · clique filtra, Ctrl+clique soma
               </div>
@@ -687,7 +748,12 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         <div className="panel">
           <div className="panel-head">
             <div>
-              <div className="panel-title">Tipos de erro</div>
+              <div className="panel-title">
+                <HelpLabel
+                  label="Tipos de erro"
+                  help="Componentes do frete que mais vezes não bateram com a tabela."
+                />
+              </div>
               <div className="panel-sub">
                 CT-es auditados por componente que não bateu com a tabela
               </div>
@@ -746,7 +812,12 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
       <div className="panel">
         <div className="panel-head">
           <div>
-            <div className="panel-title">Insights da auditoria</div>
+            <div className="panel-title">
+              <HelpLabel
+                label="Insights da auditoria"
+                help="Pontos de atenção calculados pelas regras sobre os CT-es do filtro."
+              />
+            </div>
             <div className="panel-sub">Pontos de atenção gerados pelas regras</div>
           </div>
         </div>
@@ -769,7 +840,12 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
       <div className="panel table-panel">
         <div className="panel-head">
           <div>
-            <div className="panel-title">Últimas ocorrências</div>
+            <div className="panel-title">
+              <HelpLabel
+                label="Últimas ocorrências"
+                help="Alertas mais recentes dentro dos filtros. A lista completa e o tratamento ficam na Central de Alertas."
+              />
+            </div>
             <div className="panel-sub">Alertas de auditoria aplicáveis aos filtros</div>
           </div>
           <Button variant="approved" size="approved" className="btn btn-sm" asChild>
@@ -780,13 +856,30 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
           <table>
             <thead>
               <tr>
-                <th>Data</th>
-                <th>Transportadora</th>
-                <th>Filial</th>
-                <th>Ocorrência</th>
-                <th>Documento</th>
-                <th>Valor / referência</th>
-                <th>Criticidade</th>
+                <th>
+                  <HelpLabel label="Data" help={helpFor("Data", "overview")} />
+                </th>
+                <th>
+                  <HelpLabel label="Transportadora" help={helpFor("Transportadora", "overview")} />
+                </th>
+                <th>
+                  <HelpLabel label="Filial" help={helpFor("Filial", "overview")} />
+                </th>
+                <th>
+                  <HelpLabel label="Ocorrência" help={helpFor("Ocorrência", "overview")} />
+                </th>
+                <th>
+                  <HelpLabel label="Documento" help={helpFor("Documento", "overview")} />
+                </th>
+                <th>
+                  <HelpLabel
+                    label="Valor / referência"
+                    help={helpFor("Valor / referência", "overview")}
+                  />
+                </th>
+                <th>
+                  <HelpLabel label="Criticidade" help={helpFor("Criticidade", "overview")} />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -797,7 +890,7 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
                   return (
                     <tr
                       key={r.id}
-                      className="clickrow cte-alert"
+                      className="clickrow"
                       tabIndex={0}
                       onClick={() => onOpenCte(r)}
                       onKeyDown={(e) => {
@@ -808,11 +901,13 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
                       }}
                     >
                       <td>{r.issuedAt}</td>
-                      <td>{r.carrier}</td>
+                      <td>{shortCarrier(r)}</td>
                       <td>{r.branch}</td>
                       <td className="alert-desc">{r.status}</td>
                       <td>CT-e {r.number}</td>
-                      <td>{diff === null ? "—" : brl(diff)}</td>
+                      <td className={diff ? "diff-alert" : undefined}>
+                        {diff === null ? "—" : brl(diff)}
+                      </td>
                       <td>
                         <span
                           className={`tag ${severity === "Alta" ? "red" : severity === "Média" ? "amber" : "gray"}`}

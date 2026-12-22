@@ -6,6 +6,7 @@ import { AlertTriangle, Download, FileText, Plus, X } from "lucide-react";
 import { useAuditData } from "./AuditData";
 import { useAuditSession } from "./AuditSession";
 import { SectionHead } from "./DashShell";
+import { Help } from "./Help";
 import { fmtBrl, fmtInt } from "./DashCharts";
 import type { CteRecord } from "./cte-detail-data";
 import { listOverviewCtes } from "@/lib/cte-source.functions";
@@ -515,14 +516,20 @@ export function SavingWorkspace() {
       <div className="panel sav-filters">
         <div className="bid-filters">
           <label className="bid-field">
-            <span>Período</span>
+            <span>
+              Período
+              <Help text="Meses fechados usados no realizado. O mês atual entra como parcial." />
+            </span>
             <select value={period} onChange={(e) => setPeriod(e.target.value as "3" | "6")}>
               <option value="6">Últimos 6 meses</option>
               <option value="3">Últimos 3 meses</option>
             </select>
           </label>
           <label className="bid-field">
-            <span>Filial</span>
+            <span>
+              Filial
+              <Help text="Limita o saving às iniciativas e aos CT-es da filial." />
+            </span>
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
               <option value="">Todas as filiais</option>
               {data.branches.map((b) => (
@@ -533,7 +540,10 @@ export function SavingWorkspace() {
             </select>
           </label>
           <label className="bid-field">
-            <span>Transportadora</span>
+            <span>
+              Transportadora
+              <Help text="Limita às iniciativas e aos CT-es desta transportadora." />
+            </span>
             <select value={carrierId} onChange={(e) => setCarrierId(e.target.value)}>
               <option value="">Todas</option>
               {[...data.carriers]
@@ -546,7 +556,10 @@ export function SavingWorkspace() {
             </select>
           </label>
           <div className="bid-field sav-origin-field">
-            <span>Origem</span>
+            <span>
+              Origem
+              <Help text="Auditoria, troca de transportadora, BID ou negociação de reajuste." />
+            </span>
             <Seg
               label="Origem"
               value={origin}
@@ -570,14 +583,20 @@ export function SavingWorkspace() {
 
       <div className="kpis sav-kpis">
         <div className="kpi green">
-          <div className="kpi-label">Saving realizado · {period} meses</div>
+          <div className="kpi-label">
+            Saving realizado · {period} meses
+            <Help text="Economia já medida nos CT-es emitidos: o que seria pago sem a iniciativa menos o que foi pago." />
+          </div>
           <div className="kpi-val">{loadingAny ? "…" : mil(realized)}</div>
           <div className="kpi-foot">
             {fmtInt(shown.filter((r) => r.realized).length)} iniciativa(s) com resultado no período
           </div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">Saving projetado · 12 meses</div>
+          <div className="kpi-label">
+            Saving projetado · 12 meses
+            <Help text="Soma das projeções registradas nas iniciativas para os próximos 12 meses." />
+          </div>
           <div className="kpi-val">
             {initiativesAvailable ? mil(projVigente + projFutura) : "—"}
           </div>
@@ -588,7 +607,10 @@ export function SavingWorkspace() {
           </div>
         </div>
         <div className="kpi amber">
-          <div className="kpi-label">Auditoria em contestação</div>
+          <div className="kpi-label">
+            Auditoria em contestação
+            <Help text="Cobranças acima da tabela já contestadas e ainda não resolvidas na Central de Alertas." />
+          </div>
           <div className="kpi-val">{occurrencesAvailable ? mil(contestacao) : "—"}</div>
           <div className="kpi-foot">
             {occurrencesAvailable
@@ -597,7 +619,10 @@ export function SavingWorkspace() {
           </div>
         </div>
         <div className={`kpi ${low.length ? "red" : "green"}`}>
-          <div className="kpi-label">Captura do projetado</div>
+          <div className="kpi-label">
+            Captura do projetado
+            <Help text="Realizado ÷ projetado no mesmo período. Abaixo de 80% indica iniciativa que não está rendendo o previsto." />
+          </div>
           <div className="kpi-val">{captureAll === null ? "—" : pct(captureAll * 100)}</div>
           <div className="kpi-foot">
             {captureAll === null
@@ -672,7 +697,7 @@ export function SavingWorkspace() {
         </div>
       </Panel>
 
-      <div className="bid-note sav-moved">
+      <div className="bid-note sav-moved sav-note-box">
         A simulação da negociação de reajuste (pedido × negociado, linear ou não linear) fica na aba{" "}
         <Link to="/bid">BID</Link>: escolha a transportadora em dois participantes, uma filial ou
         todas as filiais, e registre a negociação no Saving na etapa Decisão.
@@ -1042,7 +1067,10 @@ function NewInitiative({
         <div className="panel-body">
           <div className="sav-form">
             <div className="bid-field full">
-              <span>Origem</span>
+              <span>
+                Origem
+                <Help text="Troca de transportadora: outra transportadora assume a rota. BID: vencedora escolhida no BID." />
+              </span>
               <Seg
                 label="Origem"
                 value={kind}
@@ -1054,7 +1082,10 @@ function NewInitiative({
               />
             </div>
             <label className="bid-field full">
-              <span>Nome da iniciativa</span>
+              <span>
+                Nome da iniciativa
+                <Help text="Nome curto para achar a iniciativa na lista. Ex.: Troca Lastro → Alfa · ES Interior." />
+              </span>
               <input
                 className="bid-text"
                 value={name}
@@ -1066,7 +1097,10 @@ function NewInitiative({
               />
             </label>
             <label className="bid-field">
-              <span>Filial</span>
+              <span>
+                Filial
+                <Help text="Filial em que a troca vale." />
+              </span>
               <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
                 <option value="">Selecione</option>
                 {data.branches.map((b) => (
@@ -1077,11 +1111,17 @@ function NewInitiative({
               </select>
             </label>
             <label className="bid-field">
-              <span>Início da vigência</span>
+              <span>
+                Início da vigência
+                <Help text="A partir desta data os CT-es da nova transportadora contam como realizado." />
+              </span>
               <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
             </label>
             <label className="bid-field">
-              <span>Transportadora atual (baseline)</span>
+              <span>
+                Transportadora atual (baseline)
+                <Help text="Quem fazia as rotas antes. O custo dela é a base de comparação." />
+              </span>
               <select value={fromId} onChange={(e) => setFromId(e.target.value)}>
                 <option value="">Selecione</option>
                 {withTables.map((c) => (
@@ -1092,7 +1132,10 @@ function NewInitiative({
               </select>
             </label>
             <label className="bid-field">
-              <span>Nova transportadora</span>
+              <span>
+                Nova transportadora
+                <Help text="Quem assume as rotas a partir do início da vigência." />
+              </span>
               <select value={toId} onChange={(e) => setToId(e.target.value)}>
                 <option value="">Selecione</option>
                 {withTables
@@ -1105,7 +1148,10 @@ function NewInitiative({
               </select>
             </label>
             <label className="bid-field full">
-              <span>Observação</span>
+              <span>
+                Observação
+                <Help text="Contexto da negociação, para o histórico." />
+              </span>
               <input
                 className="bid-text"
                 value={notes}

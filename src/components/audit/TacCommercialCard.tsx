@@ -4,6 +4,8 @@ import {
   TAC_PERCENT_FIELD,
   type CommercialValues,
 } from "@/lib/freight-rules";
+import { helpFor } from "@/lib/field-help";
+import { Help } from "./Help";
 
 type Patch = Partial<{ value: string; na: boolean }>;
 export type TacUnit = "percent" | "fixed";
@@ -51,7 +53,7 @@ export function TacCommercialCard({
         <label className="comm-name" htmlFor="commercial-tac">
           ADICIONAL DE FRETE (TAC)
         </label>
-        {na && <span className="na-tag">Não aplicável</span>}
+        <Help text={helpFor(TAC_PERCENT_FIELD)} />
       </div>
       <div className="comm-tac-row">
         <select
@@ -67,7 +69,7 @@ export function TacCommercialCard({
           type="number"
           min="0"
           step="0.0001"
-          placeholder={unit === "fixed" ? "R$ por CT-e" : "% do frete sem imposto"}
+          placeholder="não aplicável"
           value={item?.na ? "" : (item?.value ?? "")}
           onChange={(e) => setValue(e.target.value)}
         />
