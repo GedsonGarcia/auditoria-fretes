@@ -119,6 +119,26 @@ describe("BID de frete", () => {
     expect(bidCost(record, semGris, ctx)).toEqual({ status: "ok", value: 65 });
   });
 
+  it("reajuste não linear: só as taxas escolhidas recebem o ajuste", () => {
+    // 50 + 10 + 3 + 5 = 68. Com +10% só no frete peso (faixa 50 -> 55): 73.
+    const pesoSo = offerVersion(
+      slot({ adjustPct: "10", adjustScope: "nao_linear", adjustFees: ["frete_peso"] }),
+      ctx.versions,
+      "b1",
+    );
+    expect(bidCost(record, pesoSo, ctx)).toEqual({ status: "ok", value: 73 });
+    // +10% em GRIS e pedágio: 50 + 10 + 3,3 + 5,5 = 68,8.
+    const taxas = offerVersion(
+      slot({ adjustPct: "10", adjustScope: "nao_linear", adjustFees: ["gris", "pedagio"] }),
+      ctx.versions,
+      "b1",
+    );
+    expect(bidCost(record, taxas, ctx)).toEqual({ status: "ok", value: 68.8 });
+    // Linear: +10% em tudo = 74,8.
+    const linear = offerVersion(slot({ adjustPct: "10" }), ctx.versions, "b1");
+    expect(bidCost(record, linear, ctx)).toEqual({ status: "ok", value: 74.8 });
+  });
+
   it("proposta sem base atende todos os destinos; praça que não atende fica sem cobertura", () => {
     const nova = offerVersion(
       slot({

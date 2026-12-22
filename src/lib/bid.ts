@@ -14,6 +14,7 @@ import {
   type RegionForm,
 } from "./table-regions";
 import { versionToForm } from "./table-versions";
+import { scaleConfiguration, selectedFields, type AdjustScope } from "./saving";
 
 /**
  * BID de frete: compara até 3 transportadoras (tabelas cadastradas ou propostas novas)
@@ -34,8 +35,12 @@ export type BidSlot = {
   carrierId: string;
   /** Versão usada (cadastrada) ou estrutura copiada (proposta; "" = sem base). */
   versionId: string;
-  /** Ajuste geral em % sobre todos os valores (ex.: -8 = desconto de 8%). */
+  /** Ajuste geral em % (ex.: -8 = desconto de 8%; 5 = reajuste de 5%). */
   adjustPct: string;
+  /** Linear: o ajuste vale para todas as taxas. Não linear: só para `adjustFees`. */
+  adjustScope: AdjustScope;
+  /** Taxas reajustadas no não linear (chaves de `FEE_GROUPS`). */
+  adjustFees: string[];
   /** Componentes alterados na proposta, aplicados ao padrão e a todas as praças. */
   overrides: Record<string, string>;
   /** Faixas de peso da proposta (substituem as da base em todas as praças). */
@@ -52,6 +57,8 @@ export const emptySlot = (key: BidSlotKey, kind: BidSlot["kind"] = "cadastrada")
   carrierId: "",
   versionId: "",
   adjustPct: "",
+  adjustScope: "linear",
+  adjustFees: [],
   overrides: {},
   bands: null,
   sla: "",
@@ -67,24 +74,42 @@ const scale = (v: string, factor: number) => {
   return n === null || factor === 1 ? v : String(round4(n * factor));
 };
 
+type AdjustInput = Pick<
+  BidSlot,
+  "overrides" | "bands" | "adjustPct" | "adjustScope" | "adjustFees"
+>;
+
+/** Taxas que recebem o ajuste geral: todas no linear; só as escolhidas no não linear. */
+function adjustTarget(slot: Pick<BidSlot, "adjustScope" | "adjustFees">) {
+  const fees = slot.adjustScope === "nao_linear" ? slot.adjustFees : null;
+  const fields = fees ? selectedFields(fees) : null;
+  return {
+    /** Campo reajustado? O fator de cubagem não é preço e nunca entra. */
+    field: (name: string) => name !== CUBAGE_FIELD && (!fields || fields.has(name)),
+    /** Taxa reajustada (frete_peso inclui as faixas; tde/tda/trt incluem as listas). */
+    fee: (key: string) => !fees || fees.includes(key),
+  };
+}
+
 /** Aplica as alterações da proposta e o ajuste geral a uma aba de valores. */
 function adjustSlot(
   values: CommercialValues,
   bands: WeightBand[],
-  slot: Pick<BidSlot, "overrides" | "bands" | "adjustPct">,
+  slot: AdjustInput,
 ): { values: CommercialValues; bands: WeightBand[] } {
   const factor = 1 + (num(slot.adjustPct) ?? 0) / 100;
+  const target = adjustTarget(slot);
   const out: CommercialValues = {};
   for (const name of COMMERCIAL_FIELDS) {
     const base = values[name] ?? { value: "", na: false };
     const raw = name in slot.overrides ? slot.overrides[name]! : base.na ? "" : base.value;
-    // O fator de cubagem não é preço: não entra no ajuste geral.
-    out[name] = { value: name === CUBAGE_FIELD ? raw : scale(raw, factor), na: false };
+    out[name] = { value: target.field(name) ? scale(raw, factor) : raw, na: false };
   }
   const source = slot.bands ?? bands;
+  const bandFactor = target.fee("frete_peso") ? factor : 1;
   return {
     values: out,
-    bands: source.map((b) => ({ weight: b.weight, value: scale(b.value, factor) })),
+    bands: source.map((b) => ({ weight: b.weight, value: scale(b.value, bandFactor) })),
   };
 }
 
@@ -105,6 +130,7 @@ export function offerVersion(
         ...adjustSlot(r.values, r.bands, slot),
       }))
     : [];
+  const factor = 1 + (num(slot.adjustPct) ?? 0) / 100;
   const id = `bid-${slot.key}`;
   return {
     id,
@@ -118,7 +144,11 @@ export function offerVersion(
     commercial: commercialToRecord(main.values),
     weight_bands: bandsToRecord(main.bands),
     calculation_rules: base?.calculation_rules ?? [],
-    configuration: base?.configuration ?? {},
+    // Listas TDE, TDA e TRT seguem o ajuste da sua taxa.
+    configuration:
+      factor === 1
+        ? (base?.configuration ?? {})
+        : (scaleConfiguration(base?.configuration ?? {}, factor, adjustTarget(slot).fee) ?? {}),
     regions: regionsToRecord(regions),
   };
 }

@@ -19,6 +19,8 @@ import { leadTimesFromConfig, type LeadTimeEntry } from "@/lib/lead-times";
 import { CURRENT_COLOR, cteLeadTime, leadStats, type BidReportScenario } from "@/lib/bid-report";
 import { SERIES } from "@/lib/report-html";
 import { BidReportDialog, type BidReportBase } from "./BidReportDialog";
+import { FeePicker } from "./FeePicker";
+import { SCOPE_NAMES, feeLabel, type AdjustScope } from "@/lib/saving";
 import {
   BID_MAX_SLOTS,
   DEFAULT_WEIGHTS,
@@ -295,6 +297,8 @@ export function BidWorkspace() {
   const [counterKey, setCounterKey] = useState<BidSlotKey | "">("");
   const [curveLane, setCurveLane] = useState("");
   const [report, setReport] = useState<BidReportBase | null>(null);
+  /** Participante com a janela de taxas do reajuste não linear aberta. */
+  const [feeSlot, setFeeSlot] = useState<BidSlotKey | null>(null);
 
   const branch = data.branches.find((b) => b.id === branchId);
   const enabled = Boolean(user) && data.roles.length > 0 && Boolean(branch);
@@ -526,7 +530,12 @@ export function BidWorkspace() {
       const a = allocation.find((x) => x.lane.records.includes(r));
       return !a || a.key === "atual" ? currentLeads[i]! : (slotLeads.get(a.key)?.days[i] ?? null);
     });
-    const adjust = (s: BidSlot) => (toNum(s.adjustPct) ? `ajuste ${s.adjustPct}%` : "sem ajuste");
+    const adjust = (s: BidSlot) =>
+      !toNum(s.adjustPct)
+        ? "sem ajuste"
+        : s.adjustScope === "nao_linear"
+          ? `ajuste ${s.adjustPct}% não linear (${s.adjustFees.map(feeLabel).join(", ")})`
+          : `ajuste ${s.adjustPct}% linear`;
     const slaOf = (s: BidSlot) => (toNum(s.sla) !== null ? ` · SLA ${s.sla}%` : "");
     const scenarios: BidReportScenario[] = [
       {
@@ -830,6 +839,34 @@ export function BidWorkspace() {
                     onChange={(e) => updateSlot(s.key, { sla: e.target.value })}
                   />
                 </label>
+              </div>
+              <div className="bid-field">
+                <label className="bid-field">
+                  <span>Tipo de reajuste</span>
+                  <select
+                    value={s.adjustScope}
+                    onChange={(e) => {
+                      const next = e.target.value as AdjustScope;
+                      updateSlot(s.key, { adjustScope: next });
+                      if (next === "nao_linear") setFeeSlot(s.key);
+                    }}
+                  >
+                    <option value="linear">{SCOPE_NAMES.linear}</option>
+                    <option value="nao_linear">Reajuste não linear</option>
+                  </select>
+                </label>
+                {s.adjustScope === "nao_linear" && (
+                  <div className="sav-fees-sum">
+                    <span>
+                      {s.adjustFees.length
+                        ? `${s.adjustFees.length} taxa(s): ${s.adjustFees.map(feeLabel).join(", ")}`
+                        : "Nenhuma taxa marcada"}
+                    </span>
+                    <button className="link" type="button" onClick={() => setFeeSlot(s.key)}>
+                      Escolher taxas
+                    </button>
+                  </div>
+                )}
               </div>
               <details className="bid-details" open={s.kind === "proposta" && !s.versionId}>
                 <summary>
@@ -1832,6 +1869,20 @@ export function BidWorkspace() {
         {body}
       </section>
       {report && <BidReportDialog base={report} onClose={() => setReport(null)} />}
+      {feeSlot && (
+        <FeePicker
+          initial={slots.find((x) => x.key === feeSlot)?.adjustFees ?? []}
+          onCancel={() => {
+            const slot = slots.find((x) => x.key === feeSlot);
+            if (slot && !slot.adjustFees.length) updateSlot(feeSlot, { adjustScope: "linear" });
+            setFeeSlot(null);
+          }}
+          onConfirm={(list) => {
+            updateSlot(feeSlot, { adjustFees: list });
+            setFeeSlot(null);
+          }}
+        />
+      )}
       <div className="bid-nav">
         {step > 1 ? (
           <button type="button" className="btn" onClick={() => setStep((step - 1) as Step)}>
