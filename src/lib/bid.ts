@@ -40,12 +40,8 @@ export type BidSlot = {
   overrides: Record<string, string>;
   /** Faixas de peso da proposta (substituem as da base em todas as praças). */
   bands: WeightBand[] | null;
-  /** Prazo médio de entrega informado (dias). */
-  leadTime: string;
-  /** Nota de qualidade informada (0–10), usada quando não há histórico. */
-  quality: string;
-  /** Nota das condições comerciais (0–10): prazo de pagamento, seguro, reajuste. */
-  conditions: string;
+  /** SLA acordado: % de entregas no prazo (0–100). Opcional. */
+  sla: string;
 };
 
 export const emptySlot = (key: BidSlotKey, kind: BidSlot["kind"] = "cadastrada"): BidSlot => ({
@@ -58,9 +54,7 @@ export const emptySlot = (key: BidSlotKey, kind: BidSlot["kind"] = "cadastrada")
   adjustPct: "",
   overrides: {},
   bands: null,
-  leadTime: "",
-  quality: "",
-  conditions: "",
+  sla: "",
 });
 
 const num = (v: string) => {
@@ -276,21 +270,24 @@ export type ScoreWeights = {
   prazo: number;
   cobertura: number;
   qualidade: number;
-  condicoes: number;
+  sla: number;
 };
 export const DEFAULT_WEIGHTS: ScoreWeights = {
   custo: 50,
   prazo: 20,
   cobertura: 15,
   qualidade: 10,
-  condicoes: 5,
+  sla: 5,
 };
 export type ScoreInput = {
   comparable: number;
   coverage: number;
+  /** Prazo médio pela tabela de prazos (dias úteis); null sem tabela de prazos. */
   leadTime: number | null;
+  /** Nota de qualidade pelo histórico (0–10); null sem histórico. */
   quality: number | null;
-  conditions: number | null;
+  /** SLA de entregas no prazo (%); null quando não informado. */
+  sla: number | null;
 };
 /** Notas de 0 a 10 por critério e nota final ponderada. Sem informação, nota 5 (neutra). */
 export function scores(items: ScoreInput[], weights: ScoreWeights) {
@@ -306,7 +303,7 @@ export function scores(items: ScoreInput[], weights: ScoreWeights) {
       prazo: i.leadTime && minLead ? clamp((10 * minLead) / i.leadTime) : 5,
       cobertura: clamp(10 * i.coverage),
       qualidade: i.quality === null ? 5 : clamp(i.quality),
-      condicoes: i.conditions === null ? 5 : clamp(i.conditions),
+      sla: i.sla === null ? 5 : clamp(i.sla / 10),
     };
     const final =
       (Object.keys(weights) as (keyof ScoreWeights)[]).reduce((t, k) => t + n[k] * weights[k], 0) /

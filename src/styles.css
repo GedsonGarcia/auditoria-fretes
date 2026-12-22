@@ -7684,3 +7684,7 @@ tr.cte-alert td button {
   margin: 0 0 10px;
   line-height: 1.45;
 }
+.bid-field input.bid-readonly {
+  background: var(--fundo-2);
+  cursor: default;
+}
