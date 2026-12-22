@@ -119,7 +119,8 @@ function scaleValues(values: CommercialValues, fields: Set<string>, factor: numb
   return out;
 }
 
-function scaleConfiguration(
+/** Aplica o fator às listas TDE, TDA e TRT da configuração (só as das taxas escolhidas). */
+export function scaleConfiguration(
   configuration: AuditVersion["configuration"],
   factor: number,
   has: (key: string) => boolean,
