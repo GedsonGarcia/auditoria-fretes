@@ -167,3 +167,28 @@ describe("BID de frete", () => {
     expect(periodMonths("2026-09-01", "2026-11-30")).toBeCloseTo(2.99, 1);
   });
 });
+
+describe("laneResult", () => {
+  it("rota ausente no resultado conta como vazia em vez de quebrar a tela", async () => {
+    const { laneResult } = await import("./bid");
+    const result = {
+      cost: 10,
+      paidCovered: 9,
+      covered: 1,
+      uncovered: 0,
+      failed: 0,
+      paidGap: 0,
+      lanes: { SP: { cost: 10, paidCovered: 9, covered: 1, uncovered: 0, failed: 0, paidGap: 0 } },
+      reasons: {},
+    };
+    expect(laneResult(result, "SP").covered).toBe(1);
+    expect(laneResult(result, "RJ")).toEqual({
+      cost: 0,
+      paidCovered: 0,
+      covered: 0,
+      uncovered: 0,
+      failed: 0,
+      paidGap: 0,
+    });
+  });
+});

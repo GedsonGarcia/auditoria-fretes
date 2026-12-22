@@ -32,6 +32,7 @@ import {
   periodMonths,
   qualityFromHistory,
   scores,
+  laneResult,
   slotResult,
   type BidSlot,
   type BidSlotKey,
@@ -334,7 +335,7 @@ export function BidWorkspace() {
       return true;
     });
   }, [query.data, branch, data, leg, historyCarrier]);
-  const lanes = useMemo(() => groupLanes(scenario, data, laneMode), [scenario, data, laneMode]);
+  const liveLanes = useMemo(() => groupLanes(scenario, data, laneMode), [scenario, data, laneMode]);
   const months = periodMonths(period.from, period.to);
   const paidTotal = scenario.reduce((t, r) => t + paid(r), 0);
   const history = useMemo(() => scenario.map((r) => auditCte(r, data)), [scenario, data]);
@@ -357,17 +358,19 @@ export function BidWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [slots, data.versions, branch],
   );
+  // O cálculo roda sobre cópias adiadas (a tela não trava ao digitar). Tudo o que é desenhado com
+  // os resultados usa essas mesmas cópias: rotas e participantes do resultado sempre batem.
   const deferredOffers = useDeferredValue(offers);
-  const deferredLanes = useDeferredValue(lanes);
+  const lanes = useDeferredValue(liveLanes);
   const results = useMemo(
     () =>
       deferredOffers.map((o) =>
-        o.version ? slotResult(deferredLanes, o.version, data, slotName(o.slot)) : null,
+        o.version ? slotResult(lanes, o.version, data, slotName(o.slot)) : null,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [deferredOffers, deferredLanes, data],
+    [deferredOffers, lanes, data],
   );
-  const calculating = deferredOffers !== offers || deferredLanes !== lanes;
+  const calculating = deferredOffers !== offers || lanes !== liveLanes;
 
   const quality = slots.map((s) => {
     if (s.kind !== "cadastrada" || !s.carrierId) return null;
@@ -376,8 +379,13 @@ export function BidWorkspace() {
       ? qualityFromHistory(history.filter((r) => digits(r.source?.carrierCnpj) === digits(c.cnpj)))
       : null;
   });
-  const active = slots
-    .map((s, i) => ({ slot: s, result: results[i], version: offers[i]?.version ?? null, i }))
+  const active = deferredOffers
+    .map((o, i) => ({
+      slot: o.slot,
+      result: results[i],
+      version: o.version,
+      i: slots.findIndex((s) => s.key === o.slot.key),
+    }))
     .filter((x): x is { slot: BidSlot; result: SlotResult; version: AuditVersion; i: number } =>
       Boolean(x.result && x.version),
     );
@@ -556,7 +564,7 @@ export function BidWorkspace() {
         cells: Object.fromEntries([
           ["atual", { cost: a.paid, lead: laneAvg(a.lane, currentLeads) }],
           ...active.map((x) => {
-            const r = x.result.lanes[a.lane.key]!;
+            const r = laneResult(x.result, a.lane.key);
             return [
               x.slot.key,
               {
@@ -597,7 +605,7 @@ export function BidWorkspace() {
         String(lane.records.length),
         dec(monthly(lanePaid(lane))),
         ...active.flatMap((x) => {
-          const r = x.result.lanes[lane.key]!;
+          const r = laneResult(x.result, lane.key);
           return [r.covered ? dec(monthly(comparable(r))) : "sem cobertura", String(r.covered)];
         }),
         b.key ? slotName(active.find((x) => x.slot.key === b.key)!.slot) : "",
@@ -1161,7 +1169,7 @@ export function BidWorkspace() {
                 const b = laneBest(lane);
                 const paidV = metricValue({ cost: lanePaid(lane), paidGap: 0, covered: 1 }, lane);
                 const values = active.map((x) => {
-                  const r = x.result.lanes[lane.key]!;
+                  const r = laneResult(x.result, lane.key);
                   return r.covered ? metricValue(r, lane) : null;
                 });
                 const min = Math.min(...values.filter((v): v is number => v !== null));
@@ -1171,7 +1179,7 @@ export function BidWorkspace() {
                     <td className="num">{dec(lane.records.length / months, 1)}</td>
                     <td className="num">{metricFmt(paidV)}</td>
                     {active.map((x, j) => {
-                      const r = x.result.lanes[lane.key]!;
+                      const r = laneResult(x.result, lane.key);
                       const v = values[j];
                       if (v === null || v === undefined)
                         return (
@@ -1357,7 +1365,7 @@ export function BidWorkspace() {
   const losses = (x: (typeof active)[number]) =>
     lanes
       .map((lane) => {
-        const r = x.result.lanes[lane.key]!;
+        const r = laneResult(x.result, lane.key);
         const b = laneBest(lane);
         if (!r.covered || !b.key || b.key === x.slot.key) return null;
         const gap = comparable(r) - b.value;
@@ -1561,7 +1569,7 @@ export function BidWorkspace() {
                   [
                     ["Rota", "CT-es/mês", "Proposta atual (R$/mês)", "Alvo (R$/mês)", "Redução"],
                     ...losses(counter).map((l) => {
-                      const r = counter.result.lanes[l.lane.key]!;
+                      const r = laneResult(counter.result, l.lane.key);
                       return [
                         l.lane.label,
                         dec(l.lane.records.length / months, 1),
