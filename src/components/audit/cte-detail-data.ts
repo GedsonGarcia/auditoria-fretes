@@ -1,3 +1,5 @@
+import type { AppliedAdjustment } from "@/lib/cte-adjustment";
+
 export type FreightAmount =
   | { status: "informed"; value: number }
   | { status: "missing" | "not-applicable" | "unidentified" | "pending" };
@@ -30,6 +32,8 @@ export interface CteRecord {
   auditPreliminary?: boolean;
   /** Peso considerado pela auditoria (maior entre real e cubado), em kg. */
   auditWeightKg?: number;
+  /** Ajuste manual em vigor (Auditoria de Faturas); `stale` quando a tabela mudou depois dele. */
+  manualAdjustment?: AppliedAdjustment;
 }
 
 export interface CteSourceDetails {

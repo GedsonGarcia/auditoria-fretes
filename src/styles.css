@@ -8377,3 +8377,81 @@ li.acima .ppv-fill {
     order: 3;
   }
 }
+
+/* Ajuste manual da auditoria (detalhe do CT-e aberto pela fatura). */
+.adj-box {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--azul);
+  border-radius: 8px;
+  background: var(--panel, #fff);
+}
+.adj-box.small-note,
+.adj-box.square-notice {
+  border-left-color: var(--line);
+}
+.adj-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.adj-head svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.adj-done ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+.adj-form label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.adj-form textarea {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.adj-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.adj-input {
+  width: 110px;
+  padding: 4px 8px;
+  border: 1px solid var(--azul);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+.comparison-table th svg {
+  vertical-align: -3px;
+}
+.adj-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.adj-settings td .tag {
+  margin-left: 8px;
+}
