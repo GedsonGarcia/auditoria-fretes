@@ -86,8 +86,9 @@ A aba BID calcula tudo na tela; hoje rodadas e decisão ficam só na memória e 
   `slot smallint not null` check `between 1 and 3`, `kind text not null` check `in ('cadastrada','proposta')`,
   `carrier_id uuid null references carriers`, `version_id uuid null references freight_table_versions`,
   `name text not null`, `cnpj text null` check `cnpj ~ '^\d{14}$'`, `offer jsonb not null`
-  (ajuste, valores alterados e faixas), `lead_time numeric null`, `quality numeric null`,
-  `conditions numeric null`; único `(bid_id, slot)`.
+  (ajuste, valores alterados e faixas), `sla numeric null` check `sla between 0 and 100`
+  (% de entregas no prazo, opcional); único `(bid_id, slot)`. O prazo médio não é gravado: vem da
+  tabela de prazos (guia 8) da versão escolhida.
 - Tabela `public.bid_rounds` (somente inserção): `id uuid pk`, `bid_id uuid not null references bids on delete cascade`,
   `round smallint not null`, `snapshot jsonb not null` (custo, cobertura e nota de cada participante),
   `created_by uuid not null default auth.uid()`, `created_at timestamptz not null default now()`; único `(bid_id, round)`.
