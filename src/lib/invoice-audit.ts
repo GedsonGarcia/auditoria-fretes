@@ -77,7 +77,8 @@ export function auditInvoice(
       audited += value;
       auditedCount++;
     }
-    if (record?.auditOutcome && record.auditOutcome !== "conforme") cteAlerts++;
+    if ((record?.auditOutcome && record.auditOutcome !== "conforme") || record?.findings?.length)
+      cteAlerts++;
     else if (auditedByKey && !record) cteAlerts++; // CT-e ligado mas fora da base: pendente
   }
   const notAudited = linked.length - auditedCount;

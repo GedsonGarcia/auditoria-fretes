@@ -5,7 +5,13 @@ import { FileText, PencilLine, Scale, Truck, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatCnpj } from "@/lib/cte-mapping";
-import { cteHasAlert, formatFreight, getDacteUrl, type CteRecord } from "./cte-detail-data";
+import {
+  CTE_FINDING_LABEL,
+  cteHasAlert,
+  formatFreight,
+  getDacteUrl,
+  type CteRecord,
+} from "./cte-detail-data";
 import {
   adjustableComponents,
   adjustCheck,
@@ -122,6 +128,24 @@ export function CteDetails({
                 </>
               )}
             </div>
+            {record.findings?.length ? (
+              <div className="cte-findings" role="alert">
+                <b>Outros erros encontrados pela auditoria</b>
+                <ul>
+                  {record.findings.map((f) => (
+                    <li key={f.type}>
+                      <span className="finding-label">{CTE_FINDING_LABEL[f.type]}:</span> {f.text}
+                    </li>
+                  ))}
+                </ul>
+                {record.findings.some((f) => f.type !== "min_goods") && (
+                  <small>
+                    Indício para conferir no DACTE: complemento, reentrega ou devolução podem
+                    explicar o caso.
+                  </small>
+                )}
+              </div>
+            ) : null}
             <div className="comparison-table table-wrap">
               <table>
                 <thead>
@@ -274,7 +298,14 @@ export function CteRows({
             <td>{formatFreight(record.freight)}</td>
             <td>{formatFreight(record.audited)}</td>
             <td>{record.invoice || "Sem fatura"}</td>
-            <td>{record.status}</td>
+            <td>
+              {record.status}
+              {record.findings?.map((f) => (
+                <small key={f.type} className="cell-sub finding-tag">
+                  ⚠ {CTE_FINDING_LABEL[f.type]}
+                </small>
+              ))}
+            </td>
             <td>
               {record.carrier}
               {record.source?.carrierCnpj ? (

@@ -176,6 +176,20 @@ describe("Auditoria automática do CT-e", () => {
     expect(audited.calculationMemory).toMatch(/ICMS por dentro: R\$\s9,27 \(alíquota de 12%/);
   });
 
+  it("aponta mercadoria abaixo do mínimo de embarque da tabela", () => {
+    const withMin = (min: number) =>
+      context([
+        version({ configuration: { ...(version().configuration as object), min_goods: min } }),
+      ]);
+    const merchandise = mapSilverCte(row).merchandise;
+    const value = merchandise.status === "informed" ? merchandise.value : 0;
+    const below = auditCte(mapSilverCte(row), withMin(value + 500));
+    expect(below.findings?.[0]?.type).toBe("min_goods");
+    expect(below.findings?.[0]?.text).toMatch(/abaixo do mínimo de embarque da tabela/);
+    expect(auditCte(mapSilverCte(row), withMin(value)).findings).toBeUndefined();
+    expect(auditCte(mapSilverCte(row), context([version()])).findings).toBeUndefined();
+  });
+
   it("usa o peso cubado informado no CT-e quando não há m³", () => {
     // Peso taxado (fator 300): o CT-e traz o peso cubado (120 kg) maior que o real (95,5 kg).
     const taxado = context([

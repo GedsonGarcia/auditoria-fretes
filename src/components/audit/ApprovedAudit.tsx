@@ -1,4 +1,5 @@
 import { createElement, Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { withCrossFindings } from "@/lib/cte-cross-checks";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -459,7 +460,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     () => ({
       error: invoiceAudit.error,
       byKey: invoiceAudit.byKey
-        ? new Map([...invoiceAudit.byKey].map(([k, r]) => [k, adjustments.apply(r)]))
+        ? new Map(
+            withCrossFindings([...invoiceAudit.byKey.values()].map(adjustments.apply)).map((r) => [
+              r.key,
+              r,
+            ]),
+          )
         : null,
     }),
     [invoiceAudit.byKey, invoiceAudit.error, adjustments.apply],
@@ -486,11 +492,17 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
     view === "ctes" && Boolean(user) && data.roles.length > 0 && ctes.length === 0,
     invoiceIndex,
   );
-  const sourceCtes = ctes.length
-    ? ctes
-    : linkInvoices(cteSource.result?.records ?? [], data.items, data.invoices).map((record) =>
-        adjustments.apply(auditCte(record, data)),
-      );
+  const sourceCtes = useMemo(
+    () =>
+      ctes.length
+        ? ctes
+        : withCrossFindings(
+            linkInvoices(cteSource.result?.records ?? [], data.items, data.invoices).map((record) =>
+              adjustments.apply(auditCte(record, data)),
+            ),
+          ),
+    [ctes, cteSource.result, data, adjustments.apply],
+  );
   const cteCarrierOptions = carrierFilterOptions(sourceCtes, data.carriers);
   const cteRecords = sourceCtes.filter((record) => {
     const carrierFilter = filters["cte-carrier"] ?? "";

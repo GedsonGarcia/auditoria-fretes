@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { withCrossFindings } from "@/lib/cte-cross-checks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Download, RefreshCw } from "lucide-react";
@@ -15,6 +16,7 @@ import { helpFor } from "@/lib/field-help";
 import { Help, HelpLabel } from "./Help";
 import {
   OCCURRENCE_STATUSES,
+  LEGACY_OCCURRENCE_TYPES,
   OCCURRENCE_TYPES,
   deriveOccurrences,
   filterOccurrences,
@@ -102,8 +104,10 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
   const adjustments = useCteAdjustments();
   const audited = useMemo(
     () =>
-      linkInvoices(ctes.data?.records ?? [], data.items, data.invoices).map((r) =>
-        adjustments.apply(auditCte(r, data)),
+      withCrossFindings(
+        linkInvoices(ctes.data?.records ?? [], data.items, data.invoices).map((r) =>
+          adjustments.apply(auditCte(r, data)),
+        ),
       ),
     [ctes.data, data, adjustments.apply],
   );
@@ -198,6 +202,14 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
           : status === "open"
             ? "Nenhuma ocorrência em aberto."
             : "Nenhuma ocorrência para os filtros.";
+  const storedIds = useMemo(
+    () => new Set((stored.data?.rows ?? []).map((o) => o.id)),
+    [stored.data],
+  );
+  const notStored = (o: { id: string; type: OccurrenceType }) =>
+    !storedIds.has(o.id) && !LEGACY_OCCURRENCE_TYPES.includes(o.type)
+      ? "Este tipo de alerta ainda não é gravado no banco (pedido à Lovable): o status não pode ser alterado."
+      : "";
   const lockReason = !available
     ? "O status ainda não pode ser gravado: falta criar a tabela de ocorrências no banco (pedido à Lovable)."
     : !canWrite
@@ -405,8 +417,8 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
                           aria-label={`Status da ocorrência do CT-e ${o.cte_number}`}
                           className={`alert-status-select ${statusClass(o.status)}`}
                           value={o.status}
-                          disabled={Boolean(lockReason) || saving === o.id}
-                          title={lockReason || undefined}
+                          disabled={Boolean(lockReason || notStored(o)) || saving === o.id}
+                          title={lockReason || notStored(o) || undefined}
                           onChange={(e) => void changeStatus(o, e.target.value as OccurrenceStatus)}
                         >
                           {OCCURRENCE_STATUSES.map((s) => (

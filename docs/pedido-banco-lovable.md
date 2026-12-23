@@ -218,3 +218,21 @@ Check `max_brl is not null or max_pct is not null`.
   devolve o `id`.
 
 - Regenerar `src/integrations/supabase/types.ts`.
+
+## 9. Novos tipos de ocorrência na Central de Alertas
+
+A auditoria inteligente passou a apontar três erros além da diferença de frete. Para gravá-los
+(com status, como os demais), ampliar o check de `public.audit_occurrences.type` (item 2):
+
+- de `type in ('freight_difference','audit_pending')`
+- para `type in ('freight_difference','audit_pending','min_goods','duplicate_nf','grouping')`
+
+| tipo         | significado                                                                            |
+| ------------ | -------------------------------------------------------------------------------------- |
+| min_goods    | valor da mercadoria abaixo do mínimo de embarque da tabela                             |
+| duplicate_nf | a mesma NF-e em mais de um CT-e da mesma transportadora (possível cobrança duplicada)  |
+| grouping     | CT-es do mesmo remetente para o mesmo destinatário no mesmo dia (possível agrupamento) |
+
+Nada mais muda na tabela nem nas funções `audit_upsert_occurrences` /
+`audit_set_occurrence_status`. Até a alteração, o app grava só os tipos antigos e mostra os
+novos calculados na hora, sem permitir mudar o status deles.

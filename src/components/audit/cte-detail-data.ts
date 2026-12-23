@@ -34,7 +34,29 @@ export interface CteRecord {
   auditWeightKg?: number;
   /** Ajuste manual em vigor (Auditoria de Faturas); `stale` quando a tabela mudou depois dele. */
   manualAdjustment?: AppliedAdjustment;
+  /**
+   * Outros erros achados pela auditoria inteligente, além do valor do frete: mercadoria abaixo
+   * do mínimo de embarque da tabela, cobrança duplicada de NF-e e CT-es que poderiam ter sido
+   * agrupados.
+   */
+  findings?: CteFinding[];
 }
+
+export type CteFindingType = "min_goods" | "duplicate_nf" | "grouping";
+
+export type CteFinding = {
+  type: CteFindingType;
+  /** Descrição curta para a tela e o Excel. */
+  text: string;
+  /** Números dos outros CT-es envolvidos (duplicidade e agrupamento). */
+  related?: string[];
+};
+
+export const CTE_FINDING_LABEL: Record<CteFindingType, string> = {
+  min_goods: "Mercadoria abaixo do mínimo de embarque",
+  duplicate_nf: "Possível cobrança duplicada",
+  grouping: "Possível agrupamento",
+};
 
 export interface CteSourceDetails {
   carrierCnpj: string;
@@ -106,6 +128,9 @@ export function getDacteUrl(url?: string): string | undefined {
 }
 
 /** CT-e com divergência em relação à tabela ou auditoria pendente (aparece em vermelho). */
-export function cteHasAlert(record: Pick<CteRecord, "auditOutcome">): boolean {
-  return Boolean(record.auditOutcome && record.auditOutcome !== "conforme");
+export function cteHasAlert(record: Pick<CteRecord, "auditOutcome" | "findings">): boolean {
+  return (
+    Boolean(record.auditOutcome && record.auditOutcome !== "conforme") ||
+    Boolean(record.findings?.length)
+  );
 }
