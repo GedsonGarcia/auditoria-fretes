@@ -13,7 +13,16 @@ export type OccurrenceStatus = (typeof OCCURRENCE_STATUSES)[number];
 export const OCCURRENCE_TYPES = {
   freight_difference: "Diferença de frete",
   audit_pending: "Auditoria pendente",
+  min_goods: "Mercadoria abaixo do mínimo de embarque",
+  duplicate_nf: "Possível cobrança duplicada",
+  grouping: "Possível agrupamento",
 } as const;
+
+/** Tipos que o banco aceita desde o início (os demais dependem do pedido de banco, item 9). */
+export const LEGACY_OCCURRENCE_TYPES: readonly OccurrenceType[] = [
+  "freight_difference",
+  "audit_pending",
+];
 export type OccurrenceType = keyof typeof OCCURRENCE_TYPES;
 
 /** Dados calculados pela auditoria (o que a reauditoria pode atualizar). */
@@ -44,7 +53,20 @@ const value = (amount: CteRecord["freight"]) =>
 export function deriveOccurrences(records: CteRecord[]): DerivedOccurrence[] {
   const list: DerivedOccurrence[] = [];
   for (const r of records) {
-    if (!/^\d{44}$/.test(r.key) || !r.auditOutcome || r.auditOutcome === "conforme") continue;
+    if (!/^\d{44}$/.test(r.key)) continue;
+    for (const f of r.findings ?? [])
+      list.push({
+        cte_key: r.key,
+        cte_number: r.number,
+        carrier: r.carrier,
+        branch: r.branch,
+        issued_on: r.source?.issuedOn ?? null,
+        id: occurrenceId(r.key, f.type),
+        type: f.type,
+        description: f.text,
+        amount: f.type === "min_goods" ? null : value(r.freight),
+      });
+    if (!r.auditOutcome || r.auditOutcome === "conforme") continue;
     const base = {
       cte_key: r.key,
       cte_number: r.number,

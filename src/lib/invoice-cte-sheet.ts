@@ -84,7 +84,11 @@ export function taxedWeight(record: CteRecord): string {
 /** Texto do alerta do CT-e auditado (divergência ou auditoria pendente). */
 export function cteAlertText(record: CteRecord): string {
   if (!cteHasAlert(record)) return "";
-  return record.status || "Auditoria pendente.";
+  const freight =
+    record.auditOutcome && record.auditOutcome !== "conforme"
+      ? record.status || "Auditoria pendente."
+      : "";
+  return [freight, ...(record.findings ?? []).map((f) => f.text)].filter(Boolean).join(" · ");
 }
 
 export function buildInvoiceCteRows(

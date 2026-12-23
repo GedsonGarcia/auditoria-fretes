@@ -8494,3 +8494,29 @@ li.acima .ppv-fill {
   font-weight: 700;
   border-top: 2px solid var(--line);
 }
+
+/* Outros erros da auditoria inteligente (mínimo de embarque, duplicidade, agrupamento). */
+.cte-findings {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--vermelho);
+  border-radius: 8px;
+}
+.cte-findings ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.cte-findings li + li {
+  margin-top: 4px;
+}
+.cte-findings .finding-label {
+  font-weight: 700;
+}
+.cte-findings small {
+  opacity: 0.8;
+}
+.finding-tag {
+  color: var(--vermelho);
+  font-weight: 600;
+}

@@ -1,4 +1,9 @@
-import type { CteAuditOutcome, CteRecord, FreightAmount } from "@/components/audit/cte-detail-data";
+import type {
+  CteAuditOutcome,
+  CteFinding,
+  CteRecord,
+  FreightAmount,
+} from "@/components/audit/cte-detail-data";
 import { CUBAGE_FIELD, readValue, simulate } from "./freight-rules";
 import { GENERAL_LOCALITY, normalizeLocality } from "./square-localities";
 import { currentVersions, versionNumber, versionToForm, type VersionLike } from "./table-versions";
@@ -514,10 +519,27 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
     pendente: "",
   }[outcome];
 
+  // Valor mínimo de mercadoria por embarque da tabela (configuração da versão).
+  const config = version.configuration;
+  const minGoods =
+    config && typeof config === "object" && !Array.isArray(config)
+      ? (config as Record<string, unknown>)["min_goods"]
+      : null;
+  const findings: CteFinding[] =
+    typeof minGoods === "number" && minGoods > 0 && record.merchandise.value < minGoods - 0.005
+      ? [
+          {
+            type: "min_goods",
+            text: `Mercadoria de ${brl(record.merchandise.value)} abaixo do mínimo de embarque da tabela (${brl(minGoods)}).`,
+          },
+        ]
+      : [];
+
   return {
     ...record,
     audited,
     components,
+    ...(findings.length ? { findings } : {}),
     auditOutcome: outcome,
     auditPreliminary: preliminary,
     auditWeightKg: result.pesoConsiderado,

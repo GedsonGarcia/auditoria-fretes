@@ -4,7 +4,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { CteRecord } from "@/components/audit/cte-detail-data";
 import { mapImportedCte } from "./cte-imported";
-import { OCCURRENCE_STATUSES, OCCURRENCE_TYPES, type StoredOccurrence } from "./audit-occurrences";
+import {
+  LEGACY_OCCURRENCE_TYPES,
+  OCCURRENCE_STATUSES,
+  OCCURRENCE_TYPES,
+  type StoredOccurrence,
+} from "./audit-occurrences";
 
 /**
  * Central de Alertas: CT-es de todo o período guardado (independente do filtro da tela de
@@ -111,9 +116,16 @@ export const upsertOccurrences = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => upsertSchema.parse(value))
   .handler(async ({ context, data }): Promise<{ saved: number }> => {
-    const result = await untyped(context.supabase).rpc("audit_upsert_occurrences", {
-      rows: data.rows.map(({ status: _status, updated_at: _u, ...row }) => row),
-    });
+    const rows = data.rows.map(({ status: _status, updated_at: _u, ...row }) => row);
+    let result = await untyped(context.supabase).rpc("audit_upsert_occurrences", { rows });
+    // Enquanto o banco só aceita os tipos originais (check de `type`), grava só esses; os novos
+    // (mínimo de embarque, duplicidade e agrupamento) aparecem na tela calculados na hora.
+    if (result.error?.code === "23514") {
+      const legacy = rows.filter((r) => LEGACY_OCCURRENCE_TYPES.includes(r.type));
+      if (!legacy.length) return { saved: 0 };
+      result = await untyped(context.supabase).rpc("audit_upsert_occurrences", { rows: legacy });
+      if (!result.error) return { saved: legacy.length };
+    }
     if (result.error) {
       if (result.error.code === "42501")
         throw new Error("Seu perfil não pode registrar ocorrências.");

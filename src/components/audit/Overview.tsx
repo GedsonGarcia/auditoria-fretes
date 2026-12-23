@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { withCrossFindings } from "@/lib/cte-cross-checks";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -272,8 +273,10 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
   const adjustments = useCteAdjustments();
   const all = useMemo(
     () =>
-      linkInvoices(query.data?.records ?? [], data.items, data.invoices).map((r) =>
-        adjustments.apply(auditCte(r, data)),
+      withCrossFindings(
+        linkInvoices(query.data?.records ?? [], data.items, data.invoices).map((r) =>
+          adjustments.apply(auditCte(r, data)),
+        ),
       ),
     [query.data, data, adjustments.apply],
   );
