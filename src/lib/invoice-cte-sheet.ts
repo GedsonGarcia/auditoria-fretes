@@ -30,6 +30,9 @@ export type InvoiceCteRow = {
   /** Frete cobrado e auditado em número, para os totais (null quando não há valor). */
   freightValue: number | null;
   auditedValue: number | null;
+  merchandiseValue: number | null;
+  /** % de frete do CT-e: frete cobrado ÷ valor da mercadoria (fração; 0,025 = 2,5%). */
+  freightPct: number | null;
   /** PPV do CT-e (% de frete sobre a mercadoria e limite), quando disponível. */
   ppv: CtePpv | null;
   ppvText: string;
@@ -48,9 +51,20 @@ export const INVOICE_CTE_COLUMNS = [
   "Peso taxado",
   "Valor do frete",
   "Frete auditado",
+  "% frete",
   "% frete / PPV",
   "Alerta",
 ] as const;
+
+/** Frete ÷ mercadoria, como fração; null sem os dois valores. */
+const pctOf = (freight: number | null, merchandise: number | null) =>
+  freight !== null && merchandise ? freight / merchandise : null;
+
+/** Percentual no formato da tela, ex.: "2,35%". */
+export const pctText = (fraction: number | null) =>
+  fraction === null
+    ? "—"
+    : `${(fraction * 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
 const kg = (n: number) =>
   `${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
@@ -96,6 +110,12 @@ export function buildInvoiceCteRows(
         audited: formatFreight(record.audited),
         freightValue: record.freight.status === "informed" ? record.freight.value : null,
         auditedValue: record.audited.status === "informed" ? record.audited.value : null,
+        merchandiseValue:
+          record.merchandise.status === "informed" ? record.merchandise.value : null,
+        freightPct: pctOf(
+          record.freight.status === "informed" ? record.freight.value : null,
+          record.merchandise.status === "informed" ? record.merchandise.value : null,
+        ),
         ppv,
         ppvText: ppv ? ctePpvText(ppv) : "",
         alert: cteAlertText(record),
@@ -122,6 +142,8 @@ export function buildInvoiceCteRows(
       audited: auditedByKey ? "—" : "Auditando…",
       freightValue: item.charged_total,
       auditedValue: null,
+      merchandiseValue: null,
+      freightPct: null,
       ppv: null,
       ppvText: "",
       alert,
@@ -145,6 +167,11 @@ export type InvoiceCteTotals = {
   difference: number;
   auditedCount: number;
   total: number;
+  /** Valor da mercadoria e frete cobrado dos CT-es que têm os dois (base do % geral). */
+  merchandise: number;
+  /** % de frete geral da fatura: Σ frete ÷ Σ mercadoria (fração), nos CT-es com mercadoria. */
+  freightPct: number | null;
+  pctCount: number;
 };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -155,7 +182,15 @@ export function invoiceCteTotals(rows: InvoiceCteRow[]): InvoiceCteTotals {
   let audited = 0;
   let chargedAudited = 0;
   let auditedCount = 0;
+  let merchandise = 0;
+  let pctFreight = 0;
+  let pctCount = 0;
   for (const r of rows) {
+    if (r.merchandiseValue && r.freightValue !== null) {
+      merchandise += r.merchandiseValue;
+      pctFreight += r.freightValue;
+      pctCount += 1;
+    }
     charged += r.freightValue ?? 0;
     if (r.auditedValue !== null) {
       audited += r.auditedValue;
@@ -170,6 +205,9 @@ export function invoiceCteTotals(rows: InvoiceCteRow[]): InvoiceCteTotals {
     difference: cents(chargedAudited - audited),
     auditedCount,
     total: rows.length,
+    merchandise: cents(merchandise),
+    freightPct: merchandise ? pctFreight / merchandise : null,
+    pctCount,
   };
 }
 
@@ -188,6 +226,7 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
       r.weight,
       r.freight,
       r.audited,
+      pctText(r.freightPct),
       r.ppvText,
       r.alert,
     ]),
@@ -201,6 +240,7 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
       "",
       brl(t.charged),
       brl(t.audited),
+      pctText(t.freightPct),
       "",
       t.auditedCount < t.total
         ? `${t.auditedCount} de ${t.total} CT-es auditados; diferença nos auditados ${brl(t.difference)}`

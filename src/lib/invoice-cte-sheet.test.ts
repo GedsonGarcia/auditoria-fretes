@@ -66,6 +66,10 @@ describe("planilha dos CT-es da fatura", () => {
       difference: 20,
       auditedCount: 2,
       total: 3,
+      // % geral só com os CT-es que têm mercadoria: 220 / 2000.
+      merchandise: 2000,
+      freightPct: 0.11,
+      pctCount: 2,
     });
   });
 });
