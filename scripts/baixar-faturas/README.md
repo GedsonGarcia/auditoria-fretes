@@ -54,7 +54,7 @@ gravar nada.
 | `--pasta "Caixa de Entrada/Faturas"` | Lê outra pasta do Outlook (e as subpastas dela). Para outra caixa: `--pasta "faturas@empresa.com.br/Caixa de Entrada"`. |
 | `--sem-subpastas` | Não lê as subpastas. |
 | `--destino "D:\Faturas"` | Salva em outra pasta. |
-| `--cnpj-ancora 07543210,12345678` | CNPJs (ou as raízes de 8 dígitos) da Rede ANCORA, para nunca serem tomados como transportadora. |
+| `--cnpj-ancora 07543210,12345678` | CNPJs (ou raízes de 8 dígitos) **adicionais** da Rede ANCORA. As 12 empresas da Rede ANCORA (AL, DF/GO, ES, GO, MG, MS, MT, PE, PR, RJ, SC) já estão no script (`CNPJS_REDE_ANCORA` em `fatura_pdf.py`). |
 | `--timeout 60` | Tempo máximo, em segundos, para baixar cada link. |
 | `--sem-filtro-outlook` | Não usa o filtro de data do Outlook (mais lento). Use se algum e-mail recente não for encontrado. |
 
@@ -65,13 +65,14 @@ Para não repetir opções, crie um `config.json` ao lado do script (ou em
 
 ```json
 {
-  "cnpj_ancora": ["07543210", "12345678"],
+  "cnpj_ancora": [],
   "destino": "C:\\Users\\Ana de Transporte\\...\\FATURAS"
 }
 ```
 
-Recomendamos preencher `cnpj_ancora` com as raízes de CNPJ da Rede ANCORA: ajuda a separar
-corretamente faturas que trazem o CNPJ do tomador antes do CNPJ da transportadora.
+Os CNPJs das 12 empresas da Rede ANCORA já vêm no script e nunca são tomados como
+transportadora (vale a raiz de 8 dígitos, então qualquer filial dessas empresas também fica de
+fora). Use `cnpj_ancora` só se surgir uma empresa nova da Rede ANCORA.
 
 ## Como os arquivos são organizados
 
