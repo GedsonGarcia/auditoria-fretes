@@ -223,7 +223,7 @@ const crc32 = (buf: Uint8Array) => {
   return (c ^ 0xffffffff) >>> 0;
 };
 
-function zipStore(files: { name: string; text: string }[]): Uint8Array {
+export function zipStore(files: { name: string; text: string }[]): Uint8Array {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];

@@ -9,13 +9,14 @@ import {
 import type { InvoiceAudit } from "@/lib/invoice-audit";
 import type { CteRecord } from "./cte-detail-data";
 import { FileSpreadsheet } from "lucide-react";
-import { buildXlsx } from "@/lib/xlsx";
 import { fmtPct, type CtePpv, type InvoicePpv } from "@/lib/ppv";
+import { buildStyledXlsx } from "@/lib/xlsx-styled";
+import { buildInvoiceCteReport, type InvoiceCteReportInput } from "@/lib/invoice-cte-report";
 import {
   buildInvoiceCteRows,
   INVOICE_CTE_COLUMNS,
-  invoiceCteSheet,
   invoiceCteTotals,
+  pctText,
   type InvoiceCteRow,
 } from "@/lib/invoice-cte-sheet";
 
@@ -158,15 +159,9 @@ export function DivergentValue({ audit }: { audit: InvoiceAudit }) {
   );
 }
 
-/** Baixa a planilha dos CT-es da fatura em Excel, com as linhas de alerta em vermelho. */
-function exportInvoiceCtes(invoiceNumber: string, rows: InvoiceCteRow[]) {
-  const { table, red } = invoiceCteSheet(rows);
-  const bytes = buildXlsx(
-    "CT-es da fatura",
-    table,
-    [12, 14, 36, 8, 24, 18, 14, 16, 16, 30, 60],
-    red,
-  );
+/** Baixa o relatório dos CT-es da fatura em Excel, com o mesmo visual da janela. */
+function exportInvoiceCtes(input: InvoiceCteReportInput) {
+  const bytes = buildStyledXlsx(buildInvoiceCteReport(input));
   const url = URL.createObjectURL(
     new Blob([bytes as BlobPart], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -174,7 +169,7 @@ function exportInvoiceCtes(invoiceNumber: string, rows: InvoiceCteRow[]) {
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = `fatura_${invoiceNumber.replace(/[^\w.-]+/g, "_")}_ctes.xlsx`;
+  a.download = `fatura_${input.invoiceNumber.replace(/[^\w.-]+/g, "_")}_ctes.xlsx`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -207,6 +202,21 @@ export function InvoiceCtesDialog({
   const alerts = rows.filter((r) => r.alert).length;
   const totals = invoiceCteTotals(rows);
   const partial = totals.auditedCount < totals.total;
+  const description = `${summary.imported} de ${summary.total} CT-e(s) importado(s) · ${
+    auditedByKey === null
+      ? "auditando…"
+      : alerts
+        ? plural(alerts, "CT-e com alerta", "CT-es com alerta")
+        : "nenhum alerta"
+  }`;
+  const ppvText =
+    invoicePpvResult && invoicePpvResult.evaluated > 0
+      ? `PPV da fatura: ${fmtPct(invoicePpvResult.pct)} de frete sobre a mercadoria, limite ${fmtPct(invoicePpvResult.limit)} · ${invoicePpvResult.status === "acima" ? "acima do PPV" : "dentro do PPV"}. ${
+          invoicePpvResult.above > 0
+            ? `${plural(invoicePpvResult.above, "CT-e está acima", "CT-es estão acima")} do PPV${invoicePpvResult.status === "dentro" ? ", mas o total da fatura está dentro" : ""}.`
+            : "Nenhum CT-e acima do PPV."
+        }`
+      : null;
   const open = (row: InvoiceCteRow) => {
     if (row.record) onOpenCte(row.record);
   };
@@ -235,7 +245,16 @@ export function InvoiceCtesDialog({
             type="button"
             variant="outline"
             disabled={!rows.length}
-            onClick={() => invoice && exportInvoiceCtes(invoice.number, rows)}
+            onClick={() =>
+              invoice &&
+              exportInvoiceCtes({
+                invoiceNumber: invoice.number,
+                carrier,
+                description,
+                rows,
+                ppv: ppvText ? { text: ppvText, over: invoicePpvResult?.status === "acima" } : null,
+              })
+            }
           >
             <FileSpreadsheet aria-hidden="true" />
             Exportar Excel
@@ -304,6 +323,15 @@ export function InvoiceCtesDialog({
                 {partial && totals.auditedCount > 0 ? " (só CT-es auditados)" : ""}
               </small>
             </div>
+            <div>
+              <span>% de frete geral</span>
+              <b>{pctText(totals.freightPct)}</b>
+              <small>
+                {totals.freightPct === null
+                  ? "sem valor da mercadoria nos CT-es"
+                  : `frete ÷ mercadoria em ${plural(totals.pctCount, "CT-e", "CT-es")}`}
+              </small>
+            </div>
           </div>
         )}
         <p className="small-note">
@@ -346,6 +374,7 @@ export function InvoiceCtesDialog({
                     <td>{row.weight || "—"}</td>
                     <td>{row.freight}</td>
                     <td>{row.audited}</td>
+                    <td>{pctText(row.freightPct)}</td>
                     <td className={row.ppv?.status === "acima" ? "ppv-over-cell" : undefined}>
                       {row.ppvText || "—"}
                     </td>
@@ -366,6 +395,7 @@ export function InvoiceCtesDialog({
                   <td colSpan={7}>Total</td>
                   <td>{money(totals.charged)}</td>
                   <td>{auditedByKey === null ? "Auditando…" : money(totals.audited)}</td>
+                  <td>{pctText(totals.freightPct)}</td>
                   <td colSpan={2}>
                     {partial ? `${totals.auditedCount} de ${totals.total} CT-es auditados` : ""}
                   </td>
