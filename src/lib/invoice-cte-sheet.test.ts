@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CteRecord } from "@/components/audit/cte-detail-data";
-import { buildInvoiceCteRows, invoiceCteSheet } from "./invoice-cte-sheet";
+import { buildInvoiceCteRows, invoiceCteSheet, invoiceCteTotals } from "./invoice-cte-sheet";
 import { buildXlsx } from "./xlsx";
 
 const key = (n: number) => String(n).padStart(44, "3");
@@ -52,5 +52,20 @@ describe("planilha dos CT-es da fatura", () => {
     expect(table[0]?.[0]).toBe("Nº CT-e");
     expect([...red]).toEqual([1, 2]);
     expect(buildXlsx("CT-es", table, [], red).length).toBeGreaterThan(500);
+    expect(table.at(-1)?.[0]).toBe("Total");
+    expect(table.at(-1)?.[7]).toMatch(/R\$\s330,00/);
+    expect(table.at(-1)?.[8]).toMatch(/R\$\s200,00/);
+  });
+
+  it("soma o total da fatura e o total auditado", () => {
+    // 3 CT-es cobrados a R$ 110 (fatura R$ 330); 2 auditados a R$ 100 (auditado R$ 200).
+    expect(invoiceCteTotals(rows)).toEqual({
+      charged: 330,
+      audited: 200,
+      chargedAudited: 220,
+      difference: 20,
+      auditedCount: 2,
+      total: 3,
+    });
   });
 });

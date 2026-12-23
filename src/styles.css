@@ -8455,3 +8455,42 @@ li.acima .ppv-fill {
 .adj-settings td .tag {
   margin-left: 8px;
 }
+
+/* Totais da fatura no Ver CT-es: cobrado, auditado e diferença. */
+.invoice-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+.invoice-totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.invoice-totals span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.invoice-totals b {
+  font-size: 20px;
+}
+.invoice-totals b.over {
+  color: var(--vermelho, #c0392b);
+}
+.invoice-totals b.ok {
+  color: var(--verde-texto, #2b7a1f);
+}
+.invoice-totals small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.invoice-sheet tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--line);
+}
