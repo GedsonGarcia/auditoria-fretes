@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { groupedFreight, withCrossFindings } from "./cte-cross-checks";
 import {
   auditCte,
   findTableVersion,
@@ -174,6 +175,28 @@ describe("Auditoria automática do CT-e", () => {
     expect(audited.audited).toEqual({ status: "informed", value: 77.27 });
     expect(audited.auditOutcome).toBe("conforme");
     expect(audited.calculationMemory).toMatch(/ICMS por dentro: R\$\s9,27 \(alíquota de 12%/);
+  });
+
+  it("calcula o frete agrupado de CT-es que poderiam ter ido juntos", () => {
+    const ctx = context([version()]);
+    const one = auditCte(mapSilverCte(row), ctx);
+    const two = { ...one, key: "9".repeat(44), number: "999" };
+    const result = groupedFreight([one, two], ctx);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Cobrado separado = 2 × frete do CT-e; agrupado = tabela com mercadoria e peso somados.
+    const charged = one.freight.status === "informed" ? one.freight.value : 0;
+    expect(result.separate).toBeCloseTo(2 * charged, 2);
+    expect(result.difference).toBeCloseTo(result.separate - result.grouped, 2);
+    const single = one.audited.status === "informed" ? one.audited.value : 0;
+    // Taxas por CT-e (despacho etc.) entram uma vez só: o agrupado não passa de 2 × separado.
+    expect(result.grouped).toBeLessThanOrEqual(2 * single + 0.01);
+    expect(result.grouped).toBeGreaterThan(single);
+
+    const findings = withCrossFindings([one, two], ctx)[0]!.findings!;
+    const grouping = findings.find((f) => f.type === "grouping");
+    expect(grouping?.grouped?.value).toBeCloseTo(result.grouped, 2);
+    expect(grouping?.text).toMatch(/Frete agrupado pela tabela: R\$/);
   });
 
   it("aponta mercadoria abaixo do mínimo de embarque da tabela", () => {

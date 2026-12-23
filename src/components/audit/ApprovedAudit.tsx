@@ -461,14 +461,14 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
       error: invoiceAudit.error,
       byKey: invoiceAudit.byKey
         ? new Map(
-            withCrossFindings([...invoiceAudit.byKey.values()].map(adjustments.apply)).map((r) => [
+            withCrossFindings([...invoiceAudit.byKey.values()].map(adjustments.apply), data).map((r) => [
               r.key,
               r,
             ]),
           )
         : null,
     }),
-    [invoiceAudit.byKey, invoiceAudit.error, adjustments.apply],
+    [invoiceAudit.byKey, invoiceAudit.error, adjustments.apply, data],
   );
   // PPV: % de frete sobre a mercadoria de cada CT-e e da fatura (cadastro em Configurações).
   const ppv = usePpvRules();
@@ -500,6 +500,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             linkInvoices(cteSource.result?.records ?? [], data.items, data.invoices).map((record) =>
               adjustments.apply(auditCte(record, data)),
             ),
+            data,
           ),
     [ctes, cteSource.result, data, adjustments.apply],
   );

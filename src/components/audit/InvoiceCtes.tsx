@@ -335,8 +335,8 @@ export function InvoiceCtesDialog({
           </div>
         )}
         <p className="small-note">
-          CT-es com alerta aparecem primeiro, em vermelho. Clique em um CT-e para ver os dados e a
-          decomposição do frete.
+          CT-es ordenados por destinatário (A–Z); os com alerta ficam em vermelho. Clique em um CT-e
+          para ver os dados e a decomposição do frete.
         </p>
         <div className="table-wrap invoice-sheet-wrap">
           <table className="invoice-sheet">

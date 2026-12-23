@@ -1,4 +1,5 @@
 import type { CteFinding, CteRecord } from "@/components/audit/cte-detail-data";
+import { auditCte, type AuditContext } from "./cte-audit";
 
 /**
  * Verificações da auditoria inteligente que comparam CT-es entre si (não dependem da tabela):
@@ -31,8 +32,72 @@ const list = (items: string[], max = 6) =>
 const byNumber = (a: CteRecord, b: CteRecord) =>
   (Number(digits(a.number)) || 0) - (Number(digits(b.number)) || 0);
 
-/** Devolve os achados entre CT-es, por chave do CT-e. */
-export function crossCteFindings(records: CteRecord[]): Map<string, CteFinding[]> {
+const sumOrNull = (values: (number | null | undefined)[]) =>
+  values.every((v) => typeof v === "number" && Number.isFinite(v))
+    ? (values as number[]).reduce((t, v) => t + v, 0)
+    : null;
+
+export type GroupedFreight =
+  | { ok: true; grouped: number; separate: number; difference: number }
+  | { ok: false; reason: string; separate: number };
+
+/**
+ * Frete que a tabela daria se os CT-es do grupo tivessem ido num único CT-e: mesma rota e data,
+ * com a soma da mercadoria, do peso e da cubagem. `separate` é o frete cobrado nos CT-es
+ * separados e `difference` = separado − agrupado (positivo = quanto se pagou a mais).
+ */
+export function groupedFreight(group: CteRecord[], ctx: AuditContext): GroupedFreight {
+  const separate =
+    Math.round(
+      group.reduce((t, r) => t + (r.freight.status === "informed" ? r.freight.value : 0), 0) * 100,
+    ) / 100;
+  const first = group[0];
+  if (!first?.source) return { ok: false, reason: "CT-e sem dados do XML", separate };
+  const merchandise = sumOrNull(
+    group.map((r) => (r.merchandise.status === "informed" ? r.merchandise.value : null)),
+  );
+  if (merchandise === null)
+    return { ok: false, reason: "falta o valor da mercadoria em algum CT-e", separate };
+  const weight = sumOrNull(group.map((r) => r.source?.realWeightKg));
+  if (weight === null) return { ok: false, reason: "falta o peso em algum CT-e", separate };
+  const m3 = sumOrNull(group.map((r) => r.source?.cubicMeters));
+  const cubed = sumOrNull(group.map((r) => r.source?.cubedWeightKg));
+  const merged: CteRecord = {
+    ...first,
+    key: `agrupado:${first.key}`,
+    findings: [],
+    freight: { status: "informed", value: separate },
+    merchandise: { status: "informed", value: merchandise },
+    source: {
+      ...first.source,
+      invoiceKeys: [...new Set(group.flatMap((r) => r.source?.invoiceKeys ?? []))],
+      realWeightKg: weight,
+      realWeightSource: "cte",
+      cteWeights: { realKg: weight, baseKg: null },
+      cubicMeters: m3,
+      cubedWeightKg: cubed,
+      nfWeight: null,
+    },
+  };
+  const result = auditCte(merged, ctx);
+  if (result.audited.status !== "informed")
+    return {
+      ok: false,
+      reason: (result.status || "auditoria pendente").replace(/^Pendente:\s*/, ""),
+      separate,
+    };
+  const grouped = result.audited.value;
+  return { ok: true, grouped, separate, difference: Math.round((separate - grouped) * 100) / 100 };
+}
+
+/**
+ * Devolve os achados entre CT-es, por chave do CT-e. Com o contexto da auditoria (tabelas),
+ * calcula também o frete agrupado dos CT-es que poderiam ter ido juntos.
+ */
+export function crossCteFindings(
+  records: CteRecord[],
+  ctx?: AuditContext,
+): Map<string, CteFinding[]> {
   const out = new Map<string, CteFinding[]>();
   const add = (key: string, f: CteFinding) => out.set(key, [...(out.get(key) ?? []), f]);
   // Um mesmo CT-e pode vir repetido na lista (ex.: em duas faturas): conta uma vez.
@@ -88,12 +153,34 @@ export function crossCteFindings(records: CteRecord[]): Map<string, CteFinding[]
     const nfs = new Set(
       sorted.flatMap((r) => r.source!.invoiceKeys.map(digits).filter((k) => k.length === 44)),
     );
+    const calc = ctx ? groupedFreight(sorted, ctx) : null;
+    const value = !calc
+      ? ""
+      : calc.ok
+        ? ` Frete agrupado pela tabela: ${brl(calc.grouped)}; desagrupado (cobrado): ${brl(calc.separate)}; diferença: ${calc.difference > 0 ? `${brl(calc.difference)} pagos a mais por não agrupar` : calc.difference < 0 ? `${brl(-calc.difference)} a menos que o agrupado` : "nenhuma"}.`
+        : ` Frete agrupado não calculado: ${calc.reason}.`;
+    const details = [
+      `CT-es ${list(sorted.map((o) => o.number))}`,
+      nfs.size ? `${nfs.size} NF-e${nfs.size === 1 ? "" : "s"}` : "",
+      calc?.ok ? "" : `frete somado ${brl(freight)}`,
+    ]
+      .filter(Boolean)
+      .join("; ");
     for (const r of sorted) {
       const related = sorted.filter((o) => o.key !== r.key).map((o) => o.number);
       add(r.key, {
         type: "grouping",
-        text: `${sorted.length} CT-es no mesmo dia, do mesmo remetente para o mesmo destinatário (CT-es ${list(sorted.map((o) => o.number))}; ${nfs.size ? `${nfs.size} NF-e${nfs.size === 1 ? "" : "s"}; ` : ""}frete somado ${brl(freight)}): as notas poderiam ter ido num único CT-e.`,
+        text: `${sorted.length} CT-es no mesmo dia, do mesmo remetente para o mesmo destinatário (${details}): as notas poderiam ter ido num único CT-e.${value}`,
         related,
+        ...(calc?.ok
+          ? {
+              grouped: {
+                value: calc.grouped,
+                separate: calc.separate,
+                difference: calc.difference,
+              },
+            }
+          : {}),
       });
     }
   }
@@ -101,8 +188,8 @@ export function crossCteFindings(records: CteRecord[]): Map<string, CteFinding[]
 }
 
 /** Acrescenta os achados entre CT-es aos registros (mantém os achados da tabela). */
-export function withCrossFindings(records: CteRecord[]): CteRecord[] {
-  const found = crossCteFindings(records);
+export function withCrossFindings(records: CteRecord[], ctx?: AuditContext): CteRecord[] {
+  const found = crossCteFindings(records, ctx);
   if (!found.size) return records;
   return records.map((r) => {
     const extra = found.get(r.key);

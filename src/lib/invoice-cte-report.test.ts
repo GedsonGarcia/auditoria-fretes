@@ -31,7 +31,7 @@ describe("relatório Excel do Ver CT-es", () => {
   );
 
   it("traz % de frete por CT-e e o % geral", () => {
-    expect(rows.map((r) => r.freightPct)).toEqual([0.03, 0.025]);
+    expect(rows.map((r) => r.freightPct)).toEqual([0.025, 0.03]);
     const sheet = buildInvoiceCteReport({
       invoiceNumber: "FAT-1",
       carrier: "TRANSP",

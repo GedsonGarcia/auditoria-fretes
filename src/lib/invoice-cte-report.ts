@@ -199,7 +199,7 @@ export function buildInvoiceCteReport(input: InvoiceCteReportInput): StyledSheet
   full(
     line([
       {
-        v: "CT-es com alerta aparecem primeiro, em vermelho. A diferença é cobrado − auditado.",
+        v: "CT-es ordenados por destinatário (A–Z); os com alerta ficam em vermelho. A diferença é cobrado − auditado.",
         s: { size: 9, color: CINZA_CLARO },
       },
     ]),
