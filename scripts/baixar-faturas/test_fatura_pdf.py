@@ -251,3 +251,14 @@ def test_simular_nao_grava(tmp_path):
     proc.processar_mensagem(_msg(), [("fat.csv", b"x;y\n1;2\n")], ["fat.csv"])
     assert not destino.exists()
     assert proc.relatorio.linhas[0][6] == fp.PASTA_SEM_CNPJ
+
+
+def test_cnpjs_rede_ancora_embutidos():
+    # Todos com dígito verificador válido e sempre reconhecidos, sem configuração.
+    for cnpj in fp.CNPJS_REDE_ANCORA:
+        assert fp.cnpj_valido(cnpj), cnpj
+        assert fp.eh_ancora(cnpj, [])
+    assert fp.eh_ancora("07.523.452/0003-69", [])  # outra filial da mesma empresa (raiz)
+    assert not fp.eh_ancora("11222333000181", [])
+    texto = "Tomador: Rede ANCORA-ES 07.523.452/0001-05\nTransportadora 11.222.333/0001-81"
+    assert fp.escolher_cnpj_transportadora(texto, []) == "11222333000181"

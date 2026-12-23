@@ -15,6 +15,7 @@ import {
   buildInvoiceCteRows,
   INVOICE_CTE_COLUMNS,
   invoiceCteSheet,
+  invoiceCteTotals,
   type InvoiceCteRow,
 } from "@/lib/invoice-cte-sheet";
 
@@ -204,6 +205,8 @@ export function InvoiceCtesDialog({
   const rows = buildInvoiceCteRows(items, auditedByKey, ppv?.byKey ?? null);
   const invoicePpvResult = ppv?.invoice ?? null;
   const alerts = rows.filter((r) => r.alert).length;
+  const totals = invoiceCteTotals(rows);
+  const partial = totals.auditedCount < totals.total;
   const open = (row: InvoiceCteRow) => {
     if (row.record) onOpenCte(row.record);
   };
@@ -261,6 +264,48 @@ export function InvoiceCtesDialog({
               ` ${plural(invoicePpvResult.skipped, "CT-e ficou", "CT-es ficaram")} fora do cálculo (sem PPV cadastrado para a filial/UF ou sem valor da mercadoria).`}
           </div>
         )}
+        {rows.length > 0 && (
+          <div className="invoice-totals" role="group" aria-label="Totais da fatura">
+            <div>
+              <span>Total da fatura</span>
+              <b>{money(totals.charged)}</b>
+              <small>frete cobrado em {plural(totals.total, "CT-e", "CT-es")}</small>
+            </div>
+            <div>
+              <span>Total auditado</span>
+              <b>{auditedByKey === null ? "Auditando…" : money(totals.audited)}</b>
+              <small>
+                {partial
+                  ? `pela tabela em ${totals.auditedCount} de ${totals.total} CT-es`
+                  : "pela tabela comercial"}
+              </small>
+            </div>
+            <div>
+              <span>Diferença</span>
+              <b
+                className={
+                  Math.abs(totals.difference) <= 0.01
+                    ? "ok"
+                    : totals.difference > 0
+                      ? "over"
+                      : "under"
+                }
+              >
+                {auditedByKey === null
+                  ? "—"
+                  : `${totals.difference > 0.01 ? "+" : totals.difference < -0.01 ? "−" : ""}${money(Math.abs(totals.difference))}`}
+              </b>
+              <small>
+                {Math.abs(totals.difference) <= 0.01
+                  ? "cobrado confere com a tabela"
+                  : totals.difference > 0
+                    ? "cobrado acima da tabela"
+                    : "cobrado abaixo da tabela"}
+                {partial && totals.auditedCount > 0 ? " (só CT-es auditados)" : ""}
+              </small>
+            </div>
+          </div>
+        )}
         <p className="small-note">
           CT-es com alerta aparecem primeiro, em vermelho. Clique em um CT-e para ver os dados e a
           decomposição do frete.
@@ -315,6 +360,18 @@ export function InvoiceCtesDialog({
                 </tr>
               )}
             </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td colSpan={7}>Total</td>
+                  <td>{money(totals.charged)}</td>
+                  <td>{auditedByKey === null ? "Auditando…" : money(totals.audited)}</td>
+                  <td colSpan={2}>
+                    {partial ? `${totals.auditedCount} de ${totals.total} CT-es auditados` : ""}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
         <div className="actions">

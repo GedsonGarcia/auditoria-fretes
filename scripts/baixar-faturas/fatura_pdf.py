@@ -85,10 +85,29 @@ def formatar_cnpj(cnpj: str) -> str:
     return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}" if len(d) == 14 else cnpj
 
 
+# CNPJs das empresas da Rede ANCORA (tomadoras do frete). Nunca são a transportadora.
+# A comparação usa a raiz de 8 dígitos, então qualquer filial dessas empresas também fica de fora.
+CNPJS_REDE_ANCORA: dict[str, str] = {
+    "17524352000149": "Rede ANCORA AL",
+    "09330294000194": "Rede ANCORA DF e GO",
+    "07523452000105": "Rede ANCORA ES",
+    "07523452000288": "Rede ANCORA ES (Ananindeua)",
+    "15664953000121": "Rede ANCORA GO",
+    "05916095000101": "Rede ANCORA MG",
+    "14404395000100": "Rede ANCORA MS",
+    "11864942000134": "Rede ANCORA MT",
+    "08723151000180": "Rede ANCORA PE",
+    "08058705000171": "Rede ANCORA PR",
+    "09017015000137": "Rede ANCORA RJ",
+    "07908936000164": "Rede ANCORA SC",
+}
+RAIZES_REDE_ANCORA: tuple[str, ...] = tuple(sorted({c[:8] for c in CNPJS_REDE_ANCORA}))
+
+
 def eh_ancora(cnpj: str, raizes_ancora: Iterable[str]) -> bool:
     """CNPJ pertence à Rede ANCORA (compara a raiz de 8 dígitos ou o CNPJ completo)."""
     d = somente_digitos(cnpj)
-    for raiz in raizes_ancora:
+    for raiz in (*RAIZES_REDE_ANCORA, *raizes_ancora):
         r = somente_digitos(raiz)
         if r and d.startswith(r[:8]) and (len(r) <= 8 or d == r):
             return True

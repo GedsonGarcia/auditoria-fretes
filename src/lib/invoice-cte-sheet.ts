@@ -27,6 +27,9 @@ export type InvoiceCteRow = {
   weight: string;
   freight: string;
   audited: string;
+  /** Frete cobrado e auditado em número, para os totais (null quando não há valor). */
+  freightValue: number | null;
+  auditedValue: number | null;
   /** PPV do CT-e (% de frete sobre a mercadoria e limite), quando disponível. */
   ppv: CtePpv | null;
   ppvText: string;
@@ -91,6 +94,8 @@ export function buildInvoiceCteRows(
         weight: taxedWeight(record),
         freight: formatFreight(record.freight),
         audited: formatFreight(record.audited),
+        freightValue: record.freight.status === "informed" ? record.freight.value : null,
+        auditedValue: record.audited.status === "informed" ? record.audited.value : null,
         ppv,
         ppvText: ppv ? ctePpvText(ppv) : "",
         alert: cteAlertText(record),
@@ -115,6 +120,8 @@ export function buildInvoiceCteRows(
       weight: "",
       freight: brl(item.charged_total),
       audited: auditedByKey ? "—" : "Auditando…",
+      freightValue: item.charged_total,
+      auditedValue: null,
       ppv: null,
       ppvText: "",
       alert,
@@ -127,8 +134,48 @@ export function buildInvoiceCteRows(
   );
 }
 
-/** Linhas para o Excel (cabeçalho + CT-es) e quais linhas vão em vermelho. */
+export type InvoiceCteTotals = {
+  /** Total da fatura: soma do frete cobrado de todos os CT-es. */
+  charged: number;
+  /** Total auditado: soma do frete pela tabela dos CT-es auditados. */
+  audited: number;
+  /** Frete cobrado só dos CT-es auditados (base de comparação com o total auditado). */
+  chargedAudited: number;
+  /** Cobrado − auditado, nos CT-es auditados (positivo = cobrado acima da tabela). */
+  difference: number;
+  auditedCount: number;
+  total: number;
+};
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** Totais da fatura (cobrado) e da auditoria (tabela), em centavos exatos. */
+export function invoiceCteTotals(rows: InvoiceCteRow[]): InvoiceCteTotals {
+  let charged = 0;
+  let audited = 0;
+  let chargedAudited = 0;
+  let auditedCount = 0;
+  for (const r of rows) {
+    charged += r.freightValue ?? 0;
+    if (r.auditedValue !== null) {
+      audited += r.auditedValue;
+      chargedAudited += r.freightValue ?? 0;
+      auditedCount += 1;
+    }
+  }
+  return {
+    charged: cents(charged),
+    audited: cents(audited),
+    chargedAudited: cents(chargedAudited),
+    difference: cents(chargedAudited - audited),
+    auditedCount,
+    total: rows.length,
+  };
+}
+
+/** Linhas para o Excel (cabeçalho + CT-es + total) e quais linhas vão em vermelho. */
 export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red: Set<number> } {
+  const t = invoiceCteTotals(rows);
   const table = [
     [...INVOICE_CTE_COLUMNS],
     ...rows.map((r) => [
@@ -144,6 +191,21 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
       r.ppvText,
       r.alert,
     ]),
+    [
+      "Total",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      brl(t.charged),
+      brl(t.audited),
+      "",
+      t.auditedCount < t.total
+        ? `${t.auditedCount} de ${t.total} CT-es auditados; diferença nos auditados ${brl(t.difference)}`
+        : `Diferença (cobrado − auditado) ${brl(t.difference)}`,
+    ],
   ];
   const red = new Set(rows.flatMap((r, i) => (r.alert ? [i + 1] : [])));
   return { table, red };
