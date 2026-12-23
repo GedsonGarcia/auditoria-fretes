@@ -50,6 +50,8 @@ export type CteFinding = {
   text: string;
   /** Números dos outros CT-es envolvidos (duplicidade e agrupamento). */
   related?: string[];
+  /** Possível agrupamento: frete pela tabela num único CT-e, cobrado separado e diferença. */
+  grouped?: { value: number; separate: number; difference: number };
 };
 
 export const CTE_FINDING_LABEL: Record<CteFindingType, string> = {

@@ -32,25 +32,32 @@ const item = (n: number, linked = true) => ({
 
 describe("planilha dos CT-es da fatura", () => {
   const audited = new Map([
-    [key(1), record(1)],
-    [key(2), record(2, { auditOutcome: "acima", status: "Cobrado R$ 10,00 acima da tabela" })],
+    [key(1), record(1, { recipient: "ZETA PECAS" })],
+    [
+      key(2),
+      record(2, {
+        recipient: "ALFA AUTO PECAS",
+        auditOutcome: "acima",
+        status: "Cobrado R$ 10,00 acima da tabela",
+      }),
+    ],
   ]);
   const rows = buildInvoiceCteRows([item(1), item(2), item(3, false)], audited);
 
-  it("traz os dados do CT-e e põe os CT-es com alerta primeiro", () => {
-    expect(rows.map((r) => [r.number, r.alert])).toEqual([
-      ["2", "Cobrado R$ 10,00 acima da tabela"],
-      ["3", "CT-e não importado: importe o XML na Auditoria de CT-es."],
-      ["1", ""],
+  it("ordena por destinatário (A–Z), com os CT-es sem XML no fim", () => {
+    expect(rows.map((r) => [r.number, r.recipient, r.alert])).toEqual([
+      ["2", "ALFA AUTO PECAS", "Cobrado R$ 10,00 acima da tabela"],
+      ["1", "ZETA PECAS", ""],
+      ["3", "", "CT-e não importado: importe o XML na Auditoria de CT-es."],
     ]);
-    expect(rows[2]).toMatchObject({ state: "MG", city: "Uberaba", weight: "12,00 kg" });
-    expect(rows[2]?.audited).toMatch(/R\$\s100,00/);
+    expect(rows[1]).toMatchObject({ state: "MG", city: "Uberaba", weight: "12,00 kg" });
+    expect(rows[1]?.audited).toMatch(/R\$\s100,00/);
   });
 
   it("exporta em Excel com as linhas de alerta em vermelho", () => {
     const { table, red } = invoiceCteSheet(rows);
     expect(table[0]?.[0]).toBe("Nº CT-e");
-    expect([...red]).toEqual([1, 2]);
+    expect([...red]).toEqual([1, 3]);
     expect(buildXlsx("CT-es", table, [], red).length).toBeGreaterThan(500);
     expect(table.at(-1)?.[0]).toBe("Total");
     expect(table.at(-1)?.[7]).toMatch(/R\$\s330,00/);

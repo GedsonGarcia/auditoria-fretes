@@ -5,7 +5,7 @@ import { ctePpvText, type CtePpv } from "./ppv";
 
 /**
  * Planilha dos CT-es de uma fatura (botão Ver CT-es): uma linha por CT-e, com os dados do XML,
- * o frete cobrado, o frete auditado e a descrição do alerta. CT-es com alerta vêm primeiro.
+ * o frete cobrado, o frete auditado e a descrição do alerta, ordenada por destinatário (A–Z).
  */
 
 type ItemLike = {
@@ -155,8 +155,15 @@ export function buildInvoiceCteRows(
     };
   });
   const num = (n: string) => Number(n.replace(/\D/g, "")) || 0;
+  // Ordem por destinatário (A–Z), para os CT-es do mesmo cliente ficarem juntos e o possível
+  // agrupamento aparecer lado a lado; depois emissão e número. Sem XML (sem destinatário) no fim.
+  const day = (r: InvoiceCteRow) => r.record?.source?.issuedOn ?? "";
   return rows.sort(
-    (a, b) => Number(Boolean(b.alert)) - Number(Boolean(a.alert)) || num(a.number) - num(b.number),
+    (a, b) =>
+      Number(!a.recipient) - Number(!b.recipient) ||
+      a.recipient.localeCompare(b.recipient, "pt-BR", { sensitivity: "base" }) ||
+      day(a).localeCompare(day(b)) ||
+      num(a.number) - num(b.number),
   );
 }
 

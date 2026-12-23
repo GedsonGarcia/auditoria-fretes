@@ -277,6 +277,7 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
         linkInvoices(query.data?.records ?? [], data.items, data.invoices).map((r) =>
           adjustments.apply(auditCte(r, data)),
         ),
+        data,
       ),
     [query.data, data, adjustments.apply],
   );

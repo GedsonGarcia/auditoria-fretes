@@ -108,6 +108,7 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
         linkInvoices(ctes.data?.records ?? [], data.items, data.invoices).map((r) =>
           adjustments.apply(auditCte(r, data)),
         ),
+        data,
       ),
     [ctes.data, data, adjustments.apply],
   );
