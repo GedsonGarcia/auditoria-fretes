@@ -109,6 +109,7 @@ export function versionToForm(v: VersionLike): {
         ...d,
         applies: (str(r["applies"]) || d.applies) as Applies,
         skipWhen: parseSkipWhen(str(r["skip_when"])),
+        minWeight: str(r["min_weight"]),
       };
     return {
       ...d,
@@ -124,6 +125,7 @@ export function versionToForm(v: VersionLike): {
       applies: (str(r["applies"]) || d.applies) as Applies,
       note: str(r["note"]) || d.note,
       skipWhen: parseSkipWhen(str(r["skip_when"])),
+      minWeight: str(r["min_weight"]),
     };
   });
 

@@ -37,6 +37,24 @@ export type FeeRule = {
    * ou "fee:<chave>" (outra taxa foi cobrada no mesmo CT-e).
    */
   skipWhen?: SkipWhen;
+  /**
+   * Peso mínimo (kg) para cobrar: a taxa (ou o Frete Peso) só entra quando o peso considerado
+   * passa deste valor. Em branco, cobra em qualquer peso.
+   */
+  minWeight?: string;
+};
+
+/** Peso a partir do qual a regra é cobrada (kg), ou null quando não há limite. */
+export function minWeightOf(r: Pick<FeeRule, "minWeight">): number | null {
+  const n = Number((r.minWeight ?? "").replace(",", "."));
+  return r.minWeight && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const KG = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+/** Texto do limite de peso, ex.: "só quando o peso passa de 100 kg". */
+export const describeMinWeight = (r: Pick<FeeRule, "minWeight">) => {
+  const w = minWeightOf(r);
+  return w === null ? "" : `só quando o peso passa de ${KG.format(w)} kg`;
 };
 
 export type SkipWhen = "" | "minimo" | `fee:${string}`;
@@ -297,6 +315,8 @@ export function describeRule(r: FeeRule, values: CommercialValues): string {
   text = text.charAt(0).toUpperCase() + text.slice(1);
   const max = Number(r.maximum);
   if (r.maximum && Number.isFinite(max) && max > 0) text += `, limitado a ${brl(max)}`;
+  const weight = describeMinWeight(r);
+  if (weight) text += `; ${weight}`;
   return text;
 }
 
@@ -431,11 +451,20 @@ export function simulate(
   const byKey = (key: string) => rules.find((r) => r.key === key);
   const pesoRule = byKey("frete_peso");
   const valorRule = byKey("frete_valor");
+  // Abaixo do peso mínimo da regra, o Frete Peso não é cobrado (vale o frete mínimo, se houver).
+  const belowWeight = (r: FeeRule) => {
+    const w = minWeightOf(r);
+    return w !== null && pesoConsiderado <= w;
+  };
   const fretePeso =
-    pesoRule && !isNotApplicable(pesoRule, values) ? applyRule(pesoRule, values, ctx) : 0;
+    pesoRule && !isNotApplicable(pesoRule, values) && !belowWeight(pesoRule)
+      ? applyRule(pesoRule, values, ctx)
+      : 0;
   ctx.fretePeso = fretePeso;
   const freteValor =
-    valorRule && !isNotApplicable(valorRule, values) ? applyRule(valorRule, values, ctx) : 0;
+    valorRule && !isNotApplicable(valorRule, values) && !belowWeight(valorRule)
+      ? applyRule(valorRule, values, ctx)
+      : 0;
   let freteBase =
     config.composicao === "soma"
       ? fretePeso + freteValor
@@ -497,6 +526,13 @@ export function simulate(
       const value = applyRule(r, values, ctx);
       if (value <= 0) continue;
       const line = { key: r.key, label: r.label, value, detail: describeRule(r, values) };
+      if (belowWeight(r)) {
+        skipped.push({
+          ...line,
+          reason: `não cobrada: peso de ${KG.format(pesoConsiderado)} kg não passa de ${KG.format(minWeightOf(r)!)} kg`,
+        });
+        continue;
+      }
       if (r.skipWhen === "minimo" && minimoAplicado) {
         skipped.push({ ...line, reason: describeSkipWhen(r.skipWhen, rules) });
         continue;
@@ -569,6 +605,7 @@ export function ruleToRecord(r: FeeRule, values: CommercialValues): Record<strin
     applies: r.applies,
     note: r.note,
     skip_when: r.skipWhen ?? "",
+    min_weight: minWeightOf(r) === null ? "" : String(minWeightOf(r)),
     formula: describeRule(r, values),
   };
 }
@@ -587,5 +624,9 @@ export function isCustomized(r: FeeRule) {
     "maximum",
     "applies",
   ];
-  return keys.some((k) => d[k] !== r[k]) || (d.skipWhen ?? "") !== (r.skipWhen ?? "");
+  return (
+    keys.some((k) => d[k] !== r[k]) ||
+    (d.skipWhen ?? "") !== (r.skipWhen ?? "") ||
+    minWeightOf(d) !== minWeightOf(r)
+  );
 }

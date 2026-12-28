@@ -3,6 +3,8 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_RULES,
   describeRule,
+  isCustomized,
+  ruleToRecord,
   isNotApplicable,
   missingFields,
   TAC_FIXED_FIELD,
@@ -249,5 +251,36 @@ describe("TAC por último", () => {
     // TAC 4,5% × (196 + 19,60) = 9,70
     expect(get("tac")).toBe(9.7);
     expect(r.total).toBe(225.3);
+  });
+});
+
+describe("Cobrar só acima de (kg)", () => {
+  const withWeight = (key: string, minWeight: string) =>
+    DEFAULT_RULES.map((r) => (r.key === key ? { ...r, minWeight } : r));
+  const light = { nf: 10000, pesoReal: 80, m3: 0, condicionais: false, aliquotaIcms: 0 };
+  const heavy = { nf: 10000, pesoReal: 120, m3: 0, condicionais: false, aliquotaIcms: 0 };
+
+  it("não cobra a taxa até o peso indicado e explica o motivo", () => {
+    const rules = withWeight("pedagio", "100");
+    const r = simulate(light, values, bands, rules, DEFAULT_CONFIG);
+    expect(r.lines.find((l) => l.key === "pedagio")).toBeUndefined();
+    expect(r.skipped[0]?.reason).toBe("não cobrada: peso de 80 kg não passa de 100 kg");
+    const h = simulate(heavy, values, bands, rules, DEFAULT_CONFIG);
+    expect(h.lines.find((l) => l.key === "pedagio")?.value).toBe(9);
+  });
+
+  it("zera o Frete Peso até o peso indicado (vale o frete mínimo)", () => {
+    const rules = withWeight("frete_peso", "100");
+    const r = simulate(light, values, bands, rules, DEFAULT_CONFIG);
+    expect(r.fretePeso).toBe(0);
+    expect(r.minimoAplicado).toBe(true);
+    expect(simulate(heavy, values, bands, rules, DEFAULT_CONFIG).fretePeso).toBe(80);
+  });
+
+  it("descreve o limite e grava junto da regra", () => {
+    const rule = withWeight("pedagio", "100").find((r) => r.key === "pedagio")!;
+    expect(describeRule(rule, values)).toMatch(/só quando o peso passa de 100 kg$/);
+    expect(ruleToRecord(rule, values)["min_weight"]).toBe("100");
+    expect(isCustomized(rule)).toBe(true);
   });
 });
