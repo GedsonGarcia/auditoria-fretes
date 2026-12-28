@@ -284,3 +284,45 @@ describe("Cobrar só acima de (kg)", () => {
     expect(isCustomized(rule)).toBe(true);
   });
 });
+
+describe("R$ por kg excedente", () => {
+  // Planilha: =SE(peso>100; (peso−100) × R$/kg + % sobre NF; 0)
+  const rules = DEFAULT_RULES.map((r) =>
+    r.key === "frete_peso"
+      ? { ...r, type: "por_kg_excedente" as const, minWeight: "100" }
+      : r.key === "frete_valor"
+        ? { ...r, minWeight: "100" }
+        : r,
+  );
+  const noMin = { ...values, "FRETE MÍNIMO": { value: "", na: false } };
+
+  it("cobra só os kg acima do peso mínimo, mais o % sobre a NF", () => {
+    const r = simulate(
+      { nf: 10000, pesoReal: 150, m3: 0, condicionais: false, aliquotaIcms: 0 },
+      noMin,
+      bands,
+      rules,
+      DEFAULT_CONFIG,
+    );
+    // (150 − 100) × 0,50 = 25; 0,5% × 10.000 = 50
+    expect(r.fretePeso).toBe(25);
+    expect(r.freteValor).toBe(50);
+    expect(r.freteBase).toBe(75);
+  });
+
+  it("até o peso mínimo, frete peso e frete valor ficam zerados", () => {
+    const r = simulate(
+      { nf: 10000, pesoReal: 100, m3: 0, condicionais: false, aliquotaIcms: 0 },
+      noMin,
+      bands,
+      rules,
+      DEFAULT_CONFIG,
+    );
+    expect(r.freteBase).toBe(0);
+  });
+
+  it("descreve a fórmula com o peso mínimo", () => {
+    const rule = rules.find((r) => r.key === "frete_peso")!;
+    expect(describeRule(rule, values)).toMatch(/^R\$\s0,50\/kg × \(peso − 100 kg\)/);
+  });
+});
