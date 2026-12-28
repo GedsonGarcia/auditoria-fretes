@@ -11,8 +11,10 @@
  * 6. ICMS (já incluso na tabela ou somado "por dentro"), sobre o frete já com a TAC
  */
 
+import { evaluateFormula, formulaError, formulaVariables, type FormulaVariable } from "./formula";
+
 export type CalcType =
-  "faixa_peso" | "por_kg" | "por_kg_excedente" | "por_100kg" | "percentual" | "fixo";
+  "faixa_peso" | "por_kg" | "por_kg_excedente" | "por_100kg" | "percentual" | "fixo" | "formula";
 export type PercentBase = "nf" | "frete_peso" | "frete_base" | "frete_sem_imposto";
 export type Applies = "sempre" | "condicional";
 export type RuleMode = "padrao" | "personalizado";
@@ -43,7 +45,23 @@ export type FeeRule = {
    * passa deste valor. Em branco, cobra em qualquer peso.
    */
   minWeight?: string;
+  /** Fórmula no formato do Excel (tipo "formula"), ex.: =SE(PESO>100;(PESO-100)*[FRETE PESO (GATILHO)];0). */
+  expression?: string;
 };
+
+/** Variáveis que a fórmula pode usar em cada regra (o que já foi calculado até ali). */
+export function formulaAllowed(key: string): FormulaVariable[] {
+  const base: FormulaVariable[] = ["PESO", "PESO_REAL", "PESO_CUBADO", "M3", "NF"];
+  if (key === "frete_peso") return base;
+  if (key === "frete_valor") return [...base, "FRETE_PESO"];
+  return [...base, "FRETE_PESO", "FRETE_VALOR", "FRETE_BASE", "FRETE_SEM_IMPOSTO"];
+}
+
+/** Erro da fórmula da regra para a tela ("" quando a regra não é fórmula ou está correta). */
+export function ruleFormulaError(r: FeeRule): string {
+  if (r.type !== "formula") return "";
+  return formulaError(r.expression ?? "", COMMERCIAL_FIELDS, formulaAllowed(r.key));
+}
 
 /** Peso a partir do qual a regra é cobrada (kg), ou null quando não há limite. */
 export function minWeightOf(r: Pick<FeeRule, "minWeight">): number | null {
@@ -157,6 +175,7 @@ export const calcTypeLabels: Record<CalcType, string> = {
   por_100kg: "R$ por fração de 100 kg",
   percentual: "Percentual (%)",
   fixo: "Valor fixo por CT-e",
+  formula: "Fórmula (como no Excel)",
 };
 export const baseLabels: Record<PercentBase, string> = {
   nf: "valor da NF",
@@ -296,6 +315,8 @@ function termText(
       return `${shown(pct)} × ${baseLabels[base]}`;
     case "fixo":
       return `${shown(brl)} por CT-e`;
+    case "formula":
+      return "fórmula personalizada";
     case "por_kg":
       return `${shown(brl)}/kg × peso`;
     case "por_kg_excedente":
@@ -311,6 +332,21 @@ function termText(
 
 /** Texto claro da regra, com os valores da tabela comercial. */
 export function describeRule(r: FeeRule, values: CommercialValues): string {
+  if (r.type === "formula") {
+    const expr = (r.expression ?? "").trim();
+    let text = expr
+      ? `Fórmula: ${expr.startsWith("=") ? expr : `=${expr}`}`
+      : "Fórmula: [escreva a fórmula]";
+    if (r.minimum) {
+      const min = readValue(values, r.minimum);
+      text += `; mínimo ${min === null ? `[${r.minimum}]` : brl(min)}`;
+    }
+    const max = Number(r.maximum);
+    if (r.maximum && Number.isFinite(max) && max > 0) text += `, limitado a ${brl(max)}`;
+    const weight = describeMinWeight(r);
+    if (weight) text += `; ${weight}`;
+    return text;
+  }
   const main = termText(r.type, r.base, r.rate, values, minWeightOf(r));
   const alt = r.altType ? termText(r.altType, r.altBase, r.altRate, values, minWeightOf(r)) : "";
   // Um dos dois termos em branco (não aplicável) vale zero: descreve só o outro.
@@ -338,6 +374,7 @@ export function describeRule(r: FeeRule, values: CommercialValues): string {
  */
 export function missingFields(r: FeeRule, values: CommercialValues): string[] {
   if (r.optional) return [];
+  if (r.type === "formula") return [];
   return [r.rate, r.altType ? r.altRate : "", r.minimum]
     .filter(Boolean)
     .filter((f) => !isUnset(values, f) && readValue(values, f) === null);
@@ -345,6 +382,7 @@ export function missingFields(r: FeeRule, values: CommercialValues): string[] {
 
 /** Regra sem nenhum valor na tabela comercial: não se aplica. */
 export function isNotApplicable(r: FeeRule, values: CommercialValues) {
+  if (r.type === "formula") return !(r.expression ?? "").trim() || Boolean(ruleFormulaError(r));
   return (
     termUnset(r.type, r.rate, values) && (!r.altType || termUnset(r.altType, r.altRate, values))
   );
@@ -383,7 +421,11 @@ export type SimulationResult = {
 type FeeContext = {
   nf: number;
   peso: number;
+  pesoReal: number;
+  pesoCubado: number;
+  m3: number;
   fretePeso: number;
+  freteValor: number;
   freteBase: number;
   freteSemImposto: number;
   bands: WeightBand[];
@@ -421,6 +463,8 @@ function term(
       return (v ?? 0) * Math.ceil(ctx.peso / 100);
     case "fixo":
       return v ?? 0;
+    case "formula":
+      return 0; // calculada em applyRule, que tem a expressão
     case "percentual": {
       const amount = {
         nf: ctx.nf,
@@ -433,10 +477,47 @@ function term(
   }
 }
 
+/** Campo da aba 1 pelo nome escrito na fórmula (sem diferenciar maiúsculas e acentos). */
+const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
+const FIELD_BY_NAME = new Map(COMMERCIAL_FIELDS.map((f) => [fold(f), f]));
+
+function formulaValue(r: FeeRule, values: CommercialValues, ctx: FeeContext): number {
+  if (ruleFormulaError(r)) return 0;
+  try {
+    return evaluateFormula(
+      r.expression ?? "",
+      {
+        PESO: ctx.peso,
+        PESO_REAL: ctx.pesoReal,
+        PESO_CUBADO: ctx.pesoCubado,
+        M3: ctx.m3,
+        NF: ctx.nf,
+        FRETE_PESO: ctx.fretePeso,
+        FRETE_VALOR: ctx.freteValor,
+        FRETE_BASE: ctx.freteBase,
+        FRETE_SEM_IMPOSTO: ctx.freteSemImposto,
+      },
+      (name) => readValue(values, FIELD_BY_NAME.get(fold(name)) ?? name),
+    );
+  } catch {
+    // Erro só no cálculo (ex.: divisão por zero com este CT-e): a parcela vale zero.
+    return 0;
+  }
+}
+
 function applyRule(r: FeeRule, values: CommercialValues, ctx: FeeContext) {
   const w = minWeightOf(r);
-  let value = term(r.type, r.base, r.rate, values, ctx, w);
-  if (r.altType) value = Math.max(value, term(r.altType, r.altBase, r.altRate, values, ctx, w));
+  let value =
+    r.type === "formula"
+      ? formulaValue(r, values, ctx)
+      : term(r.type, r.base, r.rate, values, ctx, w);
+  if (r.altType && r.type !== "formula")
+    value = Math.max(value, term(r.altType, r.altBase, r.altRate, values, ctx, w));
   const min = r.minimum ? readValue(values, r.minimum) : null;
   if (min !== null) value = Math.max(value, min);
   const max = Number(r.maximum);
@@ -459,7 +540,11 @@ export function simulate(
   const ctx: FeeContext = {
     nf: input.nf,
     peso: pesoConsiderado,
+    pesoReal: input.pesoReal,
+    pesoCubado,
+    m3: input.m3,
     fretePeso: 0,
+    freteValor: 0,
     freteBase: 0,
     freteSemImposto: 0,
     bands,
@@ -481,6 +566,7 @@ export function simulate(
     valorRule && !isNotApplicable(valorRule, values) && !belowWeight(valorRule)
       ? applyRule(valorRule, values, ctx)
       : 0;
+  ctx.freteValor = freteValor;
   let freteBase =
     config.composicao === "soma"
       ? fretePeso + freteValor
@@ -566,7 +652,10 @@ export function simulate(
   const isTac = (r: FeeRule) => r.key === TAC_KEY;
   const onTotal = (r: FeeRule) =>
     !isTac(r) &&
-    (r.base === "frete_sem_imposto" || (Boolean(r.altType) && r.altBase === "frete_sem_imposto"));
+    (r.type === "formula"
+      ? formulaVariables(r.expression ?? "").has("FRETE_SEM_IMPOSTO")
+      : r.base === "frete_sem_imposto" ||
+        (Boolean(r.altType) && r.altBase === "frete_sem_imposto"));
   let subtotal = round2(ctx.freteBase + charge(fees.filter((r) => !isTac(r) && !onTotal(r))));
   if (config.minimoSobre === "total" && minimo !== null && subtotal < minimo) {
     subtotal = minimo;
@@ -622,6 +711,7 @@ export function ruleToRecord(r: FeeRule, values: CommercialValues): Record<strin
     note: r.note,
     skip_when: r.skipWhen ?? "",
     min_weight: minWeightOf(r) === null ? "" : String(minWeightOf(r)),
+    expression: r.type === "formula" ? (r.expression ?? "").trim() : "",
     formula: describeRule(r, values),
   };
 }
@@ -643,6 +733,7 @@ export function isCustomized(r: FeeRule) {
   return (
     keys.some((k) => d[k] !== r[k]) ||
     (d.skipWhen ?? "") !== (r.skipWhen ?? "") ||
-    minWeightOf(d) !== minWeightOf(r)
+    minWeightOf(d) !== minWeightOf(r) ||
+    (r.type === "formula" && (d.expression ?? "") !== (r.expression ?? ""))
   );
 }

@@ -286,13 +286,10 @@ describe("Cobrar só acima de (kg)", () => {
 });
 
 describe("R$ por kg excedente", () => {
-  // Planilha: =SE(peso>100; (peso−100) × R$/kg + % sobre NF; 0)
+  // Frete Peso = (peso − 100) × R$/kg acima de 100 kg, zero até 100 kg; o Frete Valor
+  // (% sobre a NF) entra sempre.
   const rules = DEFAULT_RULES.map((r) =>
-    r.key === "frete_peso"
-      ? { ...r, type: "por_kg_excedente" as const, minWeight: "100" }
-      : r.key === "frete_valor"
-        ? { ...r, minWeight: "100" }
-        : r,
+    r.key === "frete_peso" ? { ...r, type: "por_kg_excedente" as const, minWeight: "100" } : r,
   );
   const noMin = { ...values, "FRETE MÍNIMO": { value: "", na: false } };
 
@@ -310,7 +307,7 @@ describe("R$ por kg excedente", () => {
     expect(r.freteBase).toBe(75);
   });
 
-  it("até o peso mínimo, frete peso e frete valor ficam zerados", () => {
+  it("até o peso mínimo, zera só o Frete Peso e cobra o Frete Valor", () => {
     const r = simulate(
       { nf: 10000, pesoReal: 100, m3: 0, condicionais: false, aliquotaIcms: 0 },
       noMin,
@@ -318,7 +315,9 @@ describe("R$ por kg excedente", () => {
       rules,
       DEFAULT_CONFIG,
     );
-    expect(r.freteBase).toBe(0);
+    expect(r.fretePeso).toBe(0);
+    expect(r.freteValor).toBe(50);
+    expect(r.freteBase).toBe(50);
   });
 
   it("descreve a fórmula com o peso mínimo", () => {

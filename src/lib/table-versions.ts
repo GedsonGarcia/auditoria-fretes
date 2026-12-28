@@ -126,6 +126,7 @@ export function versionToForm(v: VersionLike): {
       note: str(r["note"]) || d.note,
       skipWhen: parseSkipWhen(str(r["skip_when"])),
       minWeight: str(r["min_weight"]),
+      expression: str(r["expression"]),
     };
   });
 
