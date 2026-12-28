@@ -2,6 +2,8 @@ import { Fragment, useMemo, useState } from "react";
 import { Calculator, ListChecks, RotateCcw, SlidersHorizontal, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Help } from "./Help";
+import { FORMULA_FUNCTIONS, FORMULA_VARIABLES } from "@/lib/formula";
+import { formulaAllowed } from "@/lib/freight-rules";
 import {
   COMMERCIAL_FIELDS,
   CUBAGE_FIELD,
@@ -17,6 +19,7 @@ import {
   isNotApplicable,
   missingFields,
   readValue,
+  ruleFormulaError,
   simulate,
   type Applies,
   type CalcType,
@@ -43,8 +46,85 @@ const TIP = {
   applies:
     "Sempre: entra em todo CT-e. Condicional: só quando o destino exige (TDE, TDA, TRT…), conforme as listas da tabela ou a marcação na simulação.",
   skip: "Retira a taxa numa situação: quando o frete mínimo foi aplicado ou quando outra taxa já foi cobrada no mesmo CT-e.",
+  formula:
+    'Escreva a regra como no Excel em português, com ou sem "=": SE, E, OU, MÁXIMO, MÍNIMO, ARRED… separados por ";". Use PESO, NF, M3 e os campos da aba 1 entre colchetes, ex.: =SE(PESO>100;(PESO-100)*[FRETE PESO (GATILHO)];0). O mínimo, o máximo e o "cobrar só acima de" continuam valendo sobre o resultado.',
   note: "Texto livre para registrar exceções, CEPs ou cidades. Não entra no cálculo.",
 };
+
+/** Teste da fórmula: simula um CT-e de exemplo e mostra quanto esta regra daria. */
+function FormulaTester({
+  rule,
+  rules,
+  values,
+  bands,
+  config,
+}: {
+  rule: FeeRule;
+  rules: FeeRule[];
+  values: CommercialValues;
+  bands: WeightBand[];
+  config: FreightConfig;
+}) {
+  const [t, setT] = useState({ peso: "150", nf: "10000", m3: "0" });
+  const error = ruleFormulaError(rule);
+  const value = useMemo(() => {
+    if (error) return null;
+    const r = simulate(
+      { nf: num(t.nf), pesoReal: num(t.peso), m3: num(t.m3), condicionais: true, aliquotaIcms: 0 },
+      values,
+      bands,
+      rules,
+      config,
+    );
+    if (rule.key === "frete_peso") return { value: r.fretePeso, skipped: "" };
+    if (rule.key === "frete_valor") return { value: r.freteValor, skipped: "" };
+    const line = r.lines.find((l) => l.key === rule.key);
+    const skipped = r.skipped.find((l) => l.key === rule.key);
+    return { value: line?.value ?? 0, skipped: skipped?.reason ?? "" };
+  }, [error, t, values, bands, rules, config, rule.key]);
+  return (
+    <div className="formula-test">
+      <b>Testar:</b>
+      <label>
+        Peso (kg)
+        <input
+          type="number"
+          min="0"
+          value={t.peso}
+          aria-label="Peso de teste (kg)"
+          onChange={(e) => setT({ ...t, peso: e.target.value })}
+        />
+      </label>
+      <label>
+        Valor da NF (R$)
+        <input
+          type="number"
+          min="0"
+          value={t.nf}
+          aria-label="Valor da NF de teste"
+          onChange={(e) => setT({ ...t, nf: e.target.value })}
+        />
+      </label>
+      <label>
+        m³
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          value={t.m3}
+          aria-label="Cubagem de teste (m³)"
+          onChange={(e) => setT({ ...t, m3: e.target.value })}
+        />
+      </label>
+      <span className="formula-test-result">
+        {value === null
+          ? "—"
+          : `${rule.label}: ${value.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`}
+        {value?.skipped ? ` (${value.skipped})` : ""}
+      </span>
+    </div>
+  );
+}
 
 type Props = {
   values: CommercialValues;
@@ -85,10 +165,12 @@ function TypeSelect({
   allowNone,
   disabled,
   label,
+  noFormula,
 }: {
   value: CalcType | "";
   onChange: (v: CalcType | "") => void;
   allowNone?: boolean;
+  noFormula?: boolean;
   disabled?: boolean;
   label: string;
 }) {
@@ -100,11 +182,13 @@ function TypeSelect({
       onChange={(e) => onChange(e.target.value as CalcType | "")}
     >
       {allowNone && <option value="">Não comparar</option>}
-      {(Object.keys(calcTypeLabels) as CalcType[]).map((t) => (
-        <option key={t} value={t}>
-          {calcTypeLabels[t]}
-        </option>
-      ))}
+      {(Object.keys(calcTypeLabels) as CalcType[])
+        .filter((t) => !noFormula || t !== "formula")
+        .map((t) => (
+          <option key={t} value={t}>
+            {calcTypeLabels[t]}
+          </option>
+        ))}
     </select>
   );
 }
@@ -360,7 +444,11 @@ export function CalcRulesEditor({
                           )}
                         </td>
                         <td>
-                          {na ? (
+                          {ruleFormulaError(r) ? (
+                            <span className="calc-chip red" title={ruleFormulaError(r)}>
+                              Fórmula com erro
+                            </span>
+                          ) : na ? (
                             <span className="calc-chip gray">Não aplicável</span>
                           ) : missing.length ? (
                             <span className="calc-chip red" title={missing.join(", ")}>
@@ -399,6 +487,50 @@ export function CalcRulesEditor({
                                   onChange={(v) => update(r.key, { type: v as CalcType })}
                                 />
                               </div>
+                              {r.type === "formula" && (
+                                <div className="field calc-formula">
+                                  <label>
+                                    Fórmula <Help text={TIP.formula} />
+                                  </label>
+                                  <textarea
+                                    aria-label={`Fórmula ${r.label}`}
+                                    rows={2}
+                                    maxLength={1000}
+                                    spellCheck={false}
+                                    placeholder="=SE(PESO>100;(PESO-100)*[FRETE PESO (GATILHO)];0)"
+                                    value={r.expression ?? ""}
+                                    disabled={!canWrite}
+                                    onChange={(e) => update(r.key, { expression: e.target.value })}
+                                  />
+                                  {ruleFormulaError(r) ? (
+                                    <small className="formula-error" role="alert">
+                                      {ruleFormulaError(r)}
+                                    </small>
+                                  ) : (
+                                    <small className="formula-ok">Fórmula válida.</small>
+                                  )}
+                                  <small className="calc-note">
+                                    Pode usar:{" "}
+                                    {formulaAllowed(r.key).map((v, i) => (
+                                      <span key={v} title={FORMULA_VARIABLES[v]}>
+                                        {i ? ", " : ""}
+                                        <code>{v}</code>
+                                      </span>
+                                    ))}
+                                    ; campos da aba 1 entre colchetes, ex.:{" "}
+                                    <code>[FRETE MÍNIMO]</code>; funções{" "}
+                                    {FORMULA_FUNCTIONS.join(", ")}. Separe os argumentos com
+                                    &quot;;&quot;.
+                                  </small>
+                                  <FormulaTester
+                                    rule={r}
+                                    rules={rules}
+                                    values={values}
+                                    bands={bands}
+                                    config={config}
+                                  />
+                                </div>
+                              )}
                               {r.type === "percentual" && (
                                 <div className="field">
                                   <label>
@@ -412,56 +544,61 @@ export function CalcRulesEditor({
                                   />
                                 </div>
                               )}
-                              <div className="field">
-                                <label>
-                                  Valor vem do campo (aba 1) <Help text={TIP.rate} />
-                                </label>
-                                <FieldSelect
-                                  label={`Campo ${r.label}`}
-                                  value={r.rate}
-                                  disabled={!canWrite}
-                                  onChange={(v) => update(r.key, { rate: v })}
-                                />
-                              </div>
-                              <div className="field">
-                                <label>
-                                  Comparar com <Help text={TIP.alt} />
-                                </label>
-                                <TypeSelect
-                                  label={`Comparar ${r.label}`}
-                                  value={r.altType}
-                                  allowNone
-                                  disabled={!canWrite}
-                                  onChange={(v) => update(r.key, { altType: v })}
-                                />
-                              </div>
-                              {r.altType && (
+                              {r.type !== "formula" && (
                                 <>
-                                  {r.altType === "percentual" && (
-                                    <div className="field">
-                                      <label>
-                                        Base da comparação <Help text={TIP.altBase} />
-                                      </label>
-                                      <BaseSelect
-                                        label={`Base comparação ${r.label}`}
-                                        value={r.altBase}
-                                        disabled={!canWrite}
-                                        onChange={(v) => update(r.key, { altBase: v })}
-                                      />
-                                    </div>
-                                  )}
                                   <div className="field">
                                     <label>
-                                      Campo da comparação <Help text={TIP.altRate} />
+                                      Valor vem do campo (aba 1) <Help text={TIP.rate} />
                                     </label>
                                     <FieldSelect
-                                      label={`Campo comparação ${r.label}`}
-                                      value={r.altRate}
-                                      noneLabel="Selecione"
+                                      label={`Campo ${r.label}`}
+                                      value={r.rate}
                                       disabled={!canWrite}
-                                      onChange={(v) => update(r.key, { altRate: v })}
+                                      onChange={(v) => update(r.key, { rate: v })}
                                     />
                                   </div>
+                                  <div className="field">
+                                    <label>
+                                      Comparar com <Help text={TIP.alt} />
+                                    </label>
+                                    <TypeSelect
+                                      label={`Comparar ${r.label}`}
+                                      value={r.altType}
+                                      allowNone
+                                      noFormula
+                                      disabled={!canWrite}
+                                      onChange={(v) => update(r.key, { altType: v })}
+                                    />
+                                  </div>
+                                  {r.altType && (
+                                    <>
+                                      {r.altType === "percentual" && (
+                                        <div className="field">
+                                          <label>
+                                            Base da comparação <Help text={TIP.altBase} />
+                                          </label>
+                                          <BaseSelect
+                                            label={`Base comparação ${r.label}`}
+                                            value={r.altBase}
+                                            disabled={!canWrite}
+                                            onChange={(v) => update(r.key, { altBase: v })}
+                                          />
+                                        </div>
+                                      )}
+                                      <div className="field">
+                                        <label>
+                                          Campo da comparação <Help text={TIP.altRate} />
+                                        </label>
+                                        <FieldSelect
+                                          label={`Campo comparação ${r.label}`}
+                                          value={r.altRate}
+                                          noneLabel="Selecione"
+                                          disabled={!canWrite}
+                                          onChange={(v) => update(r.key, { altRate: v })}
+                                        />
+                                      </div>
+                                    </>
+                                  )}
                                 </>
                               )}
                               <div className="field">

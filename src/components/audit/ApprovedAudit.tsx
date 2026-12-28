@@ -105,6 +105,7 @@ import {
   fieldUnit,
   TAC_FIXED_FIELD,
   TAC_PERCENT_FIELD,
+  ruleFormulaError,
   ruleToRecord,
   type CommercialValues,
   type FeeRule,
@@ -736,6 +737,12 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         const trt = validateTrt(trtRows);
         const prazo = validateLeadTimes(prazoRows);
         const listError = ([["tda", "TDA", tda.errors], ["tde", "TDE", tde.errors], ["trt", "TRT", trt.errors], ["prazo", "de prazos de entrega", prazo.errors]] as [string, string, string[]][]).find(([, , errors]) => errors.length > 0);
+        const badFormula = rules.find((r) => ruleFormulaError(r));
+        if (badFormula) {
+          setTab("calculation");
+          setMessage(`Tabela não salva. Corrija a fórmula de ${badFormula.label}: ${ruleFormulaError(badFormula)}`);
+          return;
+        }
         if (listError) {
           setTab(listError[0]);
           setMessage(`Tabela não salva. Corrija a lista ${listError[1]}: ${listError[2].slice(0, 3).join(" ")}`);
