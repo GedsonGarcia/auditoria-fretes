@@ -303,6 +303,15 @@ export function formulaError(
   }
 }
 
+/** Campos da aba 1 usados pela fórmula, como escritos (vazio se ela tiver erro). */
+export function formulaFields(src: string): Set<string> {
+  try {
+    return cached(src).fields;
+  } catch {
+    return new Set();
+  }
+}
+
 /** Variáveis usadas pela fórmula (vazio se ela tiver erro). */
 export function formulaVariables(src: string): Set<FormulaVariable> {
   try {

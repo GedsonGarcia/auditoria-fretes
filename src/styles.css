@@ -3945,6 +3945,18 @@ body:has(.theme-dark) {
   color: var(--red, #c8102e);
   font-weight: 600;
 }
+.formula-warn {
+  display: block;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-left: 3px solid #e0a100;
+  background: rgba(224, 161, 0, 0.1);
+  color: inherit;
+}
+.formula-test-extra {
+  flex-basis: 100%;
+  color: var(--cinza, #5b6770);
+}
 .formula-ok {
   display: block;
   margin-top: 4px;
