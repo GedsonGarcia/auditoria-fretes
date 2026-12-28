@@ -3908,6 +3908,37 @@ body:has(.theme-dark) {
   border-radius: 4px;
   background: rgba(0, 57, 89, 0.08);
 }
+.formula-insert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.calc-edit .formula-insert select {
+  width: auto;
+  max-width: 300px;
+  height: 34px;
+}
+.formula-ops {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.formula-ops button {
+  min-width: 32px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line, #d5dde2);
+  border-radius: 6px;
+  background: var(--white, #fff);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  color: var(--azul, #003959);
+  cursor: pointer;
+}
+.formula-ops button:hover:not(:disabled) {
+  background: rgba(0, 57, 89, 0.06);
+}
 .formula-error {
   display: block;
   margin-top: 4px;

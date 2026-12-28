@@ -1,8 +1,8 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { Calculator, ListChecks, RotateCcw, SlidersHorizontal, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Help } from "./Help";
-import { FORMULA_FUNCTIONS, FORMULA_VARIABLES } from "@/lib/formula";
+import { FORMULA_VARIABLES } from "@/lib/formula";
 import { formulaAllowed } from "@/lib/freight-rules";
 import {
   COMMERCIAL_FIELDS,
@@ -50,6 +50,138 @@ const TIP = {
     'Escreva a regra como no Excel em português, com ou sem "=": SE, E, OU, MÁXIMO, MÍNIMO, ARRED… separados por ";". Use PESO, NF, M3 e os campos da aba 1 entre colchetes, ex.: =SE(PESO>100;(PESO-100)*[FRETE PESO (GATILHO)];0). O mínimo, o máximo e o "cobrar só acima de" continuam valendo sobre o resultado.',
   note: "Texto livre para registrar exceções, CEPs ou cidades. Não entra no cálculo.",
 };
+
+/** Modelos das funções ao inserir pela lista: o cursor fica logo após o "(". */
+const FUNCTION_TEMPLATES: { fn: string; text: string; hint: string }[] = [
+  { fn: "SE", text: "SE(;;)", hint: "SE(condição; valor se sim; valor se não)" },
+  { fn: "MÁXIMO", text: "MÁXIMO(;)", hint: "MÁXIMO(a; b; …): o maior valor" },
+  { fn: "MÍNIMO", text: "MÍNIMO(;)", hint: "MÍNIMO(a; b; …): o menor valor" },
+  { fn: "E", text: "E(;)", hint: "E(cond1; cond2): todas verdadeiras" },
+  { fn: "OU", text: "OU(;)", hint: "OU(cond1; cond2): pelo menos uma verdadeira" },
+  { fn: "NÃO", text: "NÃO()", hint: "NÃO(condição): inverte" },
+  { fn: "ARRED", text: "ARRED(;2)", hint: "ARRED(valor; casas): arredonda" },
+  {
+    fn: "ARREDONDAR.PARA.CIMA",
+    text: "ARREDONDAR.PARA.CIMA(;0)",
+    hint: "ARREDONDAR.PARA.CIMA(valor; casas): ex.: frações de 100 kg",
+  },
+  {
+    fn: "ARREDONDAR.PARA.BAIXO",
+    text: "ARREDONDAR.PARA.BAIXO(;0)",
+    hint: "ARREDONDAR.PARA.BAIXO(valor; casas)",
+  },
+  { fn: "ABS", text: "ABS()", hint: "ABS(valor): valor sem sinal" },
+];
+const OPERATORS = ["+", "-", "*", "/", ">", "<", ">=", "<=", "=", "(", ")", ";"];
+
+/**
+ * Campo da fórmula com listas para inserir, na posição do cursor, os campos da aba 1, os dados
+ * do CT-e e as funções — sem precisar lembrar os nomes.
+ */
+function FormulaEditor({
+  rule,
+  values,
+  disabled,
+  onChange,
+}: {
+  rule: FeeRule;
+  values: CommercialValues;
+  disabled: boolean;
+  onChange: (expression: string) => void;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const text = rule.expression ?? "";
+  const insert = (piece: string, caretOffset = piece.length) => {
+    const el = box.current;
+    const start = el ? el.selectionStart : text.length;
+    const end = el ? el.selectionEnd : text.length;
+    // Fórmula vazia começa com "=", como no Excel.
+    const before = text.slice(0, start) || (text ? "" : "=");
+    const next = before + piece + text.slice(end);
+    onChange(next);
+    const caret = before.length + caretOffset;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  };
+  const fieldText = (f: string) => {
+    const v = readValue(values, f);
+    return v === null ? `${f} (vazio)` : `${f} = ${v.toLocaleString("pt-BR")}`;
+  };
+  return (
+    <>
+      <div className="formula-insert">
+        <select
+          aria-label={`Inserir campo da aba 1 na fórmula ${rule.label}`}
+          value=""
+          disabled={disabled}
+          onChange={(e) => e.target.value && insert(`[${e.target.value}]`)}
+        >
+          <option value="">+ Campo da aba 1…</option>
+          {COMMERCIAL_FIELDS.map((f) => (
+            <option key={f} value={f}>
+              {fieldText(f)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={`Inserir dado do CT-e na fórmula ${rule.label}`}
+          value=""
+          disabled={disabled}
+          onChange={(e) => e.target.value && insert(e.target.value)}
+        >
+          <option value="">+ Dado do CT-e / frete…</option>
+          {formulaAllowed(rule.key).map((v) => (
+            <option key={v} value={v}>
+              {v} — {FORMULA_VARIABLES[v]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={`Inserir função na fórmula ${rule.label}`}
+          value=""
+          disabled={disabled}
+          onChange={(e) => {
+            const t = FUNCTION_TEMPLATES.find((x) => x.fn === e.target.value);
+            if (t) insert(t.text, t.text.indexOf("(") + 1);
+          }}
+        >
+          <option value="">+ Função…</option>
+          {FUNCTION_TEMPLATES.map((t) => (
+            <option key={t.fn} value={t.fn}>
+              {t.hint}
+            </option>
+          ))}
+        </select>
+        <span className="formula-ops" role="group" aria-label="Operadores">
+          {OPERATORS.map((op) => (
+            <button
+              key={op}
+              type="button"
+              disabled={disabled}
+              onClick={() => insert(op)}
+              title={op === ";" ? "Separa os argumentos das funções" : undefined}
+            >
+              {op}
+            </button>
+          ))}
+        </span>
+      </div>
+      <textarea
+        ref={box}
+        aria-label={`Fórmula ${rule.label}`}
+        rows={2}
+        maxLength={1000}
+        spellCheck={false}
+        placeholder="Monte a fórmula pelas listas acima ou digite, ex.: =SE(PESO>100;(PESO-100)*[FRETE PESO (GATILHO)];0)"
+        value={text}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </>
+  );
+}
 
 /** Teste da fórmula: simula um CT-e de exemplo e mostra quanto esta regra daria. */
 function FormulaTester({
@@ -492,15 +624,11 @@ export function CalcRulesEditor({
                                   <label>
                                     Fórmula <Help text={TIP.formula} />
                                   </label>
-                                  <textarea
-                                    aria-label={`Fórmula ${r.label}`}
-                                    rows={2}
-                                    maxLength={1000}
-                                    spellCheck={false}
-                                    placeholder="=SE(PESO>100;(PESO-100)*[FRETE PESO (GATILHO)];0)"
-                                    value={r.expression ?? ""}
+                                  <FormulaEditor
+                                    rule={r}
+                                    values={values}
                                     disabled={!canWrite}
-                                    onChange={(e) => update(r.key, { expression: e.target.value })}
+                                    onChange={(expression) => update(r.key, { expression })}
                                   />
                                   {ruleFormulaError(r) ? (
                                     <small className="formula-error" role="alert">
@@ -510,17 +638,9 @@ export function CalcRulesEditor({
                                     <small className="formula-ok">Fórmula válida.</small>
                                   )}
                                   <small className="calc-note">
-                                    Pode usar:{" "}
-                                    {formulaAllowed(r.key).map((v, i) => (
-                                      <span key={v} title={FORMULA_VARIABLES[v]}>
-                                        {i ? ", " : ""}
-                                        <code>{v}</code>
-                                      </span>
-                                    ))}
-                                    ; campos da aba 1 entre colchetes, ex.:{" "}
-                                    <code>[FRETE MÍNIMO]</code>; funções{" "}
-                                    {FORMULA_FUNCTIONS.join(", ")}. Separe os argumentos com
-                                    &quot;;&quot;.
+                                    Escolha nas listas o campo da aba 1, o dado do CT-e ou a função;
+                                    eles entram onde está o cursor. Separe os argumentos das funções
+                                    com &quot;;&quot;.
                                   </small>
                                   <FormulaTester
                                     rule={r}
