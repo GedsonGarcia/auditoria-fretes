@@ -23,6 +23,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           team: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -53,6 +54,7 @@ export type Database = {
           name: string
           state: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           address?: string
@@ -87,6 +89,7 @@ export type Database = {
           id: string
           legal_name: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           cnpj: string
@@ -115,6 +118,7 @@ export type Database = {
           position: number
           square_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -149,6 +153,7 @@ export type Database = {
           notes: string
           state: string
         }
+        ComputedFields: never
         Insert: {
           carrier_id?: string | null
           code?: string | null
@@ -180,60 +185,61 @@ export type Database = {
       freight_table_versions: {
         Row: {
           branch_id: string
-          calculation_rules: Json
+          calculation_rules: NonNullable<Json>
           carrier_id: string
-          commercial: Json
-          configuration: Json
+          commercial: NonNullable<Json>
+          configuration: NonNullable<Json>
           created_at: string
           created_by: string
           destination: string
           id: string
           notes: string
           previous_version_id: string | null
-          regions: Json
+          regions: NonNullable<Json>
           square_id: string | null
           status: string
           valid_from: string
           valid_until: string | null
-          weight_bands: Json
+          weight_bands: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
-          calculation_rules?: Json
+          calculation_rules?: NonNullable<Json>
           carrier_id: string
-          commercial?: Json
-          configuration?: Json
+          commercial?: NonNullable<Json>
+          configuration?: NonNullable<Json>
           created_at?: string
           created_by?: string
           destination?: string
           id?: string
           notes?: string
           previous_version_id?: string | null
-          regions?: Json
+          regions?: NonNullable<Json>
           square_id?: string | null
           status?: string
           valid_from: string
           valid_until?: string | null
-          weight_bands?: Json
+          weight_bands?: NonNullable<Json>
         }
         Update: {
           branch_id?: string
-          calculation_rules?: Json
+          calculation_rules?: NonNullable<Json>
           carrier_id?: string
-          commercial?: Json
-          configuration?: Json
+          commercial?: NonNullable<Json>
+          configuration?: NonNullable<Json>
           created_at?: string
           created_by?: string
           destination?: string
           id?: string
           notes?: string
           previous_version_id?: string | null
-          regions?: Json
+          regions?: NonNullable<Json>
           square_id?: string | null
           status?: string
           valid_from?: string
           valid_until?: string | null
-          weight_bands?: Json
+          weight_bands?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -273,7 +279,7 @@ export type Database = {
           carrier_cnpj: string | null
           carrier_name: string | null
           cfop: string | null
-          components: Json
+          components: NonNullable<Json>
           cte_type: string | null
           end_city: string | null
           end_state: string | null
@@ -287,7 +293,7 @@ export type Database = {
           payer_cnpj: string | null
           payer_name: string | null
           protocol_status: string | null
-          quantities: Json
+          quantities: NonNullable<Json>
           receivable: number | null
           recipient_city: string | null
           recipient_cnpj: string | null
@@ -304,13 +310,14 @@ export type Database = {
           total_freight: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           access_key: string
           cargo_value?: number | null
           carrier_cnpj?: string | null
           carrier_name?: string | null
           cfop?: string | null
-          components?: Json
+          components?: NonNullable<Json>
           cte_type?: string | null
           end_city?: string | null
           end_state?: string | null
@@ -324,7 +331,7 @@ export type Database = {
           payer_cnpj?: string | null
           payer_name?: string | null
           protocol_status?: string | null
-          quantities?: Json
+          quantities?: NonNullable<Json>
           receivable?: number | null
           recipient_city?: string | null
           recipient_cnpj?: string | null
@@ -347,7 +354,7 @@ export type Database = {
           carrier_cnpj?: string | null
           carrier_name?: string | null
           cfop?: string | null
-          components?: Json
+          components?: NonNullable<Json>
           cte_type?: string | null
           end_city?: string | null
           end_state?: string | null
@@ -361,7 +368,7 @@ export type Database = {
           payer_cnpj?: string | null
           payer_name?: string | null
           protocol_status?: string | null
-          quantities?: Json
+          quantities?: NonNullable<Json>
           receivable?: number | null
           recipient_city?: string | null
           recipient_cnpj?: string | null
@@ -388,6 +395,7 @@ export type Database = {
           imported_at: string
           imported_by: string
         }
+        ComputedFields: never
         Insert: {
           content_hash: string
           file_name: string
@@ -407,35 +415,36 @@ export type Database = {
       invoice_items: {
         Row: {
           branch_id: string
-          charged_components: Json
+          charged_components: NonNullable<Json>
           charged_total: number | null
           cte_key: string | null
           cte_number: string
           id: string
           invoice_id: string
-          source_row: Json
+          source_row: NonNullable<Json>
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
-          charged_components?: Json
+          charged_components?: NonNullable<Json>
           charged_total?: number | null
           cte_key?: string | null
           cte_number: string
           id?: string
           invoice_id: string
-          source_row: Json
+          source_row: NonNullable<Json>
           weight_kg?: number | null
         }
         Update: {
           branch_id?: string
-          charged_components?: Json
+          charged_components?: NonNullable<Json>
           charged_total?: number | null
           cte_key?: string | null
           cte_number?: string
           id?: string
           invoice_id?: string
-          source_row?: Json
+          source_row?: NonNullable<Json>
           weight_kg?: number | null
         }
         Relationships: [
@@ -467,6 +476,7 @@ export type Database = {
           number: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           carrier_id: string
           created_at?: string
@@ -514,6 +524,7 @@ export type Database = {
           name: string
           team: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -536,6 +547,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -553,9 +565,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      audit_activate_account: { Args: never; Returns: undefined }
-      audit_can_read: { Args: never; Returns: boolean }
-      audit_can_write: { Args: never; Returns: boolean }
+      audit_activate_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      audit_can_read: { Args: Record<PropertyKey, never>; Returns: boolean }
+      audit_can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
       audit_delete_square: { Args: { _id: string }; Returns: undefined }
       audit_import_ctes: { Args: { payload: Json }; Returns: Json }
       audit_import_invoices: { Args: { payload: Json }; Returns: number }
