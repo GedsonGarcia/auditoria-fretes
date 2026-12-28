@@ -42,6 +42,195 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_adjustment_limits: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          max_brl: number | null
+          max_pct: number | null
+          notes: string
+          valid_from: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          max_brl?: number | null
+          max_pct?: number | null
+          notes?: string
+          valid_from: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          max_brl?: number | null
+          max_pct?: number | null
+          notes?: string
+          valid_from?: string
+        }
+        Relationships: []
+      }
+      bid_participants: {
+        Row: {
+          bid_id: string
+          carrier_id: string | null
+          cnpj: string | null
+          id: string
+          kind: string
+          name: string
+          offer: NonNullable<Json>
+          sla: number | null
+          slot: number
+          version_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bid_id: string
+          carrier_id?: string | null
+          cnpj?: string | null
+          id?: string
+          kind: string
+          name: string
+          offer: NonNullable<Json>
+          sla?: number | null
+          slot: number
+          version_id?: string | null
+        }
+        Update: {
+          bid_id?: string
+          carrier_id?: string | null
+          cnpj?: string | null
+          id?: string
+          kind?: string
+          name?: string
+          offer?: NonNullable<Json>
+          sla?: number | null
+          slot?: number
+          version_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bid_participants_bid_id_fkey"
+            columns: ["bid_id"]
+            isOneToOne: false
+            referencedRelation: "bids"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bid_participants_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bid_participants_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "freight_table_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bid_rounds: {
+        Row: {
+          bid_id: string
+          created_at: string
+          created_by: string
+          id: string
+          round: number
+          snapshot: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          bid_id: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          round: number
+          snapshot: NonNullable<Json>
+        }
+        Update: {
+          bid_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          round?: number
+          snapshot?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bid_rounds_bid_id_fkey"
+            columns: ["bid_id"]
+            isOneToOne: false
+            referencedRelation: "bids"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bids: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          branch_id: string
+          created_at: string
+          created_by: string
+          decision: Json | null
+          id: string
+          leg: string
+          name: string
+          period_from: string
+          period_to: string
+          status: string
+          updated_at: string
+          weights: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          branch_id: string
+          created_at?: string
+          created_by?: string
+          decision?: Json | null
+          id?: string
+          leg: string
+          name: string
+          period_from: string
+          period_to: string
+          status?: string
+          updated_at?: string
+          weights: NonNullable<Json>
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          branch_id?: string
+          created_at?: string
+          created_by?: string
+          decision?: Json | null
+          id?: string
+          leg?: string
+          name?: string
+          period_from?: string
+          period_to?: string
+          status?: string
+          updated_at?: string
+          weights?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bids_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       branches: {
         Row: {
           active: boolean
@@ -107,6 +296,49 @@ export type Database = {
           display_name?: string
           id?: string
           legal_name?: string
+        }
+        Relationships: []
+      }
+      cte_manual_adjustments: {
+        Row: {
+          action: string
+          audited_after: number
+          audited_before: number
+          charged: number
+          components: NonNullable<Json>
+          created_at: string
+          created_by: string
+          created_by_email: string
+          cte_key: string
+          id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          audited_after: number
+          audited_before: number
+          charged: number
+          components?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          created_by_email: string
+          cte_key: string
+          id?: string
+          reason: string
+        }
+        Update: {
+          action?: string
+          audited_after?: number
+          audited_before?: number
+          charged?: number
+          components?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          created_by_email?: string
+          cte_key?: string
+          id?: string
+          reason?: string
         }
         Relationships: []
       }
@@ -516,6 +748,48 @@ export type Database = {
           },
         ]
       }
+      ppv_rules: {
+        Row: {
+          branch_id: string
+          created_at: string
+          created_by: string
+          dest_uf: string
+          id: string
+          max_pct: number
+          notes: string
+          valid_from: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          created_at?: string
+          created_by?: string
+          dest_uf: string
+          id?: string
+          max_pct: number
+          notes?: string
+          valid_from: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          created_by?: string
+          dest_uf?: string
+          id?: string
+          max_pct?: number
+          notes?: string
+          valid_from?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ppv_rules_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           active: boolean
@@ -569,11 +843,18 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      audit_approve_bid: {
+        Args: { _decision: Json; _id: string }
+        Returns: undefined
+      }
       audit_can_read: { Args: Record<PropertyKey, never>; Returns: boolean }
       audit_can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
       audit_delete_square: { Args: { _id: string }; Returns: undefined }
       audit_import_ctes: { Args: { payload: Json }; Returns: Json }
       audit_import_invoices: { Args: { payload: Json }; Returns: number }
+      audit_save_adjustment_limit: { Args: { item: Json }; Returns: string }
+      audit_save_cte_adjustment: { Args: { item: Json }; Returns: string }
+      audit_save_ppv_rule: { Args: { item: Json }; Returns: string }
       audit_save_square: {
         Args: {
           _carrier_id: string

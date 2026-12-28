@@ -29,6 +29,13 @@
       "when": 1796061640078,
       "tag": "0003_add_regions_and_square_management",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798456668227,
+      "tag": "0004_bid_ppv_manual_adjustments",
+      "breakpoints": true
     }
   ]
 }
