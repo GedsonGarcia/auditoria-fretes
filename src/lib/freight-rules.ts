@@ -11,7 +11,13 @@
  * 6. ICMS (já incluso na tabela ou somado "por dentro"), sobre o frete já com a TAC
  */
 
-import { evaluateFormula, formulaError, formulaVariables, type FormulaVariable } from "./formula";
+import {
+  evaluateFormula,
+  formulaError,
+  formulaFields,
+  formulaVariables,
+  type FormulaVariable,
+} from "./formula";
 
 export type CalcType =
   "faixa_peso" | "por_kg" | "por_kg_excedente" | "por_100kg" | "percentual" | "fixo" | "formula";
@@ -55,6 +61,28 @@ export function formulaAllowed(key: string): FormulaVariable[] {
   if (key === "frete_peso") return base;
   if (key === "frete_valor") return [...base, "FRETE_PESO"];
   return [...base, "FRETE_PESO", "FRETE_VALOR", "FRETE_BASE", "FRETE_SEM_IMPOSTO"];
+}
+
+/**
+ * Avisos sobre fórmulas que estão corretas, mas provavelmente não calculam o que se quer:
+ * campo de % somado como se fosse R$, ou o Frete Valor repetido dentro do Frete Peso.
+ */
+export function ruleFormulaWarnings(r: FeeRule): string[] {
+  if (r.type !== "formula" || ruleFormulaError(r)) return [];
+  const expr = r.expression ?? "";
+  const fields = [...formulaFields(expr)];
+  const up = (f: string) => f.toUpperCase();
+  const out: string[] = [];
+  if (r.key === "frete_peso" && fields.some((f) => up(f).startsWith("FRETE VALOR")))
+    out.push(
+      "O Frete Valor já é calculado na regra dele e somado ao frete; usá-lo aqui no Frete Peso cobra duas vezes. Deixe no Frete Peso só a parte do peso.",
+    );
+  const pct = fields.filter((f) => f.includes("%"));
+  if (pct.length && !/\/\s*100\b/.test(expr))
+    out.push(
+      `[${pct[0]}] traz o percentual (ex.: 1,8), não o valor em R$. Para o valor, use NF*[${pct[0]}]/100.`,
+    );
+  return out;
 }
 
 /** Erro da fórmula da regra para a tela ("" quando a regra não é fórmula ou está correta). */

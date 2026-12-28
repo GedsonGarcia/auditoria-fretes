@@ -20,6 +20,7 @@ import {
   missingFields,
   readValue,
   ruleFormulaError,
+  ruleFormulaWarnings,
   simulate,
   type Applies,
   type CalcType,
@@ -183,6 +184,8 @@ function FormulaEditor({
   );
 }
 
+const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
 /** Teste da fórmula: simula um CT-e de exemplo e mostra quanto esta regra daria. */
 function FormulaTester({
   rule,
@@ -208,11 +211,15 @@ function FormulaTester({
       rules,
       config,
     );
-    if (rule.key === "frete_peso") return { value: r.fretePeso, skipped: "" };
-    if (rule.key === "frete_valor") return { value: r.freteValor, skipped: "" };
+    if (rule.key === "frete_peso" || rule.key === "frete_valor")
+      return {
+        value: rule.key === "frete_peso" ? r.fretePeso : r.freteValor,
+        skipped: "",
+        extra: `Frete Peso ${money(r.fretePeso)} + Frete Valor ${money(r.freteValor)} = frete base ${money(r.freteBase)}${r.minimoAplicado ? " (frete mínimo)" : ""}`,
+      };
     const line = r.lines.find((l) => l.key === rule.key);
     const skipped = r.skipped.find((l) => l.key === rule.key);
-    return { value: line?.value ?? 0, skipped: skipped?.reason ?? "" };
+    return { value: line?.value ?? 0, skipped: skipped?.reason ?? "", extra: "" };
   }, [error, t, values, bands, rules, config, rule.key]);
   return (
     <div className="formula-test">
@@ -254,6 +261,7 @@ function FormulaTester({
           : `${rule.label}: ${value.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`}
         {value?.skipped ? ` (${value.skipped})` : ""}
       </span>
+      {value?.extra && <span className="formula-test-extra">{value.extra}</span>}
     </div>
   );
 }
@@ -637,6 +645,11 @@ export function CalcRulesEditor({
                                   ) : (
                                     <small className="formula-ok">Fórmula válida.</small>
                                   )}
+                                  {ruleFormulaWarnings(r).map((w) => (
+                                    <small key={w} className="formula-warn">
+                                      ⚠ {w}
+                                    </small>
+                                  ))}
                                   <small className="calc-note">
                                     Escolha nas listas o campo da aba 1, o dado do CT-e ou a função;
                                     eles entram onde está o cursor. Separe os argumentos das funções
