@@ -236,3 +236,19 @@ A auditoria inteligente passou a apontar três erros além da diferença de fret
 Nada mais muda na tabela nem nas funções `audit_upsert_occurrences` /
 `audit_set_occurrence_status`. Até a alteração, o app grava só os tipos antigos e mostra os
 novos calculados na hora, sem permitir mudar o status deles.
+
+## 10. Excluir fatura lançada errada (Auditoria de Faturas › Excluir)
+
+Para corrigir uma fatura importada errada: excluir e importar de novo (o número continua único
+por transportadora, por isso a antiga precisa sair).
+
+- Criar a função `public.audit_delete_invoice(_id uuid) returns void`, `language plpgsql security definer set search_path = public`:
+  - se `not public.audit_can_write()`, `raise exception ... using errcode = '42501'`;
+  - se a fatura `_id` não existir em `public.invoices`, `raise exception ... using errcode = 'P0002'`;
+  - `delete from public.invoice_items where invoice_id = _id`;
+  - `delete from public.invoices where id = _id`.
+- Não apagar `public.invoice_imports` (histórico do arquivo importado), `public.imported_ctes`,
+  `public.cte_manual_adjustments` nem `public.audit_occurrences`.
+- `revoke all on function public.audit_delete_invoice(uuid) from public, anon;` e `grant execute on function public.audit_delete_invoice(uuid) to authenticated;`
+- Não conceder DELETE direto nas tabelas: a exclusão só acontece por essa função.
+- Regenerar `src/integrations/supabase/types.ts`.
