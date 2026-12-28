@@ -8627,3 +8627,10 @@ li.acima .ppv-fill {
   color: var(--vermelho);
   font-weight: 600;
 }
+
+/* Auditoria de Faturas: Ver CT-es e Excluir lado a lado */
+.invoice-actions {
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
+}

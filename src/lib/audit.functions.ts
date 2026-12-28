@@ -6,6 +6,7 @@ import {
   squareUpdateSchema,
   squareDeleteSchema,
   versionDeleteSchema,
+  invoiceDeleteSchema,
 } from "./audit-schemas";
 import { invoiceSheetSchema } from "./invoice-sheet";
 import { importInvoiceSheet } from "./invoice-import";
@@ -233,6 +234,36 @@ export const deleteVersion = createServerFn({ method: "POST" })
       );
     return { deleted: true };
   });
+
+/**
+ * Exclui uma fatura lançada errada, com os seus itens (função audit_delete_invoice do banco,
+ * que confere o perfil). Os CT-es importados continuam no portal; a fatura corrigida pode ser
+ * importada de novo com o mesmo número.
+ */
+export const deleteInvoice = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value: unknown) => invoiceDeleteSchema.parse(value))
+  .handler(async ({ data, context }) => {
+    // Função ainda fora dos tipos gerados do banco (pedido ao Lovable, item 10).
+    const rpc = context.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => PromiseLike<{ error: { code?: string } | null }>;
+    const result = await rpc.call(context.supabase, "audit_delete_invoice", { _id: data.id });
+    if (result.error)
+      throw new Error(
+        {
+          "42501": "Seu perfil não possui permissão para excluir faturas.",
+          P0002: "Fatura não encontrada. Atualize a tela.",
+          PGRST202: INVOICE_DELETE_UNAVAILABLE,
+          "42883": INVOICE_DELETE_UNAVAILABLE,
+        }[result.error.code ?? ""] ?? "Não foi possível excluir a fatura. Nada foi alterado.",
+      );
+    return { deleted: true };
+  });
+
+const INVOICE_DELETE_UNAVAILABLE =
+  "A exclusão de faturas ainda não está habilitada no banco. Peça ao Lovable o item 10 de docs/pedido-banco-lovable.md.";
 
 const VERSION_DELETE_UNAVAILABLE =
   "A exclusão de versões ainda não está habilitada no banco. Peça ao Lovable o item 4 de docs/pedido-banco-lovable.md.";

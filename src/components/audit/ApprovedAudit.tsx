@@ -302,12 +302,31 @@ function Options({ values }: { values: string[] }) {
 }
 const dateBrIso = (value: string) => value.split("-").reverse().join("/");
 export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: CteRecord[] }) {
-  const { data, canWrite, save, saveSquare, importFile, error, loading, deleteVersion, updatedAt } = useAuditData();
+  const { data, canWrite, save, saveSquare, importFile, error, loading, deleteVersion, deleteInvoice, updatedAt } = useAuditData();
   const [saveAsNew, setSaveAsNew] = useState<{ from: string; to: string; squaresToCopy: number; resolve: (choice: SaveAsNewChoice) => void } | null>(null);
   const askSaveAsNew = (from: string, to: string, squaresToCopy: number) =>
     new Promise<SaveAsNewChoice>((resolve) => setSaveAsNew({ from, to, squaresToCopy, resolve }));
   const [historyNotice, setHistoryNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
+  const [deletingInvoice, setDeletingInvoice] = useState<string | null>(null);
+  // Fatura lançada errada: exclui com os itens para importar de novo (os CT-es importados ficam).
+  const removeInvoice = async (v: { id: string; number: string }, carrier: string, ctes: number) => {
+    if (
+      !window.confirm(
+        `Excluir a fatura ${v.number}${carrier ? ` de ${carrier}` : ""} (${ctes} CT-e${ctes === 1 ? "" : "s"})?\n\nA fatura e a lista de CT-es dela saem do portal. Os CT-es importados (XML) e os ajustes continuam. Depois, importe a fatura corrigida.\n\nEsta ação não pode ser desfeita.`,
+      )
+    )
+      return;
+    setDeletingInvoice(v.id);
+    try {
+      await deleteInvoice(v.id);
+      window.alert(`Fatura ${v.number} excluída. Agora importe a fatura corrigida.`);
+    } catch (err) {
+      window.alert(errorMessage(err));
+    } finally {
+      setDeletingInvoice(null);
+    }
+  };
   const removeVersion = async (v: { id: string; valid_from: string; valid_until: string | null }, label: string) => {
     if (!window.confirm(`Excluir a ${label} da tabela (vigência ${dateBr(v.valid_from)} a ${v.valid_until ? dateBr(v.valid_until) : "sem término"})? Esta ação não pode ser desfeita.`)) return;
     setDeletingVersion(v.id);
@@ -1004,7 +1023,24 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
                       </td>
                     )}
                     <td><InvoiceSituation audit={summary} /></td>
-                    <td><Button type="button" variant="outline" size="sm" onClick={() => setOpenInvoiceId(v.id)}>Ver CT-es</Button></td>
+                    <td>
+                      <span className="invoice-actions">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setOpenInvoiceId(v.id)}>Ver CT-es</Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="square-delete"
+                          disabled={!canWrite || deletingInvoice !== null}
+                          title={canWrite ? "Excluir a fatura lançada errada para importá-la de novo" : "Seu perfil não pode excluir faturas"}
+                          aria-label={`Excluir fatura ${v.number}`}
+                          onClick={() => void removeInvoice(v, carrier ?? "", items.length)}
+                        >
+                          <Trash2 />
+                          {deletingInvoice === v.id ? "Excluindo…" : "Excluir"}
+                        </Button>
+                      </span>
+                    </td>
                   </tr>
                 );
               })
