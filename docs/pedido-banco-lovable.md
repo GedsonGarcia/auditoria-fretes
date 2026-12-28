@@ -333,7 +333,7 @@ Chaves aceitas em `fields` (todas opcionais; recusar outras com `22023`):
 - Função `public.audit_save_cte_correction(item jsonb) returns uuid` (security definer,
   `search_path = public`), `grant execute` só para `authenticated`:
   - exige `audit_can_write()` (senão `42501`);
-  - o CT-e precisa existir em `public.imported_ctes` (senão `P0002`);
+  - o CT-e precisa existir em `public.imported_ctes` (coluna `access_key = item->>'cte_key'`; senão `P0002`);
   - `action = 'corrigir'`: `fields` não vazio e só com as chaves/tipos acima (senão `22023`);
   - `action = 'desfazer'`: exige que o último registro do CT-e seja um `corrigir`;
   - preenche `created_by` e `created_by_email`; insere e devolve o `id`.
