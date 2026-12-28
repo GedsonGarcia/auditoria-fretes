@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Calculator, ListChecks, RotateCcw, SlidersHorizontal, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Help } from "./Help";
 import {
   COMMERCIAL_FIELDS,
   CUBAGE_FIELD,
@@ -10,6 +11,7 @@ import {
   calcTypeLabels,
   defaultRule,
   describeRule,
+  describeMinWeight,
   describeSkipWhen,
   isCustomized,
   isNotApplicable,
@@ -25,6 +27,24 @@ import {
   type SkipWhen,
   type WeightBand,
 } from "@/lib/freight-rules";
+
+/** Explicação curta de cada campo da personalização (ícone "?"). */
+const TIP = {
+  type: "Como a taxa é calculada: faixa de peso, R$ por kg, R$ por fração de 100 kg, percentual ou valor fixo por CT-e.",
+  base: "Sobre qual valor incide o percentual: valor da NF, Frete Peso, frete base (peso + valor) ou frete com as taxas.",
+  rate: "Campo da Tabela Comercial (aba 1) de onde vem o número da taxa (o R$, o R$/kg ou o %).",
+  alt: "Opcional: um segundo jeito de calcular a mesma taxa. A auditoria calcula os dois e cobra o maior (ex.: TDE em R$ fixo ou % do frete, vale o maior).",
+  altBase: "Sobre qual valor incide o percentual do segundo cálculo.",
+  altRate: "Campo da aba 1 com o número do segundo cálculo.",
+  minimum: "Campo da aba 1 com o valor mínimo da taxa: se o cálculo der menos, cobra o mínimo.",
+  maximum: "Teto da taxa em R$, digitado aqui. Em branco, sem limite.",
+  minWeight:
+    "Só cobra quando o peso considerado (real ou taxado) passa deste valor. Ex.: 100 = não cobra em CT-e de até 100 kg. Em branco, cobra em qualquer peso.",
+  applies:
+    "Sempre: entra em todo CT-e. Condicional: só quando o destino exige (TDE, TDA, TRT…), conforme as listas da tabela ou a marcação na simulação.",
+  skip: "Retira a taxa numa situação: quando o frete mínimo foi aplicado ou quando outra taxa já foi cobrada no mesmo CT-e.",
+  note: "Texto livre para registrar exceções, CEPs ou cidades. Não entra no cálculo.",
+};
 
 type Props = {
   values: CommercialValues;
@@ -333,6 +353,11 @@ export function CalcRulesEditor({
                               {describeSkipWhen(r.skipWhen, rules).replace(/^n/, "N")}
                             </small>
                           )}
+                          {describeMinWeight(r) && (
+                            <small className="calc-note">
+                              {describeMinWeight(r).replace(/^s/, "S")}
+                            </small>
+                          )}
                         </td>
                         <td>
                           {na ? (
@@ -364,7 +389,9 @@ export function CalcRulesEditor({
                           <td colSpan={5}>
                             <div className="calc-edit">
                               <div className="field">
-                                <label>Tipo de cálculo</label>
+                                <label>
+                                  Tipo de cálculo <Help text={TIP.type} />
+                                </label>
                                 <TypeSelect
                                   label={`Tipo de cálculo ${r.label}`}
                                   value={r.type}
@@ -374,7 +401,9 @@ export function CalcRulesEditor({
                               </div>
                               {r.type === "percentual" && (
                                 <div className="field">
-                                  <label>Base do percentual</label>
+                                  <label>
+                                    Base do percentual <Help text={TIP.base} />
+                                  </label>
                                   <BaseSelect
                                     label={`Base ${r.label}`}
                                     value={r.base}
@@ -384,7 +413,9 @@ export function CalcRulesEditor({
                                 </div>
                               )}
                               <div className="field">
-                                <label>Valor vem do campo (aba 1)</label>
+                                <label>
+                                  Valor vem do campo (aba 1) <Help text={TIP.rate} />
+                                </label>
                                 <FieldSelect
                                   label={`Campo ${r.label}`}
                                   value={r.rate}
@@ -393,7 +424,9 @@ export function CalcRulesEditor({
                                 />
                               </div>
                               <div className="field">
-                                <label>Comparar com (cobra o maior)</label>
+                                <label>
+                                  Comparar com <Help text={TIP.alt} />
+                                </label>
                                 <TypeSelect
                                   label={`Comparar ${r.label}`}
                                   value={r.altType}
@@ -406,7 +439,9 @@ export function CalcRulesEditor({
                                 <>
                                   {r.altType === "percentual" && (
                                     <div className="field">
-                                      <label>Base da comparação</label>
+                                      <label>
+                                        Base da comparação <Help text={TIP.altBase} />
+                                      </label>
                                       <BaseSelect
                                         label={`Base comparação ${r.label}`}
                                         value={r.altBase}
@@ -416,7 +451,9 @@ export function CalcRulesEditor({
                                     </div>
                                   )}
                                   <div className="field">
-                                    <label>Campo da comparação</label>
+                                    <label>
+                                      Campo da comparação <Help text={TIP.altRate} />
+                                    </label>
                                     <FieldSelect
                                       label={`Campo comparação ${r.label}`}
                                       value={r.altRate}
@@ -428,7 +465,9 @@ export function CalcRulesEditor({
                                 </>
                               )}
                               <div className="field">
-                                <label>Valor mínimo</label>
+                                <label>
+                                  Valor mínimo <Help text={TIP.minimum} />
+                                </label>
                                 <FieldSelect
                                   label={`Mínimo ${r.label}`}
                                   value={r.minimum}
@@ -438,7 +477,9 @@ export function CalcRulesEditor({
                                 />
                               </div>
                               <div className="field">
-                                <label>Valor máximo (R$)</label>
+                                <label>
+                                  Valor máximo (R$) <Help text={TIP.maximum} />
+                                </label>
                                 <input
                                   aria-label={`Máximo ${r.label}`}
                                   type="number"
@@ -451,50 +492,76 @@ export function CalcRulesEditor({
                                 />
                               </div>
                               <div className="field">
-                                <label>Quando aplica</label>
-                                <select
-                                  aria-label={`Quando aplica ${r.label}`}
-                                  value={r.applies}
+                                <label>
+                                  Cobrar só acima de (kg) <Help text={TIP.minWeight} />
+                                </label>
+                                <input
+                                  aria-label={`Cobrar ${r.label} só acima de (kg)`}
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  placeholder="Qualquer peso"
+                                  value={r.minWeight ?? ""}
                                   disabled={!canWrite}
-                                  onChange={(e) =>
-                                    update(r.key, { applies: e.target.value as Applies })
-                                  }
-                                >
-                                  {(Object.keys(appliesLabels) as Applies[]).map((a) => (
-                                    <option key={a} value={a}>
-                                      {appliesLabels[a]}
-                                    </option>
-                                  ))}
-                                </select>
+                                  onChange={(e) => update(r.key, { minWeight: e.target.value })}
+                                />
                               </div>
-                              <div className="field">
-                                <label>Não cobrar quando</label>
-                                <select
-                                  aria-label={`Não cobrar ${r.label} quando`}
-                                  value={r.skipWhen ?? ""}
-                                  disabled={!canWrite}
-                                  onChange={(e) =>
-                                    update(r.key, { skipWhen: e.target.value as SkipWhen })
-                                  }
-                                >
-                                  <option value="">Sempre cobrar</option>
-                                  <option value="minimo">O frete mínimo for aplicado</option>
-                                  {rules
-                                    .filter(
-                                      (o) =>
-                                        o.key !== r.key &&
-                                        o.key !== "frete_peso" &&
-                                        o.key !== "frete_valor",
-                                    )
-                                    .map((o) => (
-                                      <option key={o.key} value={`fee:${o.key}`}>
-                                        {o.label} for cobrada
-                                      </option>
-                                    ))}
-                                </select>
-                              </div>
+                              {/* Frete Peso e Frete Valor compõem o frete: entram sempre. */}
+                              {r.key !== "frete_peso" && r.key !== "frete_valor" && (
+                                <>
+                                  <div className="field">
+                                    <label>
+                                      Quando aplica <Help text={TIP.applies} />
+                                    </label>
+                                    <select
+                                      aria-label={`Quando aplica ${r.label}`}
+                                      value={r.applies}
+                                      disabled={!canWrite}
+                                      onChange={(e) =>
+                                        update(r.key, { applies: e.target.value as Applies })
+                                      }
+                                    >
+                                      {(Object.keys(appliesLabels) as Applies[]).map((a) => (
+                                        <option key={a} value={a}>
+                                          {appliesLabels[a]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div className="field">
+                                    <label>
+                                      Não cobrar quando <Help text={TIP.skip} />
+                                    </label>
+                                    <select
+                                      aria-label={`Não cobrar ${r.label} quando`}
+                                      value={r.skipWhen ?? ""}
+                                      disabled={!canWrite}
+                                      onChange={(e) =>
+                                        update(r.key, { skipWhen: e.target.value as SkipWhen })
+                                      }
+                                    >
+                                      <option value="">Sempre cobrar</option>
+                                      <option value="minimo">O frete mínimo for aplicado</option>
+                                      {rules
+                                        .filter(
+                                          (o) =>
+                                            o.key !== r.key &&
+                                            o.key !== "frete_peso" &&
+                                            o.key !== "frete_valor",
+                                        )
+                                        .map((o) => (
+                                          <option key={o.key} value={`fee:${o.key}`}>
+                                            {o.label} for cobrada
+                                          </option>
+                                        ))}
+                                    </select>
+                                  </div>
+                                </>
+                              )}
                               <div className="field calc-edit-note">
-                                <label>Observação (exceções, CEPs, cidades)</label>
+                                <label>
+                                  Observação (exceções, CEPs, cidades) <Help text={TIP.note} />
+                                </label>
                                 <input
                                   aria-label={`Observação ${r.label}`}
                                   maxLength={500}
