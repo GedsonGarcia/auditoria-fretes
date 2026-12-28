@@ -30,7 +30,7 @@ import {
 
 /** Explicação curta de cada campo da personalização (ícone "?"). */
 const TIP = {
-  type: "Como a taxa é calculada: faixa de peso, R$ por kg, R$ por fração de 100 kg, percentual ou valor fixo por CT-e.",
+  type: 'Como a taxa é calculada: faixa de peso, R$ por kg, R$ por kg excedente (só o peso acima do "Cobrar só acima de"), R$ por fração de 100 kg, percentual ou valor fixo por CT-e.',
   base: "Sobre qual valor incide o percentual: valor da NF, Frete Peso, frete base (peso + valor) ou frete com as taxas.",
   rate: "Campo da Tabela Comercial (aba 1) de onde vem o número da taxa (o R$, o R$/kg ou o %).",
   alt: "Opcional: um segundo jeito de calcular a mesma taxa. A auditoria calcula os dois e cobra o maior (ex.: TDE em R$ fixo ou % do frete, vale o maior).",
@@ -39,7 +39,7 @@ const TIP = {
   minimum: "Campo da aba 1 com o valor mínimo da taxa: se o cálculo der menos, cobra o mínimo.",
   maximum: "Teto da taxa em R$, digitado aqui. Em branco, sem limite.",
   minWeight:
-    "Só cobra quando o peso considerado (real ou taxado) passa deste valor. Ex.: 100 = não cobra em CT-e de até 100 kg. Em branco, cobra em qualquer peso.",
+    'Só cobra quando o peso considerado (real ou taxado) passa deste valor. Ex.: 100 = não cobra em CT-e de até 100 kg. Com o tipo "R$ por kg excedente", cobra só os kg acima deste valor (150 kg → 50 kg). Em branco, cobra em qualquer peso.',
   applies:
     "Sempre: entra em todo CT-e. Condicional: só quando o destino exige (TDE, TDA, TRT…), conforme as listas da tabela ou a marcação na simulação.",
   skip: "Retira a taxa numa situação: quando o frete mínimo foi aplicado ou quando outra taxa já foi cobrada no mesmo CT-e.",

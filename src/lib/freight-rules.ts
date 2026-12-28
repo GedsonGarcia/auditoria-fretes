@@ -11,7 +11,8 @@
  * 6. ICMS (já incluso na tabela ou somado "por dentro"), sobre o frete já com a TAC
  */
 
-export type CalcType = "faixa_peso" | "por_kg" | "por_100kg" | "percentual" | "fixo";
+export type CalcType =
+  "faixa_peso" | "por_kg" | "por_kg_excedente" | "por_100kg" | "percentual" | "fixo";
 export type PercentBase = "nf" | "frete_peso" | "frete_base" | "frete_sem_imposto";
 export type Applies = "sempre" | "condicional";
 export type RuleMode = "padrao" | "personalizado";
@@ -152,6 +153,7 @@ export const DEFAULT_CONFIG: FreightConfig = {
 export const calcTypeLabels: Record<CalcType, string> = {
   faixa_peso: "Faixa de peso + excedente por kg",
   por_kg: "R$ por kg",
+  por_kg_excedente: "R$ por kg excedente (acima do peso mínimo)",
   por_100kg: "R$ por fração de 100 kg",
   percentual: "Percentual (%)",
   fixo: "Valor fixo por CT-e",
@@ -280,7 +282,13 @@ export function readValue(values: CommercialValues, field: string): number | nul
   return Number.isFinite(number) ? number : null;
 }
 
-function termText(type: CalcType, base: PercentBase, field: string, values: CommercialValues) {
+function termText(
+  type: CalcType,
+  base: PercentBase,
+  field: string,
+  values: CommercialValues,
+  minWeight: number | null = null,
+) {
   const v = readValue(values, field);
   const shown = (fmt: (n: number) => string) => (v === null ? `[${field || "sem campo"}]` : fmt(v));
   switch (type) {
@@ -290,6 +298,10 @@ function termText(type: CalcType, base: PercentBase, field: string, values: Comm
       return `${shown(brl)} por CT-e`;
     case "por_kg":
       return `${shown(brl)}/kg × peso`;
+    case "por_kg_excedente":
+      return minWeight === null
+        ? `${shown(brl)}/kg × peso (informe o peso mínimo para cobrar só o excedente)`
+        : `${shown(brl)}/kg × (peso − ${KG.format(minWeight)} kg)`;
     case "por_100kg":
       return `${shown(brl)} × frações de 100 kg`;
     case "faixa_peso":
@@ -299,8 +311,8 @@ function termText(type: CalcType, base: PercentBase, field: string, values: Comm
 
 /** Texto claro da regra, com os valores da tabela comercial. */
 export function describeRule(r: FeeRule, values: CommercialValues): string {
-  const main = termText(r.type, r.base, r.rate, values);
-  const alt = r.altType ? termText(r.altType, r.altBase, r.altRate, values) : "";
+  const main = termText(r.type, r.base, r.rate, values, minWeightOf(r));
+  const alt = r.altType ? termText(r.altType, r.altBase, r.altRate, values, minWeightOf(r)) : "";
   // Um dos dois termos em branco (não aplicável) vale zero: descreve só o outro.
   const terms = !alt
     ? [main]
@@ -395,6 +407,7 @@ function term(
   field: string,
   values: CommercialValues,
   ctx: FeeContext,
+  minWeight: number | null = null,
 ) {
   const v = readValue(values, field);
   switch (type) {
@@ -402,6 +415,8 @@ function term(
       return bandFreight(ctx.peso, ctx.bands, v);
     case "por_kg":
       return (v ?? 0) * ctx.peso;
+    case "por_kg_excedente":
+      return (v ?? 0) * Math.max(0, ctx.peso - (minWeight ?? 0));
     case "por_100kg":
       return (v ?? 0) * Math.ceil(ctx.peso / 100);
     case "fixo":
@@ -419,8 +434,9 @@ function term(
 }
 
 function applyRule(r: FeeRule, values: CommercialValues, ctx: FeeContext) {
-  let value = term(r.type, r.base, r.rate, values, ctx);
-  if (r.altType) value = Math.max(value, term(r.altType, r.altBase, r.altRate, values, ctx));
+  const w = minWeightOf(r);
+  let value = term(r.type, r.base, r.rate, values, ctx, w);
+  if (r.altType) value = Math.max(value, term(r.altType, r.altBase, r.altRate, values, ctx, w));
   const min = r.minimum ? readValue(values, r.minimum) : null;
   if (min !== null) value = Math.max(value, min);
   const max = Number(r.maximum);
