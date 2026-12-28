@@ -45,7 +45,7 @@ describe("relatório Excel do Ver CT-es", () => {
     expect(flat).toContain("% FRETE");
     const total = sheet.rows.at(-1)!;
     expect(total[0]?.v).toBe("Total");
-    expect(total[9]?.v).toBe(0.0275);
+    expect(total[10]?.v).toBe(0.0275);
     expect(sheet.merges?.length).toBeGreaterThan(10);
     expect(buildStyledXlsx(sheet).length).toBeGreaterThan(2000);
   });

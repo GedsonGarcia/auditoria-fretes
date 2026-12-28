@@ -1,4 +1,5 @@
 import { cteHasAlert, formatFreight, type CteRecord } from "@/components/audit/cte-detail-data";
+import { nfNumberFromKey } from "./cte-cross-checks";
 import type { InvoiceCteSituation } from "./invoice-pending";
 import { CTE_NOT_IMPORTED } from "./invoice-sheet";
 import { ctePpvText, type CtePpv } from "./ppv";
@@ -21,6 +22,8 @@ export type InvoiceCteRow = {
   number: string;
   issuedAt: string;
   recipient: string;
+  /** Números das NF-es do CT-e (pelas chaves do XML), ex.: "123, 456". */
+  invoices: string;
   state: string;
   city: string;
   merchandise: string;
@@ -45,6 +48,7 @@ export const INVOICE_CTE_COLUMNS = [
   "Nº CT-e",
   "Data de emissão",
   "Destinatário",
+  "Notas fiscais",
   "UF de destino",
   "Cidade de destino",
   "Valor da mercadoria",
@@ -81,6 +85,12 @@ export function taxedWeight(record: CteRecord): string {
   return record.weight ? `${record.weight} kg` : "Não informado";
 }
 
+/** Números das NF-es do CT-e, sem repetição, na ordem do XML. */
+export function cteInvoiceNumbers(record: CteRecord): string {
+  const keys = record.source?.invoiceKeys ?? [];
+  return [...new Set(keys.map(nfNumberFromKey).filter(Boolean))].join(", ");
+}
+
 /** Texto do alerta do CT-e auditado (divergência ou auditoria pendente). */
 export function cteAlertText(record: CteRecord): string {
   if (!cteHasAlert(record)) return "";
@@ -106,6 +116,7 @@ export function buildInvoiceCteRows(
         number: record.number,
         issuedAt: record.issuedAt,
         recipient: record.recipient,
+        invoices: cteInvoiceNumbers(record),
         state: record.source?.destinationState ?? "",
         city: record.source?.destinationCity ?? "",
         merchandise: formatFreight(record.merchandise),
@@ -138,6 +149,7 @@ export function buildInvoiceCteRows(
       number: item.cte_number,
       issuedAt: "",
       recipient: "",
+      invoices: "",
       state: "",
       city: "",
       merchandise: "",
@@ -231,6 +243,7 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
       r.number,
       r.issuedAt,
       r.recipient,
+      r.invoices,
       r.state,
       r.city,
       r.merchandise,
@@ -243,6 +256,7 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
     ]),
     [
       "Total",
+      "",
       "",
       "",
       "",

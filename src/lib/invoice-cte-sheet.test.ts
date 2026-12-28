@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CteRecord } from "@/components/audit/cte-detail-data";
-import { buildInvoiceCteRows, invoiceCteSheet, invoiceCteTotals } from "./invoice-cte-sheet";
+import {
+  buildInvoiceCteRows,
+  cteInvoiceNumbers,
+  invoiceCteSheet,
+  invoiceCteTotals,
+} from "./invoice-cte-sheet";
 import { buildXlsx } from "./xlsx";
 
 const key = (n: number) => String(n).padStart(44, "3");
@@ -54,14 +59,21 @@ describe("planilha dos CT-es da fatura", () => {
     expect(rows[1]?.audited).toMatch(/R\$\s100,00/);
   });
 
+  it("lista os números das NF-es do CT-e, sem repetir", () => {
+    const nf = (n: number) =>
+      `352611${"1".repeat(14)}55001${String(n).padStart(9, "0")}1${"0".repeat(9)}`;
+    const rec = record(9, { source: { invoiceKeys: [nf(123), nf(4567), nf(123)] } } as never);
+    expect(cteInvoiceNumbers(rec)).toBe("123, 4567");
+  });
+
   it("exporta em Excel com as linhas de alerta em vermelho", () => {
     const { table, red } = invoiceCteSheet(rows);
     expect(table[0]?.[0]).toBe("Nº CT-e");
     expect([...red]).toEqual([1, 3]);
     expect(buildXlsx("CT-es", table, [], red).length).toBeGreaterThan(500);
     expect(table.at(-1)?.[0]).toBe("Total");
-    expect(table.at(-1)?.[7]).toMatch(/R\$\s330,00/);
-    expect(table.at(-1)?.[8]).toMatch(/R\$\s200,00/);
+    expect(table.at(-1)?.[8]).toMatch(/R\$\s330,00/);
+    expect(table.at(-1)?.[9]).toMatch(/R\$\s200,00/);
   });
 
   it("soma o total da fatura e o total auditado", () => {

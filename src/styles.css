@@ -4601,6 +4601,11 @@ tr.cte-alert td button {
   white-space: normal;
   min-width: 260px;
 }
+.invoice-sheet td.invoice-sheet-nfs {
+  white-space: normal;
+  min-width: 110px;
+  max-width: 200px;
+}
 
 /* Central de Alertas: tabela larga como a da Auditoria de CT-es, com rolagem pelas laterais */
 .alert-table-wrap table {

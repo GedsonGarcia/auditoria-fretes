@@ -368,6 +368,7 @@ export function InvoiceCtesDialog({
                     </td>
                     <td>{row.issuedAt || "—"}</td>
                     <td>{row.recipient || "—"}</td>
+                    <td className="invoice-sheet-nfs">{row.invoices || "—"}</td>
                     <td>{row.state || "—"}</td>
                     <td>{row.city || "—"}</td>
                     <td>{row.merchandise || "—"}</td>
@@ -392,7 +393,7 @@ export function InvoiceCtesDialog({
             {rows.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={7}>Total</td>
+                  <td colSpan={8}>Total</td>
                   <td>{money(totals.charged)}</td>
                   <td>{auditedByKey === null ? "Auditando…" : money(totals.audited)}</td>
                   <td>{pctText(totals.freightPct)}</td>

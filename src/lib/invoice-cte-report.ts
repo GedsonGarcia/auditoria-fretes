@@ -29,21 +29,22 @@ export type InvoiceCteReportInput = {
 };
 
 const COLS = INVOICE_CTE_COLUMNS.length;
-const WIDTHS = [11, 17, 44, 9, 22, 18, 14, 15, 15, 10, 27, 46];
+const WIDTHS = [11, 17, 44, 22, 9, 22, 18, 14, 15, 15, 10, 27, 46];
 /** Colunas da tabela (índices em INVOICE_CTE_COLUMNS). */
 const C = {
   number: 0,
   issued: 1,
   recipient: 2,
-  uf: 3,
-  city: 4,
-  merchandise: 5,
-  weight: 6,
-  freight: 7,
-  audited: 8,
-  pct: 9,
-  ppv: 10,
-  alert: 11,
+  invoices: 3,
+  uf: 4,
+  city: 5,
+  merchandise: 6,
+  weight: 7,
+  freight: 8,
+  audited: 9,
+  pct: 10,
+  ppv: 11,
+  alert: 12,
 };
 
 const brlOrDash = (v: number | null, s: CellStyle): Cell =>
@@ -140,12 +141,15 @@ export function buildInvoiceCteReport(input: InvoiceCteReportInput): StyledSheet
           : `frete ÷ mercadoria em ${t.pctCount} CT-e${t.pctCount === 1 ? "" : "s"}`,
     },
   ];
-  const span = COLS / cards.length;
+  // Divide as colunas entre os cartões; as que sobram vão para os últimos.
+  const width = Math.floor(COLS / cards.length);
+  const extra = COLS % cards.length;
   const cardRows = [line([]), line([]), line([])];
   heights[cardRows[1]!] = 26;
   cards.forEach((card, i) => {
-    const c1 = i * span;
-    const c2 = c1 + span - 1;
+    const skip = Math.max(0, i - (cards.length - extra));
+    const c1 = i * width + skip;
+    const c2 = c1 + width - 1 + (i >= cards.length - extra ? 1 : 0);
     for (let k = 0; k < 3; k++) {
       const r = cardRows[k]!;
       for (let c = c1; c <= c2; c++) {
@@ -231,6 +235,7 @@ export function buildInvoiceCteReport(input: InvoiceCteReportInput): StyledSheet
       { v: r.number, s: { ...s, bold: true, color: r.alert ? VERMELHO : AZUL } },
       { v: r.issuedAt || "—", s },
       { v: r.recipient || "—", s },
+      { v: r.invoices || "—", s: { ...s, wrap: true } },
       { v: r.state || "—", s },
       { v: r.city || "—", s },
       brlOrDash(r.merchandiseValue, s),
