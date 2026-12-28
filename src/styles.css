@@ -8634,3 +8634,64 @@ li.acima .ppv-fill {
   gap: 6px;
   white-space: nowrap;
 }
+
+/* Correção de dados do CT-e (detalhe do CT-e) */
+.corr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 12px;
+  margin: 6px 0 10px;
+}
+.corr-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.corr-grid input,
+.corr-grid select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line, #d5dde2);
+  border-radius: 6px;
+  background: var(--white, #fff);
+}
+
+/* Desconto/correção obtidos na fatura (Ver CT-es) */
+.discount-box {
+  margin: 10px 0;
+}
+.discount-done {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--line, #d5dde2);
+}
+.discount-table-wrap {
+  max-height: 260px;
+  overflow: auto;
+  margin: 6px 0 10px;
+}
+.discount-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.discount-table th,
+.discount-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line, #e3e8eb);
+  text-align: left;
+}
+.discount-table tr.on td {
+  background: rgba(46, 160, 67, 0.08);
+}
+.discount-table input:not([type="checkbox"]) {
+  width: 110px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line, #d5dde2);
+  border-radius: 6px;
+}
+.discount-table tfoot td {
+  font-weight: 600;
+}

@@ -10,6 +10,7 @@ import { currentVersions, versionNumber, versionToForm, type VersionLike } from 
 import { describeWeightGap } from "./cte-mapping";
 import { regionsFromVersion, type RegionForm } from "./table-regions";
 import { feeListsFromConfig, matchTda, matchTde, matchTrt, type FeeMatch } from "./fee-lists";
+import { describeCorrection, type FeeOverride } from "./cte-correction";
 
 /** Diferença até a qual o frete cobrado é considerado igual ao da tabela (arredondamento). */
 export const AUDIT_TOLERANCE = 0.01;
@@ -356,25 +357,46 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
   // TDA (destino da entrega) e TDE (destinatário): lista específica da tabela, se houver;
   // senão, a regra da Tabela Comercial. Sem dado para a lista, a auditoria fica pendente.
   const lists = listsOf(version);
-  const tda: FeeMatch | "rule" | null = lists.tda.length
+  // Correção de dados pode forçar a taxa: "aplica" cobra pela lista (se houver valor) ou pela
+  // regra; "nao_aplica" não cobra.
+  const forced = (
+    m: FeeMatch | "rule" | null,
+    o: FeeOverride | undefined,
+  ): FeeMatch | "rule" | null =>
+    o === "nao_aplica"
+      ? { kind: "none", detail: "não cobrada por correção de dados" }
+      : o === "aplica"
+        ? m && m !== "rule" && m.kind === "charge"
+          ? m
+          : "rule"
+        : m;
+  const ov = src.feeOverrides ?? {};
+  const tda0: FeeMatch | "rule" | null = lists.tda.length
     ? matchTda(lists.tda, {
         city: src.destinationCity ?? "",
         state: src.destinationState ?? "",
         cep: src.recipientCep ?? null,
       })
     : null;
-  const tde: FeeMatch | "rule" | null = lists.tde.length
-    ? matchTde(lists.tde, { cnpj: src.recipientCnpj, name: record.recipient })
-    : null;
+  const tda = forced(tda0, ov.tda);
+  const tde = forced(
+    lists.tde.length
+      ? matchTde(lists.tde, { cnpj: src.recipientCnpj, name: record.recipient })
+      : null,
+    ov.tde,
+  );
   // TRT só onde a lista da tabela indica (localidade ou faixa de CEP do destino): com valor,
   // cobra o valor; sem valor, TRT percentual e TRT mínimo da Tabela Comercial.
-  const trt = lists.trt.length
-    ? matchTrt(lists.trt, {
-        city: src.destinationCity ?? "",
-        state: src.destinationState ?? "",
-        cep: src.recipientCep ?? null,
-      })
-    : null;
+  const trt = forced(
+    lists.trt.length
+      ? matchTrt(lists.trt, {
+          city: src.destinationCity ?? "",
+          state: src.destinationState ?? "",
+          cep: src.recipientCep ?? null,
+        })
+      : null,
+    ov.trt,
+  );
   if (tda !== null && tda !== "rule" && tda.kind === "pending")
     return pending(record, `TDA: ${tda.reason}`);
   if (trt !== null && trt !== "rule" && trt.kind === "pending")
@@ -475,6 +497,9 @@ export function auditCte(record: CteRecord, ctx: AuditContext): CteRecord {
           ? `Peso base de cálculo do CT-e: ${kg(src.realWeightKg)} (o CT-e não traz o peso real).`
           : `Peso real do CT-e: ${kg(src.realWeightKg)} (o CT-e não traz o peso base de cálculo).`;
   const memory = [
+    record.correction
+      ? `Dados corrigidos (${record.correction.created_by_email ?? "usuário"}): ${describeCorrection(record.correction).join("; ")}. Justificativa: ${record.correction.reason}`
+      : null,
     weightNote,
     needsCubage
       ? missingCubage

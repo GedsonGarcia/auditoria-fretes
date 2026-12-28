@@ -1,4 +1,5 @@
 import type { AppliedAdjustment } from "@/lib/cte-adjustment";
+import type { CteCorrection, FeeOverride } from "@/lib/cte-correction";
 
 export type FreightAmount =
   | { status: "informed"; value: number }
@@ -40,6 +41,8 @@ export interface CteRecord {
    * agrupados.
    */
   findings?: CteFinding[];
+  /** Correção dos dados de entrada aplicada antes da auditoria (peso, cubagem, destino…). */
+  correction?: CteCorrection;
 }
 
 export type CteFindingType = "min_goods" | "duplicate_nf" | "grouping";
@@ -93,6 +96,8 @@ export interface CteSourceDetails {
   icmsRate?: number | null;
   /** CEP do destinatário (8 dígitos), quando o banco guarda; usado na TDA por CEP. */
   recipientCep?: string | null;
+  /** TDE/TDA/TRT forçadas por uma correção de dados (cobrar ou não cobrar). */
+  feeOverrides?: { tde?: FeeOverride; tda?: FeeOverride; trt?: FeeOverride };
   nfWeight?: {
     total: number;
     withWeight: number;

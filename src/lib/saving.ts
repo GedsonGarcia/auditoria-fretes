@@ -456,6 +456,8 @@ export function capture(realized: number, projected12: number, months: number): 
 export type AuditSavingItem = {
   id: string;
   cte_key: string;
+  /** "desconto": valor obtido registrado na fatura; "ocorrencia": diferença do alerta. */
+  source?: "ocorrencia" | "desconto";
   month: string;
   carrier: string;
   branch: string;
@@ -468,10 +470,15 @@ export type AuditSavingItem = {
  * resolução; sem a data, o mês de emissão). Em contestação = PENDENTE ou EM ANÁLISE.
  * Cobrança abaixo da tabela não entra (não é economia).
  */
-export function auditSavingItems(rows: StoredOccurrence[]): AuditSavingItem[] {
+export function auditSavingItems(
+  rows: StoredOccurrence[],
+  /** CT-es com desconto registrado na fatura: o valor obtido substitui a diferença do alerta. */
+  discounted: Set<string> = new Set(),
+): AuditSavingItem[] {
   const out: AuditSavingItem[] = [];
   for (const o of rows) {
     if (o.type !== "freight_difference" || o.amount === null || o.amount <= 0) continue;
+    if (discounted.has(o.cte_key)) continue;
     const day =
       o.status === "RESOLVIDO" && o.updated_at ? o.updated_at.slice(0, 10) : (o.issued_on ?? "");
     if (!day) continue;
@@ -486,6 +493,36 @@ export function auditSavingItems(rows: StoredOccurrence[]): AuditSavingItem[] {
     });
   }
   return out;
+}
+
+/**
+ * Saving obtido por desconto/correção registrado na fatura: realizado no mês em que foi obtido,
+ * com o valor efetivamente obtido (não a diferença calculada).
+ */
+export function discountSavingItems(
+  active: {
+    id: string;
+    invoice_number: string;
+    carrier_id: string;
+    branch_id: string | null;
+    amount: number;
+    obtained_on: string;
+  }[],
+): (AuditSavingItem & { carrierId: string; branchId: string })[] {
+  return active
+    .filter((d) => d.amount > 0 && d.obtained_on)
+    .map((d) => ({
+      id: `desconto:${d.id}`,
+      cte_key: "",
+      source: "desconto" as const,
+      month: monthKey(d.obtained_on),
+      carrier: "",
+      branch: "",
+      amount: d.amount,
+      status: "RESOLVIDO" as const,
+      carrierId: d.carrier_id,
+      branchId: d.branch_id ?? "",
+    }));
 }
 
 /** Status da iniciativa no período. */
