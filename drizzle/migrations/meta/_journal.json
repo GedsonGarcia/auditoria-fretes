@@ -43,6 +43,13 @@
       "when": 1798482184144,
       "tag": "0005_audit_occurrences_and_delete_invoice",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798488819936,
+      "tag": "0006_cep_delete_version_saving_discounts_corrections",
+      "breakpoints": true
     }
   ]
 }

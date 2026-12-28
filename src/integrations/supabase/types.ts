@@ -351,6 +351,43 @@ export type Database = {
         }
         Relationships: []
       }
+      cte_data_corrections: {
+        Row: {
+          action: string
+          created_at: string
+          created_by: string
+          created_by_email: string
+          cte_key: string
+          fields: NonNullable<Json>
+          id: string
+          original: NonNullable<Json>
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          created_by?: string
+          created_by_email: string
+          cte_key: string
+          fields?: NonNullable<Json>
+          id?: string
+          original?: NonNullable<Json>
+          reason: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          created_by?: string
+          created_by_email?: string
+          cte_key?: string
+          fields?: NonNullable<Json>
+          id?: string
+          original?: NonNullable<Json>
+          reason?: string
+        }
+        Relationships: []
+      }
       cte_manual_adjustments: {
         Row: {
           action: string
@@ -579,6 +616,7 @@ export type Database = {
           protocol_status: string | null
           quantities: NonNullable<Json>
           receivable: number | null
+          recipient_cep: string | null
           recipient_city: string | null
           recipient_cnpj: string | null
           recipient_name: string | null
@@ -617,6 +655,7 @@ export type Database = {
           protocol_status?: string | null
           quantities?: NonNullable<Json>
           receivable?: number | null
+          recipient_cep?: string | null
           recipient_city?: string | null
           recipient_cnpj?: string | null
           recipient_name?: string | null
@@ -654,6 +693,7 @@ export type Database = {
           protocol_status?: string | null
           quantities?: NonNullable<Json>
           receivable?: number | null
+          recipient_cep?: string | null
           recipient_city?: string | null
           recipient_cnpj?: string | null
           recipient_name?: string | null
@@ -670,6 +710,93 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      invoice_discounts: {
+        Row: {
+          action: string
+          amount: number
+          branch_id: string | null
+          carrier_id: string
+          created_at: string
+          created_by: string
+          created_by_email: string
+          ctes: NonNullable<Json>
+          document_ref: string
+          id: string
+          invoice_id: string | null
+          invoice_number: string
+          kind: string | null
+          notes: string
+          obtained_on: string | null
+          reverses_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          amount?: number
+          branch_id?: string | null
+          carrier_id: string
+          created_at?: string
+          created_by?: string
+          created_by_email: string
+          ctes?: NonNullable<Json>
+          document_ref?: string
+          id?: string
+          invoice_id?: string | null
+          invoice_number: string
+          kind?: string | null
+          notes: string
+          obtained_on?: string | null
+          reverses_id?: string | null
+        }
+        Update: {
+          action?: string
+          amount?: number
+          branch_id?: string | null
+          carrier_id?: string
+          created_at?: string
+          created_by?: string
+          created_by_email?: string
+          ctes?: NonNullable<Json>
+          document_ref?: string
+          id?: string
+          invoice_id?: string | null
+          invoice_number?: string
+          kind?: string | null
+          notes?: string
+          obtained_on?: string | null
+          reverses_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_discounts_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_discounts_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_discounts_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_discounts_reverses_id_fkey"
+            columns: ["reverses_id"]
+            isOneToOne: false
+            referencedRelation: "invoice_discounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       invoice_imports: {
         Row: {
@@ -867,6 +994,89 @@ export type Database = {
         }
         Relationships: []
       }
+      saving_initiatives: {
+        Row: {
+          base_cost: number
+          base_ctes: number
+          branch_id: string | null
+          carrier_from_id: string
+          carrier_to_id: string
+          created_at: string
+          created_by: string
+          fees: string[] | null
+          id: string
+          kind: string
+          name: string
+          negotiated_pct: number | null
+          notes: string
+          projected_12m: number
+          requested_pct: number | null
+          scope: string | null
+          start_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          base_cost?: number
+          base_ctes?: number
+          branch_id?: string | null
+          carrier_from_id: string
+          carrier_to_id: string
+          created_at?: string
+          created_by?: string
+          fees?: string[] | null
+          id?: string
+          kind: string
+          name: string
+          negotiated_pct?: number | null
+          notes?: string
+          projected_12m: number
+          requested_pct?: number | null
+          scope?: string | null
+          start_on: string
+        }
+        Update: {
+          base_cost?: number
+          base_ctes?: number
+          branch_id?: string | null
+          carrier_from_id?: string
+          carrier_to_id?: string
+          created_at?: string
+          created_by?: string
+          fees?: string[] | null
+          id?: string
+          kind?: string
+          name?: string
+          negotiated_pct?: number | null
+          notes?: string
+          projected_12m?: number
+          requested_pct?: number | null
+          scope?: string | null
+          start_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saving_initiatives_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saving_initiatives_carrier_from_id_fkey"
+            columns: ["carrier_from_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saving_initiatives_carrier_to_id_fkey"
+            columns: ["carrier_to_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -903,11 +1113,15 @@ export type Database = {
       audit_can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
       audit_delete_invoice: { Args: { _id: string }; Returns: undefined }
       audit_delete_square: { Args: { _id: string }; Returns: undefined }
+      audit_delete_version: { Args: { _id: string }; Returns: undefined }
       audit_import_ctes: { Args: { payload: Json }; Returns: Json }
       audit_import_invoices: { Args: { payload: Json }; Returns: number }
       audit_save_adjustment_limit: { Args: { item: Json }; Returns: string }
       audit_save_cte_adjustment: { Args: { item: Json }; Returns: string }
+      audit_save_cte_correction: { Args: { item: Json }; Returns: string }
+      audit_save_invoice_discount: { Args: { item: Json }; Returns: string }
       audit_save_ppv_rule: { Args: { item: Json }; Returns: string }
+      audit_save_saving_initiative: { Args: { item: Json }; Returns: string }
       audit_save_square: {
         Args: {
           _carrier_id: string
