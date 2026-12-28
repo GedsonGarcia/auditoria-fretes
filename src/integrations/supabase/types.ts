@@ -73,6 +73,58 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_occurrences: {
+        Row: {
+          amount: number | null
+          branch: string
+          carrier: string
+          created_at: string
+          cte_key: string
+          cte_number: string
+          description: string
+          id: string
+          issued_on: string | null
+          status: string
+          status_changed_at: string | null
+          status_changed_by: string | null
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          branch?: string
+          carrier?: string
+          created_at?: string
+          cte_key: string
+          cte_number: string
+          description?: string
+          id: string
+          issued_on?: string | null
+          status?: string
+          status_changed_at?: string | null
+          status_changed_by?: string | null
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          branch?: string
+          carrier?: string
+          created_at?: string
+          cte_key?: string
+          cte_number?: string
+          description?: string
+          id?: string
+          issued_on?: string | null
+          status?: string
+          status_changed_at?: string | null
+          status_changed_by?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       bid_participants: {
         Row: {
           bid_id: string
@@ -849,6 +901,7 @@ export type Database = {
       }
       audit_can_read: { Args: Record<PropertyKey, never>; Returns: boolean }
       audit_can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
+      audit_delete_invoice: { Args: { _id: string }; Returns: undefined }
       audit_delete_square: { Args: { _id: string }; Returns: undefined }
       audit_import_ctes: { Args: { payload: Json }; Returns: Json }
       audit_import_invoices: { Args: { payload: Json }; Returns: number }
@@ -864,6 +917,10 @@ export type Database = {
         }
         Returns: string
       }
+      audit_set_occurrence_status: {
+        Args: { p_id: string; p_status: string }
+        Returns: undefined
+      }
       audit_update_square: {
         Args: {
           _carrier_id: string
@@ -874,6 +931,7 @@ export type Database = {
         }
         Returns: string
       }
+      audit_upsert_occurrences: { Args: { rows: Json }; Returns: number }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

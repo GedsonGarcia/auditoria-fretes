@@ -36,6 +36,13 @@
       "when": 1798456668227,
       "tag": "0004_bid_ppv_manual_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798482184144,
+      "tag": "0005_audit_occurrences_and_delete_invoice",
+      "breakpoints": true
     }
   ]
 }
