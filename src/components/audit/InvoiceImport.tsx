@@ -8,6 +8,7 @@ import type { InvoiceImportResult } from "@/lib/invoice-import";
 import { cteNumbersFromRows, cteNumbersFromText } from "@/lib/invoice-sheet";
 import { readSpreadsheetRows } from "@/lib/xlsx";
 import { Help } from "./Help";
+import { InvoiceFolderImport } from "./InvoiceFolderImport";
 
 const MAX_CTES = 5000;
 
@@ -143,6 +144,7 @@ export function InvoiceImport({ history }: { history: React.ReactNode }) {
           </p>
         </div>
       </div>
+      <InvoiceFolderImport />
       <div className="two-col">
         <div className="panel">
           <div className="panel-head">
