@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { InvoiceDiscountPanel } from "./InvoiceDiscountPanel";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CTE_NOT_IMPORTED, INVOICE_WAITING_CTES, type MissingCtes } from "@/lib/invoice-sheet";
 import {
@@ -187,7 +188,7 @@ export function InvoiceCtesDialog({
   onOpenCte,
   onClose,
 }: {
-  invoice: { number: string; status: string } | null;
+  invoice: { id: string; number: string; status: string } | null;
   items: InvoiceItemView[];
   carrier: string;
   auditedByKey: Map<string, CteRecord> | null;
@@ -333,6 +334,13 @@ export function InvoiceCtesDialog({
               </small>
             </div>
           </div>
+        )}
+        {invoice && rows.length > 0 && (
+          <InvoiceDiscountPanel
+            invoiceId={invoice.id}
+            rows={rows}
+            auditing={auditedByKey === null}
+          />
         )}
         <p className="small-note">
           CT-es ordenados por destinatário (A–Z); os com alerta ficam em vermelho. Clique em um CT-e

@@ -6,6 +6,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuditData } from "./AuditData";
 import { useCteAdjustments } from "./useCteAdjustments";
+import { useCteCorrections } from "./useCteCorrections";
 import { DualScroll } from "./DualScroll";
 import { useAuditSession } from "./AuditSession";
 import type { CteRecord } from "./cte-detail-data";
@@ -102,15 +103,16 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
   });
 
   const adjustments = useCteAdjustments();
+  const corrections = useCteCorrections();
   const audited = useMemo(
     () =>
       withCrossFindings(
         linkInvoices(ctes.data?.records ?? [], data.items, data.invoices).map((r) =>
-          adjustments.apply(auditCte(r, data)),
+          adjustments.apply(auditCte(corrections.correct(r), data)),
         ),
         data,
       ),
-    [ctes.data, data, adjustments.apply],
+    [ctes.data, data, adjustments.apply, corrections.correct],
   );
   const byKey = useMemo(() => new Map(audited.map((r) => [r.key, r])), [audited]);
   const derived = useMemo(() => deriveOccurrences(audited), [audited]);

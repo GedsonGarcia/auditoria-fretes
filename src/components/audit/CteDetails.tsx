@@ -18,6 +18,7 @@ import { errorMessage } from "@/lib/audit-schemas";
 import { useAuditData } from "./AuditData";
 import { DacteButton } from "./DacteButton";
 import { Help } from "./Help";
+import { CteCorrectionPanel } from "./CteCorrectionPanel";
 import { ADJUSTMENTS_QUERY_KEY, useCteAdjustments } from "./useCteAdjustments";
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -26,11 +27,14 @@ export function CteDetails({
   record,
   onClose,
   allowAdjust = false,
+  allowCorrect = false,
 }: {
   record: CteRecord | null;
   onClose: () => void;
   /** Mostra o ajuste manual (Auditoria de Faturas › Ver CT-es). */
   allowAdjust?: boolean;
+  /** Mostra a correção de dados da auditoria (peso, cubagem, destino…). */
+  allowCorrect?: boolean;
 }) {
   const [editing, setEditing] = useState<Record<string, string> | null>(null);
   const editable = new Set(record ? adjustableComponents(record).map((c) => c.name) : []);
@@ -222,6 +226,7 @@ export function CteDetails({
                 onSaved={close}
               />
             )}
+            {allowCorrect && <CteCorrectionPanel record={record} onSaved={close} />}
             <div className="calculation-evidence">
               <h3>Memória de cálculo</h3>
               <p>{record.tableVersion || "Tabela e versão não identificadas."}</p>

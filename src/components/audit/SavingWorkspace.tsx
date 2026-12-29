@@ -11,6 +11,7 @@ import { fmtBrl, fmtInt } from "./DashCharts";
 import type { CteRecord } from "./cte-detail-data";
 import { listOverviewCtes } from "@/lib/cte-source.functions";
 import { listOccurrences } from "@/lib/occurrence.functions";
+import { useInvoiceDiscounts } from "./useInvoiceDiscounts";
 import { listSavingInitiatives, saveSavingInitiative } from "@/lib/saving.functions";
 import { errorMessage } from "@/lib/audit-schemas";
 import { tariffRoute } from "@/lib/cte-audit";
@@ -24,6 +25,7 @@ import {
   activeMonths,
   annualize,
   auditSavingItems,
+  discountSavingItems,
   capture,
   carrierRecords,
   compare,
@@ -252,16 +254,22 @@ export function SavingWorkspace() {
   }, [initiatives.data, records, data]);
 
   // Auditoria: ocorrências de cobrança acima da tabela, ligadas ao CT-e para filial e transportadora.
+  // Desconto/correção registrados na fatura entram com o valor obtido e tiram do cálculo a
+  // ocorrência dos mesmos CT-es (para não contar duas vezes).
+  const discounts = useInvoiceDiscounts();
   const auditItems = useMemo(() => {
-    return auditSavingItems(occurrences.data?.rows ?? []).map((item) => {
-      const r = byKey.get(item.cte_key);
-      return {
-        ...item,
-        branchId: r?.source ? (tariffRoute(data, r.source).branch?.id ?? "") : "",
-        carrierId: r?.source ? (carrierOfCnpj.get(digits(r.source.carrierCnpj)) ?? "") : "",
-      };
-    });
-  }, [occurrences.data, byKey, data, carrierOfCnpj]);
+    const fromOccurrences = auditSavingItems(occurrences.data?.rows ?? [], discounts.cteKeys).map(
+      (item) => {
+        const r = byKey.get(item.cte_key);
+        return {
+          ...item,
+          branchId: r?.source ? (tariffRoute(data, r.source).branch?.id ?? "") : "",
+          carrierId: r?.source ? (carrierOfCnpj.get(digits(r.source.carrierCnpj)) ?? "") : "",
+        };
+      },
+    );
+    return [...fromOccurrences, ...discountSavingItems(discounts.active)];
+  }, [occurrences.data, byKey, data, carrierOfCnpj, discounts.cteKeys, discounts.active]);
 
   const rows = useMemo<Row[]>(() => {
     const list: Row[] = [];
@@ -307,9 +315,11 @@ export function SavingWorkspace() {
       list.push({
         id: `auditoria:${k}`,
         origin: "auditoria",
-        name: "Cobranças acima da tabela resolvidas",
+        name: items.some((i) => i.source === "desconto")
+          ? "Auditoria: descontos e correções obtidos"
+          : "Cobranças acima da tabela resolvidas",
         carriers: first.carrierId ? carrierName(first.carrierId) : first.carrier,
-        branch: first.branchId ? branchName(first.branchId) : first.branch,
+        branch: first.branchId ? branchName(first.branchId) : first.branch || "—",
         start: "",
         projected: open.reduce((t, i) => t + i.amount, 0),
         projectedNote: "em contestação",

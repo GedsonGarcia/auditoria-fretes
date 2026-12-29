@@ -24,6 +24,7 @@ import {
 } from "./DashCharts";
 import { useAuditData } from "./AuditData";
 import { useCteAdjustments } from "./useCteAdjustments";
+import { useCteCorrections } from "./useCteCorrections";
 import { useAuditSession } from "./AuditSession";
 import { cteHasAlert, formatFreight, type CteRecord } from "./cte-detail-data";
 import { listOverviewCtes } from "@/lib/cte-source.functions";
@@ -271,15 +272,16 @@ export function Overview({ onOpenCte }: { onOpenCte: (record: CteRecord) => void
   });
 
   const adjustments = useCteAdjustments();
+  const corrections = useCteCorrections();
   const all = useMemo(
     () =>
       withCrossFindings(
         linkInvoices(query.data?.records ?? [], data.items, data.invoices).map((r) =>
-          adjustments.apply(auditCte(r, data)),
+          adjustments.apply(auditCte(corrections.correct(r), data)),
         ),
         data,
       ),
-    [query.data, data, adjustments.apply],
+    [query.data, data, adjustments.apply, corrections.correct],
   );
   const states = useMemo(() => branchStates(data.branches), [data.branches]);
   const branchIds = useMemo(

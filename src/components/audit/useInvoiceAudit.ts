@@ -14,6 +14,8 @@ export function useInvoiceCteAudit(
   keys: string[],
   context: AuditContext,
   enabled: boolean,
+  /** Correção de dados aplicada antes do cálculo (peso, cubagem, destino…). */
+  correct: (record: CteRecord) => CteRecord = (r) => r,
 ): { byKey: Map<string, CteRecord> | null; error: string } {
   const fetchByKeys = useServerFn(listCtesByKeys);
   const sorted = useMemo(() => [...new Set(keys)].sort(), [keys]);
@@ -28,8 +30,8 @@ export function useInvoiceCteAudit(
   const byKey = useMemo(() => {
     if (!sorted.length) return new Map<string, CteRecord>();
     if (!query.data) return null;
-    return new Map(query.data.map((r) => [r.key, auditCte(r, context)]));
-  }, [sorted.length, query.data, context]);
+    return new Map(query.data.map((r) => [r.key, auditCte(correct(r), context)]));
+  }, [sorted.length, query.data, context, correct]);
   return { byKey, error: query.error ? errorMessage(query.error) : "" };
 }
 

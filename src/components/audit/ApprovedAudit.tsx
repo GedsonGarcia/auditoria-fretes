@@ -57,6 +57,7 @@ import type { InvoiceImportResult } from "@/lib/invoice-import";
 import { auditInvoice } from "@/lib/invoice-audit";
 import { useInvoiceCteAudit } from "./useInvoiceAudit";
 import { useCteAdjustments } from "./useCteAdjustments";
+import { useCteCorrections } from "./useCteCorrections";
 import { usePpvRules } from "./usePpvRules";
 import { invoiceItemsPpv, matchesPpvFilter } from "@/lib/ppv";
 import {
@@ -469,10 +470,13 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
   }, [data.items, data.invoices]);
   // CT-es das faturas auditados pela tabela vigente (colunas Valor auditado e divergente).
   const invoiceKeys = useMemo(() => invoiceIndex.map((i) => i.key), [invoiceIndex]);
+  // Correção de dados do CT-e (peso, cubagem, destino…), aplicada antes do cálculo.
+  const corrections = useCteCorrections();
   const invoiceAudit = useInvoiceCteAudit(
     invoiceKeys,
     data,
     (view === "invoices" || view === "upload") && Boolean(user) && data.roles.length > 0,
+    corrections.correct,
   );
   // Ajuste manual da auditoria (Ver CT-es › detalhe do CT-e), aplicado sobre o resultado da tabela.
   const adjustments = useCteAdjustments();
@@ -518,11 +522,11 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
         ? ctes
         : withCrossFindings(
             linkInvoices(cteSource.result?.records ?? [], data.items, data.invoices).map((record) =>
-              adjustments.apply(auditCte(record, data)),
+              adjustments.apply(auditCte(corrections.correct(record), data)),
             ),
             data,
           ),
-    [ctes, cteSource.result, data, adjustments.apply],
+    [ctes, cteSource.result, data, adjustments.apply, corrections.correct],
   );
   const cteCarrierOptions = carrierFilterOptions(sourceCtes, data.carriers);
   const cteRecords = sourceCtes.filter((record) => {
@@ -1242,7 +1246,7 @@ export function ApprovedAudit({ view, ctes = [] }: { view: AuditView; ctes?: Cte
             onOpenCte={setSelectedCte}
             onClose={() => setOpenInvoiceId(null)}
           />
-          <CteDetails record={selectedCte} onClose={() => setSelectedCte(null)} allowAdjust={openInvoiceId !== null} />
+          <CteDetails record={selectedCte} onClose={() => setSelectedCte(null)} allowAdjust={openInvoiceId !== null} allowCorrect />
           <HelpTooltipHost />
           {saveAsNew && (
             <SaveAsNewTableDialog

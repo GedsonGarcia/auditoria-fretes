@@ -9,6 +9,7 @@ import {
   type AuditVersion,
 } from "./cte-audit";
 import { mapSilverCte } from "./cte-mapping";
+import { applyCorrection } from "./cte-correction";
 import { GENERAL_LOCALITY } from "./square-localities";
 
 const CARRIER_CNPJ = "19694199000123";
@@ -231,6 +232,34 @@ describe("Auditoria automática do CT-e", () => {
     expect(audited.auditPreliminary).toBe(false);
     expect(audited.calculationMemory).toContain("(informado no CT-e)");
     expect(audited.calculationMemory).toMatch(/Peso considerado: 120,00 kg/);
+  });
+
+  it("correção de dados: m³ informado passa a contar o peso cubado; taxa forçada não cobra", () => {
+    const taxado = context([
+      version({
+        configuration: { ...(version().configuration as object), peso_considerado: "taxado" },
+        commercial: {
+          ...(version().commercial as object),
+          "FATOR DE CUBAGEM": { value: 300, state: "provided" },
+        },
+      }),
+    ]);
+    const base = mapSilverCte({ ...row, ds_quantidades_carga: "PESO REAL - 95.5" });
+    const before = auditCte(base, taxado);
+    expect(before.auditPreliminary).toBe(true);
+    const corrected = applyCorrection(base, {
+      id: "c",
+      cte_key: base.key,
+      action: "corrigir",
+      fields: { cubic_meters: 0.5 },
+      original: {},
+      reason: "XML sem cubagem; m³ conforme romaneio",
+    });
+    const after = auditCte(corrected, taxado);
+    expect(after.auditPreliminary).toBe(false);
+    expect(after.calculationMemory).toMatch(/Peso considerado: 150,00 kg/);
+    expect(after.calculationMemory).toContain("Dados corrigidos");
+    expect(after.calculationMemory).toContain("Cubagem (m³): 0,5 (XML: não informado)");
   });
 
   it("aponta cobrança acima da tabela com a diferença", () => {

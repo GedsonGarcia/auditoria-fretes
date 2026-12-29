@@ -252,3 +252,89 @@ por transportadora, por isso a antiga precisa sair).
 - `revoke all on function public.audit_delete_invoice(uuid) from public, anon;` e `grant execute on function public.audit_delete_invoice(uuid) to authenticated;`
 - Não conceder DELETE direto nas tabelas: a exclusão só acontece por essa função.
 - Regenerar `src/integrations/supabase/types.ts`.
+
+## 11. Desconto/correção obtidos por fatura (Auditoria de Faturas › Ver CT-es)
+
+Quando a auditoria aponta erro e a transportadora concede desconto ou corrige a cobrança, quem
+tem perfil de escrita registra o valor obtido. Ele entra no Saving como realizado da auditoria,
+no mês em que foi obtido. Tudo é histórico (somente inserção): o estorno grava outro registro.
+
+- Tabela `public.invoice_discounts` (somente inserção):
+
+| coluna           | tipo                                                        | regra                                                                                     |
+| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| id               | uuid primary key default gen_random_uuid()                  |                                                                                           |
+| invoice_id       | uuid null references public.invoices(id) on delete set null | a fatura pode ser excluída depois; o registro e o saving continuam                        |
+| invoice_number   | text not null                                               | cópia do número da fatura (preenchida pela função)                                        |
+| carrier_id       | uuid not null references public.carriers(id)                | da fatura (preenchido pela função)                                                        |
+| branch_id        | uuid null references public.branches(id)                    | filial do primeiro item da fatura com filial (preenchida pela função)                     |
+| action           | text not null                                               | check `action in ('registrar','estornar')`                                                |
+| reverses_id      | uuid null references public.invoice_discounts(id)           | obrigatório no estorno, nulo no registro                                                  |
+| amount           | numeric(14,2) not null default 0                            | check `amount >= 0`; no registro `> 0`                                                    |
+| obtained_on      | date null                                                   | obrigatório no registro; não pode ser futura (data de Brasília)                           |
+| kind             | text null                                                   | check `kind in ('desconto_fatura','nota_debito','cte_substituto','cte_anulacao','outro')` |
+| document_ref     | text not null default ''                                    | máx. 120 caracteres                                                                       |
+| ctes             | jsonb not null default '[]'                                 | lista `{cte_key, amount}`; `cte_key ~ '^\d{44}$'`, `amount >= 0`                          |
+| notes            | text not null                                               | check `char_length(trim(notes)) between 10 and 1000`                                      |
+| created_by       | uuid not null default auth.uid()                            |                                                                                           |
+| created_by_email | text not null                                               | preenchido pela função com o e-mail de `auth.users`                                       |
+| created_at       | timestamptz not null default now()                          |                                                                                           |
+
+- Índices: `invoice_discounts (invoice_id, created_at)` e `invoice_discounts (obtained_on)`.
+- RLS ligado: select para `audit_can_read()`; insert só pela função abaixo; **sem update e
+  sem delete** (revogar UPDATE/DELETE de anon e authenticated nesta tabela).
+- Função `public.audit_save_invoice_discount(item jsonb) returns uuid` (security definer,
+  `search_path = public`), `grant execute` só para `authenticated`:
+  - exige `audit_can_write()` (senão `42501`);
+  - `action = 'registrar'`: a fatura `item->>'invoice_id'` precisa existir (senão `P0002`);
+    valida `amount > 0`, `obtained_on` não futura, `kind`, `notes` e `ctes` não vazio, com
+    cada `cte_key` pertencente a um item da fatura (`invoice_items.cte_key`) (senão `22023`);
+    a soma de `ctes[].amount` deve ser igual a `amount` (tolerância R$ 0,01);
+    preenche `invoice_number`, `carrier_id` e `branch_id` a partir da fatura e dos itens;
+    **marca como `RESOLVIDO`** (atualizando `updated_at`) as ocorrências
+    `public.audit_occurrences` dos CT-es listados com `type in
+('freight_difference','duplicate_nf','grouping')`;
+  - `action = 'estornar'`: `reverses_id` precisa ser um registro `registrar` existente e
+    ainda não estornado (senão `P0002` / `22023`); copia `invoice_id`, `invoice_number`,
+    `carrier_id` e `branch_id` do registro estornado, `amount = 0`; não mexe nas ocorrências;
+  - preenche `created_by` e `created_by_email`; insere e devolve o `id`.
+- Regenerar `src/integrations/supabase/types.ts`.
+
+## 12. Correção de dados do CT-e na auditoria (detalhe do CT-e › Corrigir dados da auditoria)
+
+Quando o XML vem sem um dado ou com dado errado (ex.: sem cubagem, e a auditoria usou só o peso
+real), quem tem perfil de escrita corrige o dado de entrada e a auditoria recalcula pela tabela.
+O XML/CT-e importado **não muda**. Tudo é histórico (somente inserção): desfazer grava outro
+registro.
+
+- Tabela `public.cte_data_corrections` (somente inserção):
+
+| coluna           | tipo                                       | regra                                                        |
+| ---------------- | ------------------------------------------ | ------------------------------------------------------------ |
+| id               | uuid primary key default gen_random_uuid() |                                                              |
+| cte_key          | text not null                              | check `cte_key ~ '^\d{44}$'`                                 |
+| action           | text not null                              | check `action in ('corrigir','desfazer')`                    |
+| fields           | jsonb not null default '{}'                | dados corrigidos (chaves abaixo); vazio no desfazer          |
+| original         | jsonb not null default '{}'                | valores do XML no momento da correção (para mostrar o antes) |
+| reason           | text not null                              | check `char_length(trim(reason)) between 10 and 1000`        |
+| created_by       | uuid not null default auth.uid()           |                                                              |
+| created_by_email | text not null                              | preenchido pela função com o e-mail de `auth.users`          |
+| created_at       | timestamptz not null default now()         |                                                              |
+
+Chaves aceitas em `fields` (todas opcionais; recusar outras com `22023`):
+`real_weight_kg` (número > 0), `cubic_meters` (número ≥ 0), `cubed_weight_kg` (número ≥ 0),
+`merchandise_value` (número ≥ 0), `recipient_cep` (texto `^\d{8}$`), `destination_city`
+(texto 1–120), `destination_state` (texto `^[A-Z]{2}$`), `tde` / `tda` / `trt`
+(`'aplica'` ou `'nao_aplica'`).
+
+- Índice: `cte_data_corrections (cte_key, created_at)`.
+- RLS ligado: select para `audit_can_read()`; insert só pela função abaixo; **sem update e
+  sem delete** (revogar UPDATE/DELETE de anon e authenticated nesta tabela).
+- Função `public.audit_save_cte_correction(item jsonb) returns uuid` (security definer,
+  `search_path = public`), `grant execute` só para `authenticated`:
+  - exige `audit_can_write()` (senão `42501`);
+  - o CT-e precisa existir em `public.imported_ctes` (coluna `access_key = item->>'cte_key'`; senão `P0002`);
+  - `action = 'corrigir'`: `fields` não vazio e só com as chaves/tipos acima (senão `22023`);
+  - `action = 'desfazer'`: exige que o último registro do CT-e seja um `corrigir`;
+  - preenche `created_by` e `created_by_email`; insere e devolve o `id`.
+- Regenerar `src/integrations/supabase/types.ts`.
