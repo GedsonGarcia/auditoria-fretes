@@ -387,8 +387,10 @@ export function AuditSettings({ onCarrier }: { onCarrier: () => void }) {
           <div className="parameter-lines">
             <div>
               <b>Documentos DACTE / PDF</b>
-              <span>Origem e permissões ainda não verificadas.</span>
-              <span className="tag gray">Pendente</span>
+              <span>
+                Montado na hora com os dados guardados do XML. Não substitui o DACTE oficial.
+              </span>
+              <span className="tag green">Disponível</span>
             </div>
           </div>
           <p className="connection-instructions">
