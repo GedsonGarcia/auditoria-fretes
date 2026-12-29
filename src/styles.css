@@ -8695,3 +8695,44 @@ li.acima .ppv-fill {
 .discount-table tfoot td {
   font-weight: 600;
 }
+
+/* ---- Importar faturas da pasta (rotina diária de e-mails) ---- */
+.folder-import {
+  margin-bottom: 16px;
+}
+.folder-import .panel-body {
+  display: grid;
+  gap: 12px;
+}
+.folder-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.folder-group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.folder-group li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.folder-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.folder-import summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
+}

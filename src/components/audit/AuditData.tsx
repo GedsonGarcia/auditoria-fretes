@@ -13,6 +13,8 @@ import {
 } from "@/lib/audit.functions";
 import { parseInvoiceSheet, type SheetInvoice } from "@/lib/invoice-sheet";
 import type { InvoiceImportResult } from "@/lib/invoice-import";
+import { CTE_IMPORT_BATCH, importCtes, listCtesByKeys } from "@/lib/cte-source.functions";
+import type { FolderInvoice, KnownCte } from "@/lib/invoice-folder";
 import { readSpreadsheetRows } from "@/lib/xlsx";
 import {
   mutationSchema,
@@ -25,6 +27,11 @@ import {
 } from "@/lib/audit-schemas";
 import { useAuditSession } from "./AuditSession";
 
+export type FolderImportResult = {
+  newCtes: number;
+  imported: string[];
+  failed: { number: string; error: string }[];
+};
 type Data = Awaited<ReturnType<typeof readAuditData>>;
 const empty: Data = {
   roles: [],
@@ -56,6 +63,13 @@ const DataContext = createContext<{
   importFile: (file: File) => Promise<InvoiceImportResult>;
   /** Importa uma fatura digitada: transportadora, número e os números dos CT-es. */
   importInvoice: (invoice: SheetInvoice, source: string) => Promise<InvoiceImportResult>;
+  /** CT-es que já estão no portal, pelas chaves de acesso. */
+  findCtes: (keys: string[]) => Promise<KnownCte[]>;
+  /** Importa as faturas prontas de uma pasta: os CT-es que faltam e depois cada fatura. */
+  importFolder: (
+    invoices: FolderInvoice[],
+    onProgress: (text: string) => void,
+  ) => Promise<FolderImportResult>;
 } | null>(null);
 export function AuditDataProvider({ children }: { children: ReactNode }) {
   const { user } = useAuditSession();
@@ -63,6 +77,8 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
   const read = useServerFn(readAuditData);
   const saveFn = useServerFn(saveAuditRecord);
   const importFn = useServerFn(importInvoices);
+  const importCtesFn = useServerFn(importCtes);
+  const findCtesFn = useServerFn(listCtesByKeys);
   const squareFn = useServerFn(saveSquare);
   const updateSquareFn = useServerFn(updateSquare);
   const deleteSquareFn = useServerFn(deleteSquare);
@@ -126,6 +142,60 @@ export function AuditDataProvider({ children }: { children: ReactNode }) {
         importInvoice: async (invoice, source) => {
           const result = await importFn({ data: { file_name: source, invoices: [invoice] } });
           await client.invalidateQueries({ queryKey: ["audit-data"] });
+          return result;
+        },
+        findCtes: async (keys) => {
+          const records = await findCtesFn({ data: { keys } });
+          return records.map((c) => ({
+            key: c.key,
+            amount: c.freight.status === "informed" ? c.freight.value : null,
+            parties: [c.source?.payerCnpj, c.source?.senderCnpj, c.source?.recipientCnpj].map((p) =>
+              (p ?? "").replace(/\D/g, ""),
+            ),
+          }));
+        },
+        importFolder: async (invoices, onProgress) => {
+          const ctes = [
+            ...new Map(invoices.flatMap((i) => i.newCtes).map((c) => [c.access_key, c])).values(),
+          ];
+          const result: FolderImportResult = { newCtes: 0, imported: [], failed: [] };
+          try {
+            for (let i = 0; i < ctes.length; i += CTE_IMPORT_BATCH) {
+              onProgress(`Importando ${ctes.length.toLocaleString("pt-BR")} CT-e(s)…`);
+              const r = await importCtesFn({ data: { ctes: ctes.slice(i, i + CTE_IMPORT_BATCH) } });
+              result.newCtes += r.inserted;
+            }
+            // Uma fatura por vez: um erro numa delas não impede as outras.
+            for (const [index, invoice] of invoices.entries()) {
+              onProgress(`Importando fatura ${index + 1} de ${invoices.length}…`);
+              try {
+                await importFn({
+                  data: {
+                    file_name: `Pasta: fatura ${invoice.number}`,
+                    invoices: [
+                      {
+                        cnpj: invoice.carrierCnpj,
+                        number: invoice.number,
+                        issued_on: null,
+                        due_on: invoice.dueOn,
+                        declared_total: invoice.total,
+                        ctes: invoice.keys,
+                      },
+                    ],
+                  },
+                });
+                result.imported.push(invoice.number);
+              } catch (error) {
+                result.failed.push({ number: invoice.number, error: errorMessage(error) });
+              }
+            }
+          } finally {
+            await Promise.all(
+              ["audit-data", "cte-list", "invoice-ctes"].map((key) =>
+                client.invalidateQueries({ queryKey: [key] }),
+              ),
+            );
+          }
           return result;
         },
       }}

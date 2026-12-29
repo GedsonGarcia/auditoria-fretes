@@ -25,7 +25,7 @@ describe("Importar fatura por transportadora e número", () => {
     render(<InvoiceImport history={null} />);
     const options = screen.getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["Selecione…", "UM"]);
-    const button = screen.getByRole("button", { name: /Importar fatura/ });
+    const button = screen.getByRole("button", { name: "Importar fatura" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Escolha a transportadora")).toBeTruthy();
     expect(screen.getByText("Informe o número da fatura")).toBeTruthy();
@@ -41,7 +41,7 @@ describe("Importar fatura por transportadora e número", () => {
     });
     expect(screen.getByText("2 CT-e(s)")).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Importar fatura/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Importar fatura" }));
     });
     expect(importInvoice).toHaveBeenCalledWith(
       {
