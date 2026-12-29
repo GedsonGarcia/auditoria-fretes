@@ -47,7 +47,7 @@ describe("Detalhamento de CT-e", () => {
     fireEvent.click(screen.getByRole("row", { name: "Detalhar CT-e 987" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "FRETE PESO" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir DACTE (PDF)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Abrir DACTE (PDF)" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

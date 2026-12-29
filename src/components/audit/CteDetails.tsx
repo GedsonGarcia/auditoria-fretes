@@ -1,17 +1,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FileText, PencilLine, Scale, Truck, Undo2 } from "lucide-react";
+import { PencilLine, Scale, Truck, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatCnpj } from "@/lib/cte-mapping";
-import {
-  CTE_FINDING_LABEL,
-  cteHasAlert,
-  formatFreight,
-  getDacteUrl,
-  type CteRecord,
-} from "./cte-detail-data";
+import { CTE_FINDING_LABEL, cteHasAlert, formatFreight, type CteRecord } from "./cte-detail-data";
 import {
   adjustableComponents,
   adjustCheck,
@@ -22,6 +16,7 @@ import {
 import { saveCteAdjustment, type AdjustmentInput } from "@/lib/cte-adjustment.functions";
 import { errorMessage } from "@/lib/audit-schemas";
 import { useAuditData } from "./AuditData";
+import { DacteButton } from "./DacteButton";
 import { Help } from "./Help";
 import { ADJUSTMENTS_QUERY_KEY, useCteAdjustments } from "./useCteAdjustments";
 
@@ -37,7 +32,6 @@ export function CteDetails({
   /** Mostra o ajuste manual (Auditoria de Faturas › Ver CT-es). */
   allowAdjust?: boolean;
 }) {
-  const dacte = getDacteUrl(record?.dacteUrl);
   const [editing, setEditing] = useState<Record<string, string> | null>(null);
   const editable = new Set(record ? adjustableComponents(record).map((c) => c.name) : []);
   // Total da coluna de ajuste: calculado menos o que foi reduzido nos componentes digitados.
@@ -237,18 +231,7 @@ export function CteDetails({
               </p>
             </div>
             <div className="detail-footer">
-              {!dacte && <span className="small-note">DACTE não disponível para este CT-e.</span>}
-              {dacte ? (
-                <Button asChild variant="approved" size="approved" className="btn-primary">
-                  <a href={dacte} target="_blank" rel="noopener noreferrer">
-                    <FileText /> Abrir DACTE (PDF)
-                  </a>
-                </Button>
-              ) : (
-                <Button variant="approved" size="approved" disabled>
-                  <FileText /> Abrir DACTE (PDF)
-                </Button>
-              )}
+              <DacteButton key={record.id} record={record} />
             </div>
           </>
         )}
