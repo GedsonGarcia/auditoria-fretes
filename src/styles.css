@@ -8623,6 +8623,13 @@ li.acima .ppv-fill {
 .cte-findings small {
   opacity: 0.8;
 }
+/* Informação de coleta em dias diferentes: não é alerta. */
+.cte-info {
+  border-left-color: var(--line);
+}
+.cte-info p {
+  margin: 6px 0 0;
+}
 .finding-tag {
   color: var(--vermelho);
   font-weight: 600;

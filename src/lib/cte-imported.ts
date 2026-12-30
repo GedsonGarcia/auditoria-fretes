@@ -59,6 +59,34 @@ export function recipientCep(row: Pick<ImportedCteRow, "recipient_cep" | "icms">
 /** Chave do CEP do destinatário dentro do JSON de ICMS gravado no banco. */
 export const CEP_IN_ICMS = "dest_cep";
 
+/** Chave das datas de embarque das NF-es (chave da NF-e → AAAA-MM-DD) no JSON de ICMS. */
+export const PICKUPS_IN_ICMS = "nf_embarques";
+
+/** Datas de embarque guardadas junto do ICMS pela rotina diária; ignora valor fora do padrão. */
+export function storedPickups(icms: unknown): Record<string, string> {
+  const raw =
+    typeof icms === "object" && icms !== null
+      ? (icms as Record<string, unknown>)[PICKUPS_IN_ICMS]
+      : null;
+  if (typeof raw !== "object" || raw === null) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter(
+      (e): e is [string, string] =>
+        /^\d{44}$/.test(e[0]) && typeof e[1] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e[1]),
+    ),
+  );
+}
+
+/** Junta as datas de embarque ao JSON de ICMS, sem mexer nos outros dados. */
+export function withPickups(
+  icms: Record<string, unknown> | null,
+  pickups: Record<string, string>,
+): Record<string, unknown> | null {
+  if (!Object.keys(pickups).length) return icms;
+  const base = icms ?? { cst: null, base: null, rate: null, value: null };
+  return { ...base, [PICKUPS_IN_ICMS]: { ...storedPickups(icms), ...pickups } };
+}
+
 /**
  * O banco grava o objeto de ICMS do CT-e como veio e ainda não tem coluna para o CEP do
  * destinatário: o CEP vai junto do ICMS para a auditoria por faixa de CEP (TDA e TRT).
@@ -121,5 +149,9 @@ export function importedToSilverRow(row: ImportedCteRow): SilverCteRow {
   };
 }
 
-export const mapImportedCte = (row: ImportedCteRow): CteRecord =>
-  mapSilverCte(importedToSilverRow(row));
+export function mapImportedCte(row: ImportedCteRow): CteRecord {
+  const record = mapSilverCte(importedToSilverRow(row));
+  const pickupDates = storedPickups(row.icms);
+  if (!record.source || !Object.keys(pickupDates).length) return record;
+  return { ...record, source: { ...record.source, pickupDates } };
+}

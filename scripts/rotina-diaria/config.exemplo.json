@@ -1,0 +1,13 @@
+{
+  "portal": { "email": "CONTA-DA-ROTINA@redeancora.com.br" },
+  "pastaXmls": "C:\\CAMINHO\\DA\\PASTA\\DOS\\XMLs",
+  "pastaFaturas": "C:\\CAMINHO\\DA\\PASTA\\Faturas Portal",
+  "baixarXmls": null,
+  "baixarFaturas": null,
+  "databricks": {
+    "warehouse": "c71807e4901a1982",
+    "perfil": null,
+    "consultaEmbarques": "embarques.sql"
+  },
+  "diasEmbarque": 45
+}

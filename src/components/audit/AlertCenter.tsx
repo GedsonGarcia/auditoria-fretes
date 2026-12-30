@@ -118,8 +118,13 @@ export function AlertCenter({ onOpenCte }: { onOpenCte: (record: CteRecord) => v
   const derived = useMemo(() => deriveOccurrences(audited), [audited]);
   const available = stored.data?.available ?? false;
   const list = useMemo(
-    () => occurrencesForDisplay(derived, stored.data?.rows ?? []),
-    [derived, stored.data],
+    () =>
+      occurrencesForDisplay(
+        derived,
+        stored.data?.rows ?? [],
+        new Set(audited.filter((r) => r.pickupNote).map((r) => r.key)),
+      ),
+    [derived, stored.data, audited],
   );
 
   // Registra no banco os alertas novos ou alterados pela auditoria (status preservado).

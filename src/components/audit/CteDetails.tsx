@@ -5,6 +5,7 @@ import { PencilLine, Scale, Truck, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatCnpj } from "@/lib/cte-mapping";
+import { ctePickups } from "@/lib/cte-cross-checks";
 import { CTE_FINDING_LABEL, cteHasAlert, formatFreight, type CteRecord } from "./cte-detail-data";
 import {
   adjustableComponents,
@@ -22,6 +23,14 @@ import { CteCorrectionPanel } from "./CteCorrectionPanel";
 import { ADJUSTMENTS_QUERY_KEY, useCteAdjustments } from "./useCteAdjustments";
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Dias de embarque das NF-es, avisando quando a rotina ainda não achou todas as datas. */
+function pickupLabel(record: CteRecord): string {
+  const { days, complete } = ctePickups(record);
+  if (!days.length) return "Data não encontrada";
+  const text = days.map((d) => d.split("-").reverse().join("/")).join(", ");
+  return complete ? text : `${text} (há nota sem data)`;
+}
 
 export function CteDetails({
   record,
@@ -123,6 +132,10 @@ export function CteDetails({
                     <span>NF-es</span>
                     <b>{record.invoices}</b>
                   </div>
+                  <div>
+                    <span>Embarque das notas</span>
+                    <b>{pickupLabel(record)}</b>
+                  </div>
                 </>
               )}
             </div>
@@ -144,6 +157,12 @@ export function CteDetails({
                 )}
               </div>
             ) : null}
+            {record.pickupNote && (
+              <div className="cte-findings cte-info" role="note">
+                <b>Informação sobre a coleta</b>
+                <p>{record.pickupNote}</p>
+              </div>
+            )}
             <div className="comparison-table table-wrap">
               <table>
                 <thead>
@@ -293,6 +312,11 @@ export function CteRows({
                   ⚠ {CTE_FINDING_LABEL[f.type]}
                 </small>
               ))}
+              {record.pickupNote && (
+                <small className="cell-sub" title={record.pickupNote}>
+                  ℹ {record.pickupNote.split(":")[0]}
+                </small>
+              )}
             </td>
             <td>
               {record.carrier}

@@ -2,9 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import type { CteRecord } from "@/components/audit/cte-detail-data";
-import { mapImportedCte, withCepInIcms, type ImportedCteRow } from "./cte-imported";
+import {
+  mapImportedCte,
+  storedPickups,
+  withCepInIcms,
+  withPickups,
+  type ImportedCteRow,
+} from "./cte-imported";
 import { cteListSchema, parseCteSearch } from "./cte-list-schema";
 import { importedCteSchema } from "./cte-xml";
 
@@ -187,9 +193,26 @@ export const importCtes = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => importSchema.parse(value))
   .handler(async ({ context, data }): Promise<CteImportBatchResult> => {
-    const result = await context.supabase.rpc("audit_import_ctes", {
-      payload: { ctes: data.ctes.map(withCepInIcms) },
-    });
+    // Reimportar o XML não pode apagar as datas de embarque que a rotina diária já gravou.
+    const saved = await inBatches(chunk(data.ctes, KEY_BATCH), (part) =>
+      context.supabase
+        .from("imported_ctes")
+        .select("access_key,icms")
+        .in(
+          "access_key",
+          part.map((c) => c.access_key),
+        ),
+    );
+    const readError = saved.find((r) => r.error)?.error;
+    if (readError) failure(readError);
+    const pickups = new Map(
+      saved.flatMap((r) => r.data ?? []).map((r) => [r.access_key, storedPickups(r.icms)]),
+    );
+    const ctes = data.ctes.map(withCepInIcms).map((cte) => ({
+      ...cte,
+      icms: withPickups(cte.icms, pickups.get(cte.access_key) ?? {}) as Json,
+    }));
+    const result = await context.supabase.rpc("audit_import_ctes", { payload: { ctes } });
     if (result.error)
       throw new Error(
         result.error.code === "42501"

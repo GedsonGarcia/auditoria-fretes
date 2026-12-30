@@ -1,5 +1,10 @@
 import type { Cell, CellStyle, Range, StyledSheet } from "./xlsx-styled";
-import { INVOICE_CTE_COLUMNS, invoiceCteTotals, type InvoiceCteRow } from "./invoice-cte-sheet";
+import {
+  alertCell,
+  INVOICE_CTE_COLUMNS,
+  invoiceCteTotals,
+  type InvoiceCteRow,
+} from "./invoice-cte-sheet";
 
 /**
  * Relatório em Excel do botão Ver CT-es, com o mesmo visual da janela: título da fatura,
@@ -248,7 +253,7 @@ export function buildInvoiceCteReport(input: InvoiceCteReportInput): StyledSheet
         ? { v: "—", s: { ...s, align: "right" } }
         : { v: r.freightPct, s: { ...s, format: "pct" } },
       { v: r.ppvText || "—", s: { ...s, color: r.ppv?.status === "acima" ? VERMELHO : color } },
-      { v: r.alert || "—", s: { ...s, wrap: true } },
+      { v: alertCell(r) || "—", s: { ...s, wrap: true } },
     ]);
   }
   const last = rows.length - 1;

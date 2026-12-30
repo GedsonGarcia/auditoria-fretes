@@ -14,6 +14,7 @@ import { fmtPct, type CtePpv, type InvoicePpv } from "@/lib/ppv";
 import { buildStyledXlsx } from "@/lib/xlsx-styled";
 import { buildInvoiceCteReport, type InvoiceCteReportInput } from "@/lib/invoice-cte-report";
 import {
+  alertCell,
   buildInvoiceCteRows,
   INVOICE_CTE_COLUMNS,
   invoiceCteTotals,
@@ -387,7 +388,7 @@ export function InvoiceCtesDialog({
                     <td className={row.ppv?.status === "acima" ? "ppv-over-cell" : undefined}>
                       {row.ppvText || "—"}
                     </td>
-                    <td className="invoice-sheet-alert">{row.alert || "—"}</td>
+                    <td className="invoice-sheet-alert">{alertCell(row) || "—"}</td>
                   </tr>
                 ))
               ) : (

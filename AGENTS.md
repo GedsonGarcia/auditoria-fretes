@@ -36,3 +36,4 @@ use the editor.
 - Store imported invoice references separately from imported CT-es and import each CSV atomically; this avoids partial or duplicated invoice batches.
 - Import CT-es only from authorized XMLs (cteProc, cStat 100) uploaded in the portal, keeping just the fields used by the audit for 6 months (never the full XML) through the audit_import_ctes function; the data team blocked direct Databricks access from the app, so no Databricks credentials belong in it.
 - Activate access only for verified identities using database-managed email authorizations; this prevents user metadata from granting privileges.
+- Run Databricks reads only in the daily routine on the analyst's computer (src/rotina, bundled to scripts/rotina-diaria/rotina.mjs), which signs in to the portal with its own Transportes account; NF-e pickup dates are stored in imported_ctes.icms.nf_embarques, so CT-e rewrites must preserve that key.

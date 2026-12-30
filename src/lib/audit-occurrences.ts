@@ -149,10 +149,13 @@ export function filterOccurrences(
 /**
  * Lista da tela: as ocorrências gravadas (com o status do usuário) e as calculadas agora que
  * ainda não foram gravadas (PENDENTE). Os dados da auditoria mais recente prevalecem.
+ * `separatePickup`: CT-es com notas coletadas em dias diferentes; o alerta de agrupamento
+ * gravado antes de a data de embarque chegar sai da lista enquanto estiver em aberto.
  */
 export function occurrencesForDisplay(
   derived: DerivedOccurrence[],
   stored: StoredOccurrence[],
+  separatePickup: ReadonlySet<string> = new Set(),
 ): StoredOccurrence[] {
   const byId = new Map(stored.map((o) => [o.id, o]));
   const seen = new Set<string>();
@@ -167,7 +170,12 @@ export function occurrencesForDisplay(
       ...(old?.updated_at ? { updated_at: old.updated_at } : {}),
     });
   }
-  for (const o of stored) if (!seen.has(o.id)) list.push(o);
+  for (const o of stored) {
+    if (seen.has(o.id)) continue;
+    if (o.type === "grouping" && o.status !== "RESOLVIDO" && separatePickup.has(o.cte_key))
+      continue;
+    list.push(o);
+  }
   return list.sort(
     (a, b) => (b.issued_on ?? "").localeCompare(a.issued_on ?? "") || a.id.localeCompare(b.id),
   );

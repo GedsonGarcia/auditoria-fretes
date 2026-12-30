@@ -41,6 +41,11 @@ export interface CteRecord {
    * agrupados.
    */
   findings?: CteFinding[];
+  /**
+   * CT-es do mesmo dia para o mesmo destino cujas notas foram coletadas em dias diferentes.
+   * É só informação (explica por que não foram agrupados): não conta como alerta.
+   */
+  pickupNote?: string;
   /** Correção dos dados de entrada aplicada antes da auditoria (peso, cubagem, destino…). */
   correction?: CteCorrection;
 }
@@ -74,6 +79,8 @@ export interface CteSourceDetails {
   destination: string;
   cfop: string;
   invoiceKeys: string[];
+  /** Data de embarque (AAAA-MM-DD) das NF-es, pela chave; preenchida pela rotina diária. */
+  pickupDates?: Record<string, string>;
   senderEmail?: string;
   originCity?: string;
   originState?: string;

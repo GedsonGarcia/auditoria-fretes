@@ -41,6 +41,8 @@ export type InvoiceCteRow = {
   ppvText: string;
   /** Descrição do alerta; vazio quando o CT-e confere com a tabela. */
   alert: string;
+  /** Informação que não é alerta (notas coletadas em dias diferentes). */
+  info: string;
   record: CteRecord | null;
 };
 
@@ -101,6 +103,10 @@ export function cteAlertText(record: CteRecord): string {
   return [freight, ...(record.findings ?? []).map((f) => f.text)].filter(Boolean).join(" · ");
 }
 
+/** Texto da coluna Alerta: o alerta e, depois dele, a informação de coleta. */
+export const alertCell = (row: Pick<InvoiceCteRow, "alert" | "info">) =>
+  [row.alert, row.info].filter(Boolean).join(" · ");
+
 export function buildInvoiceCteRows(
   items: ItemLike[],
   auditedByKey: Map<string, CteRecord> | null,
@@ -134,6 +140,7 @@ export function buildInvoiceCteRows(
         ppv,
         ppvText: ppv ? ctePpvText(ppv) : "",
         alert: cteAlertText(record),
+        info: record.pickupNote ?? "",
         record,
       };
     const alert =
@@ -163,6 +170,7 @@ export function buildInvoiceCteRows(
       ppv: null,
       ppvText: "",
       alert,
+      info: "",
       record: null,
     };
   });
@@ -252,7 +260,7 @@ export function invoiceCteSheet(rows: InvoiceCteRow[]): { table: string[][]; red
       r.audited,
       pctText(r.freightPct),
       r.ppvText,
-      r.alert,
+      alertCell(r),
     ]),
     [
       "Total",

@@ -20,6 +20,7 @@ const cte = (
     recipient?: string;
     sender?: string;
     freight?: number;
+    pickups?: Record<number, string>;
   },
 ) =>
   ({
@@ -52,6 +53,9 @@ const cte = (
       cfop: "",
       invoiceKeys: opts.nfs.map(nf),
       issuedOn: opts.day ?? "2026-12-01",
+      pickupDates: Object.fromEntries(
+        Object.entries(opts.pickups ?? {}).map(([n, day]) => [nf(Number(n)), day]),
+      ),
     },
   }) as unknown as CteRecord;
 
@@ -101,5 +105,59 @@ describe("verificações entre CT-es", () => {
     ]);
     // Reaplicar não duplica os achados.
     expect(withCrossFindings(records)[0]!.findings).toHaveLength(2);
+  });
+});
+
+describe("coleta das notas no agrupamento", () => {
+  const find = (records: CteRecord[], n: number) =>
+    withCrossFindings(records).find((r) => r.key === cteKey(n))!;
+
+  it("mantém o alerta quando as notas foram coletadas no mesmo dia", () => {
+    const records = [
+      cte(40, { nfs: [1], pickups: { 1: "2026-11-30" } }),
+      cte(41, { nfs: [2], pickups: { 2: "2026-11-30" } }),
+    ];
+    const r = find(records, 40);
+    expect(r.findings?.[0]).toMatchObject({ type: "grouping", related: ["41"] });
+    expect(r.findings?.[0]?.text).toContain("Notas coletadas no mesmo dia (30/11/2026)");
+    expect(r.pickupNote).toBeUndefined();
+  });
+
+  it("troca o alerta por informação quando foram coletadas em dias diferentes", () => {
+    const records = [
+      cte(42, { nfs: [1], pickups: { 1: "2026-11-29" } }),
+      cte(43, { nfs: [2], pickups: { 2: "2026-11-30" } }),
+    ];
+    const r = find(records, 42);
+    expect(r.findings).toBeUndefined();
+    expect(cteHasAlert(r)).toBe(false);
+    expect(r.pickupNote).toMatch(
+      /^Notas coletadas em dias diferentes: este CT-e 29\/11\/2026; CT-e 43 30\/11\/2026\./,
+    );
+  });
+
+  it("com três CT-es, alerta só os coletados juntos", () => {
+    const records = [
+      cte(44, { nfs: [1], pickups: { 1: "2026-11-30" } }),
+      cte(45, { nfs: [2], pickups: { 2: "2026-11-30" } }),
+      cte(46, { nfs: [3], pickups: { 3: "2026-12-01" } }),
+    ];
+    expect(find(records, 44).findings?.[0]?.related).toEqual(["45"]);
+    expect(find(records, 46).findings).toBeUndefined();
+    expect(find(records, 46).pickupNote).toContain("dias diferentes");
+  });
+
+  it("sem a data de alguma nota, o alerta continua e pede conferência", () => {
+    const none = find([cte(47, { nfs: [1] }), cte(48, { nfs: [2] })], 47);
+    expect(none.findings?.[0]?.text).toContain("Data de embarque das notas não encontrada");
+    // Nota 2 sem data: não dá para afirmar que os CT-es saíram em dias diferentes.
+    const partial = find(
+      [
+        cte(49, { nfs: [1, 2], pickups: { 1: "2026-11-29" } }),
+        cte(50, { nfs: [3], pickups: { 3: "2026-11-30" } }),
+      ],
+      49,
+    );
+    expect(partial.findings?.[0]?.text).toContain("Falta a data de embarque de algumas notas");
   });
 });
